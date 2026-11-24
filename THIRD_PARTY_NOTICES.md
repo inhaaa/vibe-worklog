@@ -35,7 +35,7 @@
 
 ## PostgreSQL 로컬 no-XML 변형
 
-- PostgreSQL18.6·PGDG18.6-1.pgdg12+2의 공식 source/packaging을 사용해 XML/XSLT/LLVM 소비자를 제외한 프로젝트 빌드 `18.6-1.pgdg12+2+worklog1`을 만든다. 원본 PGDG 바이너리와 구분하며 서버 코드는 수정하지 않는다.
+- PostgreSQL18.6·PGDG18.6-1.pgdg12+2의 공식 source/packaging을 사용해 XML/XSLT/LLVM 소비자를 제외한 프로젝트 빌드 `18.6-1.pgdg12+2+worklog2`을 만든다. 원본 PGDG 바이너리와 구분하며 서버 코드는 수정하지 않는다.
 - [ADR-0004](docs/adr/0004-postgresql-without-xml.md)와 [Dockerfile](infra/postgres/Dockerfile)에 출처·hash·옵션·빌드 계약을 기록한다. 원본 source의 COPYRIGHT와 설치 DEB의 파일별 `/usr/share/doc/*/copyright`를 유지하며, runtime의 `/usr/share/doc/postgresql-18/worklog-no-xml-build.txt`에 변형 고지를 추가한다.
 - PostgreSQL 자체는 [PostgreSQL License](https://www.postgresql.org/about/licence/)를 따르며 Debian 패키징·전이 라이브러리의 개별 고지를 대체하지 않는다. 빌드 전용 문서 도구의 XML 라이브러리가 runtime에 배포되는 것은 아니다.
 

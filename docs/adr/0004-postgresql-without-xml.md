@@ -4,9 +4,9 @@
 
 ## 결정
 
-- PostgreSQL18.6과 기존 PGDG `18.6-1.pgdg12+2`의 공식 원본·Debian 패치·패키징을 유지한다. [공통 Dockerfile](../../infra/postgres/Dockerfile)에서 서명된 PGDG APT source와3개 SHA256, 공통 빌드 규칙293.pgdg12+1의 SHA256을 검증한다.
+- PostgreSQL18.6과 기존 PGDG `18.6-1.pgdg12+2`의 공식 원본·Debian 패치·패키징을 유지한다. [공통 Dockerfile](../../infra/postgres/Dockerfile)에서 서명된 PGDG APT source와3개 SHA256, 공통 빌드 규칙 `postgresql-common-dev` 297.pgdg12+1의 SHA256을 검증한다. 2026-11-24 PGDG 색인에서 기존 293.pgdg12+1이 빠져 빌드 규칙만 297로 바꾸고 패키지 version을 `+worklog2`로 올렸다. PostgreSQL 원본·Debian 패치 hash는 그대로다([결과](../quality/postgres-image-pins-20261124.md)).
 - 공식 `pkg.postgresql.nollvm`, `pkg.postgresql.nolibpkgs`, `nodoc`, `nocheck` profile을 사용하고, 공통 Makefile include 뒤 configure flags에서 XML/XSLT/LLVM만 제외한다. 별도로 upstream SQL regression을 실제 실행한다. 서버 코드를 임의 패치하지 않는다.
-- server/client를 같은 custom version **`18.6-1.pgdg12+2+worklog1`**의 DEB로 함께 설치한다. 기존 경로·hardening·ICU·SSL·locale·storage/catalog ABI와 공식 libpq를 유지하며, 같은 소스의 btree_gist·PLpgSQL을 사용한다.
+- server/client를 같은 custom version **`18.6-1.pgdg12+2+worklog2`**의 DEB로 함께 설치한다. 기존 경로·hardening·ICU·SSL·locale·storage/catalog ABI와 공식 libpq를 유지하며, 같은 소스의 btree_gist·PLpgSQL을 사용한다.
 - 기존 JIT 패키지·LLVM·libxml2·libxslt와 xml2 모듈을 정상 APT/DPKG 의존성 처리로 제거한다. XML 파서는 compile-out하며 LLVM/JIT는 이용할 수 없다. 단순히 `jit=off`로 설정해 라이브러리를 남기는 방법은 사용하지 않는다.
 - 기존 최소 권한·비루트·loopback·RLS·별도 migration 역할을 유지한다. 업무 SQL·Flyway 스키마 이력은 변경하지 않는다.
 
