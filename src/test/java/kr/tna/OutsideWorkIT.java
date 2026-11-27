@@ -100,7 +100,7 @@ class OutsideWorkIT {
         assertEquals("외근·출장·재택 중 하나를 선택해 주세요.", message(() -> submit("TRAVEL", today, today)));
         UUID first = submit("BUSINESS_TRIP", today, today.plusDays(30));
         assertEquals("BUSINESS_TRIP", db.queryForObject("SELECT outside_work_kind FROM tna.approval_request WHERE tenant_id=? AND id=?", String.class, tenant, first));
-        assertEquals(409, status(() -> submit("REMOTE", today.plusDays(30), today.plusDays(31))));
+        assertEquals("같은 기간에 대기 또는 승인된 사외 근무가 있습니다.", conflict(() -> submit("REMOTE", today.plusDays(30), today.plusDays(31))));
         approve(first);
         assertEquals("같은 기간에 대기 또는 승인된 사외 근무가 있습니다.", message(() -> submit("REMOTE", today.plusDays(5), today.plusDays(5))));
         assertEquals(1, db.queryForObject("SELECT count(*) FROM tna.notification WHERE tenant_id=? AND recipient_employee_id=? AND kind='APPROVAL_REQUESTED'",
@@ -142,7 +142,7 @@ class OutsideWorkIT {
         assertEquals(3, flagged(today.plusDays(1), today.plusDays(3)));
         db.update("UPDATE tna.day_input_revision SET recalculation_required=false WHERE tenant_id=? AND employee_id=?", tenant, employee.employeeId());
         UUID cancellation = cancel(request);
-        assertEquals(409, status(() -> cancel(request)));
+        assertEquals("이미 대기 중인 취소가 있습니다.", conflict(() -> cancel(request)));
         assertEquals("EFFECTIVE", effect(request));
         approve(cancellation);
         assertEquals("CANCELED", effect(request));
@@ -214,6 +214,48 @@ class OutsideWorkIT {
         assertNull(latestToday().get("actual_work_millis"));
     }
 
+    @Test void approvalRechecksFullDayLeaveSubmittedAfterTheOutsideWork() {
+        UUID request = submit("FIELD", today.plusDays(2), today.plusDays(2));
+        UUID bucket = flow.openBucket(manager, new BucketForm(employee.employeeId(), today.minusDays(7), today.minusDays(7), today.plusDays(60), 5,
+                "합성 기초 근거", "합성 기초", UUID.randomUUID()));
+        flow.submitLeave(employee, new LeaveForm(bucket, today.plusDays(2), today.plusDays(2), null, "합성 연차", UUID.randomUUID()));
+        assertEquals("같은 기간에 대기 또는 승인된 하루 휴가가 있습니다. 반차와는 함께 신청할 수 있습니다.", conflict(() -> approve(request)));
+        assertEquals("PENDING", db.queryForObject("SELECT status FROM tna.approval_request WHERE tenant_id=? AND id=?", String.class, tenant, request));
+    }
+
+    @Test void offNetworkClockingRejectsOtherEmployeesFutureRejectedAndWithdrawnRequests() {
+        TnaPrincipal colleague = member("합성 동료", Set.of("EMPLOYEE"));
+        approvers.set(manager, new ApproverForm(colleague.employeeId(), approver.employeeId(), today, 0L, "합성 승인 관계", UUID.randomUUID()));
+        approve(flow.submitOutsideWork(colleague, "FIELD", today, today, "합성 동료 외근",
+                flow.formPreview(colleague, null, "OUTSIDE_WORK").routeToken(), UUID.randomUUID()));
+        assertOffNetworkDenied();
+        approve(submit("FIELD", today.plusDays(1), today.plusDays(1)));
+        assertOffNetworkDenied();
+        UUID rejected = submit("FIELD", today, today);
+        flow.decide(approver, rejected, new DecisionForm("REJECT", version(rejected), "합성 반려", UUID.randomUUID()));
+        assertOffNetworkDenied();
+        UUID withdrawn = submit("REMOTE", today, today);
+        flow.withdraw(employee, withdrawn, new DecisionForm("WITHDRAW", version(withdrawn), "합성 철회", UUID.randomUUID()));
+        assertOffNetworkDenied();
+    }
+
+    @Test void pendingCancellationKeepsOffNetworkClockingOpen() {
+        UUID request = submit("REMOTE", today, today);
+        approve(request);
+        cancel(request);
+        UUID in = clocks.record(employee, "IN", UUID.randomUUID(), OUTSIDE);
+        assertEquals("OUTSIDE", event(in).get("source"));
+        assertEquals(request.toString(), event(in).get("request"));
+    }
+
+    private void assertOffNetworkDenied() {
+        var denied = assertThrows(OrgException.class, () -> clocks.record(employee, "IN", UUID.randomUUID(), OUTSIDE));
+        assertEquals(403, denied.status());
+        assertEquals("사무실 밖에서는 승인된 사외 근무일에만 출퇴근할 수 있습니다.", denied.getMessage());
+        assertEquals(0, db.queryForObject("SELECT count(*) FROM tna.attendance_event WHERE tenant_id=? AND employee_id=?",
+                Integer.class, tenant, employee.employeeId()));
+    }
+
     private void approveOverHttp(UUID request) throws Exception {
         mvc.perform(post("/requests/{id}/approve", request).with(as(approver)).with(csrf())
                         .param("expectedVersion", Long.toString(version(request))).param("reason", "합성 최종 승인")
@@ -262,6 +304,11 @@ class OutsideWorkIT {
     }
     private static int status(Runnable action) { return assertThrows(OrgException.class, action::run).status(); }
     private static String message(Runnable action) { return assertThrows(OrgException.class, action::run).getMessage(); }
+    private static String conflict(Runnable action) {
+        var error = assertThrows(OrgException.class, action::run);
+        assertEquals(409, error.status());
+        return error.getMessage();
+    }
 
     private TnaPrincipal member(String name, Set<String> roles) {
         UUID employeeId = UUID.randomUUID(), account = UUID.randomUUID();
