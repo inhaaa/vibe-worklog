@@ -12,6 +12,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.time.ZoneId;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -228,6 +229,27 @@ class OutsideWorkIT {
         var page = monthEnd.read(manager, YearMonth.from(yesterday).toString(), null, "E-" + employee.employeeId(), "ALL", 0);
         assertNull(page.error());
         assertTrue(page.rows().stream().noneMatch(row -> row.workDate().equals(yesterday)), page.rows().toString());
+    }
+
+    @Test void aTripDayWithoutRecordsRequiresItsResultBeforeMonthClose() {
+        LocalDate yesterday = today.minusDays(1);
+        UUID trip = submit("BUSINESS_TRIP", today, today);
+        approve(trip);
+        db.update("UPDATE tna.approval_request SET from_date=? WHERE tenant_id=? AND id=?", yesterday, tenant, trip);
+
+        YearMonth month = YearMonth.from(yesterday);
+        String employeeNo = "E-" + employee.employeeId();
+        var uncalculated = monthEnd.read(manager, month.toString(), null, employeeNo, "UNCALCULATED", 0);
+        assertNull(uncalculated.error());
+        var tripDay = uncalculated.rows().stream().filter(row -> row.workDate().equals(yesterday)).findFirst().orElseThrow();
+        assertEquals(List.of("UNCALCULATED"), tripDay.reasons());
+
+        worktime.recalculate(manager, employee.employeeId(), yesterday, yesterday, UUID.randomUUID(), "합성 출장 재집계");
+        var monthDay = worktime.month(employee, employee.employeeId(), month).days().get(yesterday.getDayOfMonth() - 1);
+        assertEquals(28_800_000L, monthDay.result().actualWorkMillis());
+        assertNull(monthDay.result().attendance().absence());
+        var completed = monthEnd.read(manager, month.toString(), null, employeeNo, "ALL", 0);
+        assertTrue(completed.rows().stream().noneMatch(row -> row.workDate().equals(yesterday)), completed.rows().toString());
     }
 
     @Test void aSinglePunchTripDayIsExcludedFromCheckoutFollowUpsUntilCancellation() throws Exception {

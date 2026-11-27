@@ -121,7 +121,7 @@ public final class MonthEndReviewQueries {
         if (!through.isBefore(from) && mapper.closedMonths(tenantId, from, through).isEmpty()) {
             try (var candidates = mapper.candidates(tenantId, from, through, organizationId, q, reason)) {
                 for (var candidate : candidates) {
-                    var review = assess(tenantId, candidate, bases != null && skip == 0 && rows.size() < PAGE_SIZE);
+                    var review = assess(candidate, bases != null && skip == 0 && rows.size() < PAGE_SIZE);
                     var causes = review.reasons();
                     if (causes.isEmpty() || !reason.equals("ALL") && !causes.contains(reason)) continue;
                     if (skip > 0) {
@@ -152,7 +152,7 @@ public final class MonthEndReviewQueries {
         var counts = new HashMap<String, Long>();
         try (var candidates = mapper.candidates(tenantId, from, through, null, "", "ALL")) {
             for (var candidate : candidates) {
-                var review = assess(tenantId, candidate, false);
+                var review = assess(candidate, false);
                 if (capture != null && !Long.valueOf(0).equals(review.paidLeaveMillis())) {
                     capture.add(new PaidLeaveDay(candidate.employeeId(), candidate.organizationId(), candidate.workDate(), review.paidLeaveMillis()));
                 }
@@ -166,12 +166,13 @@ public final class MonthEndReviewQueries {
                 counts.getOrDefault("UNCONFIRMED", 0L), counts.getOrDefault("PENDING_CORRECTION", 0L));
     }
 
-    private Review assess(UUID tenantId, MonthEndReviewMapper.Candidate candidate, boolean includeBasis) {
+    private Review assess(MonthEndReviewMapper.Candidate candidate, boolean includeBasis) {
         var snapshot = snapshot(clocks, candidate);
         var leave = list(candidate.leaveEffects(), WorktimeMapper.LeaveEffect[].class);
         boolean pending = candidate.pendingRequestId() != null;
         double leaveDays = WorktimeMapper.LeaveEffect.totalDays(leave);
-        var input = WorktimeService.dayInput(clocks, tenantId, snapshot, candidate.reviewed(), pending, leaveDays, WorktimeMapper.LeaveEffect.paidDays(leave));
+        var input = WorktimeService.dayInput(snapshot, candidate.reviewed(), pending, leaveDays,
+                WorktimeMapper.LeaveEffect.paidDays(leave), candidate.businessTrip());
         // 후보는 항상 어제(today-1) 이전 날짜라 날이 지났다. 이 JSON 경로에는 leave_part가 없어 반차 구분은 넘기지 않는다.
         var calculated = calculator.day(input, new WorktimeCalculator.AttendanceContext(true, null));
         boolean absent = calculated.attendance().absence() != null;
@@ -188,7 +189,8 @@ public final class MonthEndReviewQueries {
         if (candidate.resultId() == null) {
             boolean selectiveWorkday = selective && Boolean.TRUE.equals(candidate.workday())
                     && "WORKDAY".equals(candidate.dayKind());
-            if (selectiveWorkday || unconfirmed || absent || !snapshot.effectiveEvents().isEmpty() || candidate.openCheckoutFollowUp()) {
+            boolean worked = calculated.actualWorkMillis() != null && calculated.actualWorkMillis() > 0;
+            if (selectiveWorkday || unconfirmed || absent || worked || !snapshot.effectiveEvents().isEmpty() || candidate.openCheckoutFollowUp()) {
                 reasons.add("UNCALCULATED");
             }
         } else if (!WorktimeService.current(snapshot, source, candidate.storedInput(), candidate.storedReview(), candidate.storedSource())
@@ -201,7 +203,9 @@ public final class MonthEndReviewQueries {
         String basis = includeBasis ? OrgCommands.fingerprint(source, candidate.resultId(),
                 snapshot.confirmation() == null ? null : snapshot.confirmation().id(),
                 leaveDays, candidate.reviewed(), candidate.openCheckoutFollowUp()) : null;
-        return new Review(List.copyOf(reasons), CheckoutOmission.eligible(snapshot, leaveDays, pending), basis, calculated.paidLeaveMillis());
+        boolean checkoutFollowUp = CheckoutOmission.eligible(snapshot, leaveDays, pending)
+                && (!candidate.businessTrip() || selective);
+        return new Review(List.copyOf(reasons), checkoutFollowUp, basis, calculated.paidLeaveMillis());
     }
 
     static ClockData.DaySnapshot snapshot(ClockService clocks, MonthEndReviewMapper.DayEvidence row) {

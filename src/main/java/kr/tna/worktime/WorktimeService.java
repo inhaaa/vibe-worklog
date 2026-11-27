@@ -193,7 +193,7 @@ public final class WorktimeService {
             var today = LocalDate.now(clock.withZone(SEOUL));
             return mapper.settlementDays(actor.tenantId(), employeeId, date, date).stream()
                     .filter(row -> !row.unknownMembership())
-                    .map(row -> appliedSettlementDay(actor.tenantId(), employee, row, YearMonth.from(date), today))
+                    .map(row -> appliedSettlementDay(employee, row, YearMonth.from(date), today))
                     .anyMatch(day -> day != null && period.equals(day.settlementPeriod()));
         };
         return own ? read(actor, employeeId, matches) : commands.read(actor, () -> administration.readShared(actor, matches));
@@ -206,19 +206,19 @@ public final class WorktimeService {
         var today = LocalDate.now(clock.withZone(SEOUL));
         var days = new ArrayList<SelectiveSettlement.Day>();
         for (var row : mapper.settlementDays(tenant, employeeId, from, through)) {
-            var day = appliedSettlementDay(tenant, employee, row, month, today);
+            var day = appliedSettlementDay(employee, row, month, today);
             if (day != null) days.add(day);
         }
         return new SelectiveSettlement.Overview(month, employeeId, employee.employeeNo(), employee.displayName(),
                 SelectiveSettlement.periods(month, today, days));
     }
 
-    private SelectiveSettlement.Day appliedSettlementDay(UUID tenant, Employee employee, WorktimeMapper.SettlementRow row,
+    private SelectiveSettlement.Day appliedSettlementDay(Employee employee, WorktimeMapper.SettlementRow row,
             YearMonth month, LocalDate today) {
-        return row.closed() ? closedSettlementDay(row, month) : openSettlementDay(tenant, employee, row, today);
+        return row.closed() ? closedSettlementDay(row, month) : openSettlementDay(employee, row, today);
     }
 
-    private SelectiveSettlement.Day openSettlementDay(UUID tenant, Employee employee, WorktimeMapper.SettlementRow row, LocalDate today) {
+    private SelectiveSettlement.Day openSettlementDay(Employee employee, WorktimeMapper.SettlementRow row, LocalDate today) {
         if (!"SELECTIVE".equals(row.workMode()) || !employed(employee, row.workDate())) return null;
         var snapshot = MonthEndReviewQueries.snapshot(clocks, row);
         var leave = MonthEndReviewQueries.list(row.leaveEffects(), WorktimeMapper.LeaveEffect[].class);
@@ -228,7 +228,7 @@ public final class WorktimeService {
         boolean matches = row.storedSource() != null && current(snapshot, source, row.storedInput(), row.storedReview(), row.storedSource());
         double leaveDays = WorktimeMapper.LeaveEffect.totalDays(leave);
         double paidLeaveDays = WorktimeMapper.LeaveEffect.paidDays(leave);
-        var facts = dayInput(clocks, tenant, snapshot, false, !pending.isEmpty(), leaveDays, paidLeaveDays);
+        var facts = dayInput(snapshot, false, !pending.isEmpty(), leaveDays, paidLeaveDays, false);
         var reasons = new HashSet<String>();
         if (matches) reasons.addAll(MonthEndReviewQueries.list(row.reasonCodes(), String[].class));
         else {
@@ -593,8 +593,8 @@ public final class WorktimeService {
             var effects = MonthEndReviewQueries.list(row.leaveEffects(), WorktimeMapper.LeaveEffect[].class);
             var pending = MonthEndReviewQueries.list(row.pendingCorrections(), String[].class);
             var date = row.workDate();
-            var facts = dayInput(clocks, tenant, snapshot, row.generalRuleReviewed() && employed(employee, date), !pending.isEmpty(),
-                    WorktimeMapper.LeaveEffect.totalDays(effects), WorktimeMapper.LeaveEffect.paidDays(effects));
+            var facts = dayInput(snapshot, row.generalRuleReviewed() && employed(employee, date), !pending.isEmpty(),
+                    WorktimeMapper.LeaveEffect.totalDays(effects), WorktimeMapper.LeaveEffect.paidDays(effects), row.businessTrip());
             var source = source(snapshot, employee.joinedOn(), employee.leftOn(), row.policyId(), row.assessmentId(),
                     effects.stream().map(WorktimeMapper.LeaveEffect::id).toList(), pending);
             var day = dayView(employee, snapshot, facts, source, stored.get(date), today, closed.contains(date.withDayOfMonth(1)));
@@ -726,15 +726,16 @@ public final class WorktimeService {
                 && source.equals(storedSource);
     }
 
-    /**
-     * 모든 일일 계산 입력은 여기서 만든다. 출장 여부(CALC-4)도 여기서만 그날 효력 있는 승인 사외 근무로 정한다.
-     * 호출하는 쪽이 대상 사원을 인가하고 같은 회사 트랜잭션을 연다.
-     */
-    // ponytail: 날마다 사외 근무 조회 한 번. 월말 확인처럼 한 달 전체를 도는 경로가 느려지면 기간 단위로 미리 읽는다.
+    /** 단일 근무일은 대상 사원 인가와 회사 트랜잭션 안에서 유효한 사외 근무를 읽는다. */
     static DayInput dayInput(ClockService clocks,UUID tenant,ClockData.DaySnapshot snapshot,boolean reviewed,boolean pending,
             double leaveDays,double paidLeaveDays) {
+        var outside=clocks.outsideWork(tenant,snapshot.employeeId(),snapshot.workDate());
+        return dayInput(snapshot,reviewed,pending,leaveDays,paidLeaveDays,outside!=null&&"BUSINESS_TRIP".equals(outside.kind()));
+    }
+
+    static DayInput dayInput(ClockData.DaySnapshot snapshot,boolean reviewed,boolean pending,double leaveDays,double paidLeaveDays,
+            boolean businessTrip) {
         LocalDate date=snapshot.workDate();
-        var outside=clocks.outsideWork(tenant,snapshot.employeeId(),date);
         var events=snapshot.effectiveEvents().stream().map(e->new ClockEvent(e.id(),EventKind.valueOf(e.kind()),e.occurredAt())).toList();
         List<Schedule> schedules=List.of();
         if(snapshot.schedule()!=null) {
@@ -750,8 +751,7 @@ public final class WorktimeService {
                     c.breaks().stream().map(b->new Interval(b.startAt(),b.endAt())).toList());
         }
         return new DayInput(date,events,schedules,DayKind.valueOf(snapshot.dayKind()),reviewed,snapshot.inputRevision(),
-                snapshot.reviewRevision(),confirmation,pending,leaveDays,paidLeaveDays,List.of(),
-                outside!=null&&"BUSINESS_TRIP".equals(outside.kind()));
+                snapshot.reviewRevision(),confirmation,pending,leaveDays,paidLeaveDays,List.of(),businessTrip);
     }
     private List<PeriodView> weeklyPeriods(LocalDate expandedFrom,LocalDate expandedTo,List<DayView> all,Predicate<LocalDate> mondayReviewed) {
         var weeks=new ArrayList<PeriodView>();

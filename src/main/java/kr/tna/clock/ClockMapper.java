@@ -92,12 +92,14 @@ public interface ClockMapper extends ClosedAttendanceMonths {
             """)
     int event(@Param("tenantId") UUID tenantId,@Param("employeeId") UUID employeeId,@Param("event") Event event,
               @Param("commandId") UUID commandId,@Param("address") String address,@Param("networkId") UUID networkId);
-    @Select("""
-            SELECT r.id AS request_id,r.outside_work_kind AS kind FROM tna.approval_request r
+    String ACTIVE_OUTSIDE_WORK = """
+            FROM tna.approval_request r
             JOIN tna.request_effect f ON f.tenant_id=r.tenant_id AND f.request_id=r.id
               AND f.effect_kind='OUTSIDE_WORK' AND f.effect_status='EFFECTIVE'
-            WHERE r.tenant_id=#{tenantId} AND r.target_employee_id=#{employeeId} AND r.kind='OUTSIDE_WORK'
-              AND r.status='APPROVED' AND r.from_date<=#{date} AND r.to_date>=#{date}
+            WHERE r.tenant_id=#{tenantId} AND r.kind='OUTSIDE_WORK' AND r.status='APPROVED'
+            """;
+    @Select("SELECT r.id AS request_id,r.outside_work_kind AS kind " + ACTIVE_OUTSIDE_WORK + """
+              AND r.target_employee_id=#{employeeId} AND r.from_date<=#{date} AND r.to_date>=#{date}
             ORDER BY r.from_date,r.id LIMIT 1
             """)
     OutsideWork outsideWork(@Param("tenantId") UUID tenantId,@Param("employeeId") UUID employeeId,@Param("date") LocalDate date);

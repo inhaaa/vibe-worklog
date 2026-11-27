@@ -25,7 +25,7 @@ public interface WorktimeMapper extends ClosedAttendanceMonths {
             String workMode, LocalTime coreStart, LocalTime coreEnd, Integer standardMinutes, String settlementPeriod,
             UUID calendarVersionId, String dayKind, String events, String correction, String confirmations,
             UUID policyId, UUID assessmentId, String leaveEffects, String pendingCorrections,
-            boolean generalRuleReviewed, boolean mondayWeekReviewed) implements MonthEndReviewMapper.DayEvidence { }
+            boolean generalRuleReviewed, boolean mondayWeekReviewed, boolean businessTrip) implements MonthEndReviewMapper.DayEvidence { }
 
     // Full ISO boundary weeks of one month cover at most 42 dates.
     String MONTH_DATES = """
@@ -51,7 +51,8 @@ public interface WorktimeMapper extends ClosedAttendanceMonths {
 
     @Select(MONTH_DATES + " SELECT " + MONTH_DAY_COLUMNS + """
                 coalesce(assessment.general_rule_reviewed,false) AS general_rule_reviewed,
-                coalesce(policy.monday_week_reviewed,false) AS monday_week_reviewed
+                coalesce(policy.monday_week_reviewed,false) AS monday_week_reviewed,
+            """ + MonthEndReviewMapper.BUSINESS_TRIP_COLUMN + """
             FROM dates d
             """ + MONTH_DAY_JOINS + " ORDER BY d.work_date")
     List<MonthDayRow> monthDays(@Param("tenantId") UUID tenantId, @Param("employeeId") UUID employeeId,

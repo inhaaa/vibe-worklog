@@ -40,7 +40,15 @@ public interface MonthEndReviewMapper extends ClosedAttendanceMonths {
             UUID scheduleVersionId, Boolean workday, LocalTime startTime, LocalTime endTime, String breaks,
             String workMode, LocalTime coreStart, LocalTime coreEnd, Integer standardMinutes, String settlementPeriod,
             UUID calendarVersionId, String dayKind, UUID policyId, UUID assessmentId, boolean reviewed,
-            String events, String correction, String confirmations, String leaveEffects, UUID pendingRequestId, boolean openCheckoutFollowUp) implements DayEvidence { }
+            String events, String correction, String confirmations, String leaveEffects, UUID pendingRequestId,
+            boolean openCheckoutFollowUp, boolean businessTrip) implements DayEvidence { }
+
+    String BUSINESS_TRIP_COLUMN = """
+            coalesce((SELECT r.outside_work_kind='BUSINESS_TRIP'
+            """ + ClockMapper.ACTIVE_OUTSIDE_WORK + """
+              AND r.target_employee_id=d.employee_id AND r.from_date<=d.work_date AND r.to_date>=d.work_date
+            ORDER BY r.from_date,r.id LIMIT 1),false) AS business_trip
+            """;
 
     // The month list and follow-up inbox use the same effective clock and confirmation evidence.
     String DAY_EVIDENCE_JOINS = """
@@ -149,7 +157,8 @@ public interface MonthEndReviewMapper extends ClosedAttendanceMonths {
                 s.work_mode,s.core_start,s.core_end,s.standard_minutes,s.settlement_period,
                 cal.version_id AS calendar_version_id,cal.kind AS day_kind,
                 policy.id AS policy_id,assessment.id AS assessment_id,coalesce(assessment.general_rule_reviewed,false) AS reviewed,
-                rec.events,cor.correction,conf.confirmations,l.effects AS leave_effects,d.pending_request_id,d.open_checkout_follow_up
+                rec.events,cor.correction,conf.confirmations,l.effects AS leave_effects,d.pending_request_id,d.open_checkout_follow_up,
+            """ + BUSINESS_TRIP_COLUMN + """
             FROM selected d
             """ + DAY_EVIDENCE_JOINS + LEAVE_AND_POLICY_JOINS + """
             -- 근거가 확정된 휴무일은 저장된 결과나 출퇴근·정정 자료가 있을 때만 점검한다.
