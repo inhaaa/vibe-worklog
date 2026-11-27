@@ -193,7 +193,7 @@ public final class WorktimeService {
             var today = LocalDate.now(clock.withZone(SEOUL));
             return mapper.settlementDays(actor.tenantId(), employeeId, date, date).stream()
                     .filter(row -> !row.unknownMembership())
-                    .map(row -> appliedSettlementDay(employee, row, YearMonth.from(date), today))
+                    .map(row -> appliedSettlementDay(actor.tenantId(), employee, row, YearMonth.from(date), today))
                     .anyMatch(day -> day != null && period.equals(day.settlementPeriod()));
         };
         return own ? read(actor, employeeId, matches) : commands.read(actor, () -> administration.readShared(actor, matches));
@@ -206,19 +206,19 @@ public final class WorktimeService {
         var today = LocalDate.now(clock.withZone(SEOUL));
         var days = new ArrayList<SelectiveSettlement.Day>();
         for (var row : mapper.settlementDays(tenant, employeeId, from, through)) {
-            var day = appliedSettlementDay(employee, row, month, today);
+            var day = appliedSettlementDay(tenant, employee, row, month, today);
             if (day != null) days.add(day);
         }
         return new SelectiveSettlement.Overview(month, employeeId, employee.employeeNo(), employee.displayName(),
                 SelectiveSettlement.periods(month, today, days));
     }
 
-    private SelectiveSettlement.Day appliedSettlementDay(Employee employee, WorktimeMapper.SettlementRow row,
+    private SelectiveSettlement.Day appliedSettlementDay(UUID tenant, Employee employee, WorktimeMapper.SettlementRow row,
             YearMonth month, LocalDate today) {
-        return row.closed() ? closedSettlementDay(row, month) : openSettlementDay(employee, row, today);
+        return row.closed() ? closedSettlementDay(row, month) : openSettlementDay(tenant, employee, row, today);
     }
 
-    private SelectiveSettlement.Day openSettlementDay(Employee employee, WorktimeMapper.SettlementRow row, LocalDate today) {
+    private SelectiveSettlement.Day openSettlementDay(UUID tenant, Employee employee, WorktimeMapper.SettlementRow row, LocalDate today) {
         if (!"SELECTIVE".equals(row.workMode()) || !employed(employee, row.workDate())) return null;
         var snapshot = MonthEndReviewQueries.snapshot(clocks, row);
         var leave = MonthEndReviewQueries.list(row.leaveEffects(), WorktimeMapper.LeaveEffect[].class);
@@ -228,7 +228,7 @@ public final class WorktimeService {
         boolean matches = row.storedSource() != null && current(snapshot, source, row.storedInput(), row.storedReview(), row.storedSource());
         double leaveDays = WorktimeMapper.LeaveEffect.totalDays(leave);
         double paidLeaveDays = WorktimeMapper.LeaveEffect.paidDays(leave);
-        var facts = dayInput(snapshot, false, !pending.isEmpty(), leaveDays, paidLeaveDays);
+        var facts = dayInput(clocks, tenant, snapshot, false, !pending.isEmpty(), leaveDays, paidLeaveDays);
         var reasons = new HashSet<String>();
         if (matches) reasons.addAll(MonthEndReviewQueries.list(row.reasonCodes(), String[].class));
         else {
@@ -465,7 +465,9 @@ public final class WorktimeService {
                 if (day.id() == null) freshness = day.current() ? "월 마감 근거로 확인" : "미산정";
                 var r=day.result();var a=r.attendance();
                 // 판정한 날의 빈 칸은 해당 없음(""), 판정하지 않은 날(오래됨·옛 결과)만 미확정(null)이다. 결근일은 지각·조퇴를 따지지 않는다.
-                boolean judged=day.current()&&!a.equals(Attendance.NONE),absent=judged&&a.absence()!=null;
+                // 출장 인정일(CALC-4)은 판정하지 않고 지각·조퇴·결근 없음으로 내보낸다.
+                boolean trip=day.current()&&r.reasons().contains("BUSINESS_TRIP_SCHEDULED_WORK");
+                boolean judged=day.current()&&!a.equals(Attendance.NONE)||trip,absent=judged&&a.absence()!=null;
                 rows.add(row(day.employeeNo(),day.employeeName(),day.workDate().toString(),r.status().name(),
                         freshness,r.scheduledMillis(),r.presenceMillis(),r.actualWorkMillis(),
                         r.confirmedBreakMillis(),r.outsideScheduleMillis(),r.over8hMillis(),r.nightWorkMillis(),r.holidayWorkMillis(),r.legalOvertimeMillis(),r.leaveDays(),
@@ -476,8 +478,8 @@ public final class WorktimeService {
                         exportedEvents(saved,"IN"),exportedEvents(saved,"OUT"),exportedBreaks(saved),
                         humanDuration(r.scheduledMillis()),humanDuration(r.presenceMillis()),humanDuration(r.actualWorkMillis()),humanDuration(r.confirmedBreakMillis()),
                         humanDuration(r.outsideScheduleMillis()),humanDuration(r.over8hMillis()),humanDuration(r.nightWorkMillis()),humanDuration(r.holidayWorkMillis()),humanDuration(r.legalOvertimeMillis()),r.paidLeaveMillis(),
-                        absent?"":judged&&a.lateMillis()!=null?(Object)AttendanceLabel.minutes(a.lateMillis()):null,
-                        absent?"":judged&&a.earlyLeaveMillis()!=null?(Object)AttendanceLabel.minutes(a.earlyLeaveMillis()):null,
+                        absent||trip?"":judged&&a.lateMillis()!=null?(Object)AttendanceLabel.minutes(a.lateMillis()):null,
+                        absent||trip?"":judged&&a.earlyLeaveMillis()!=null?(Object)AttendanceLabel.minutes(a.earlyLeaveMillis()):null,
                         !judged?null:!absent?"":"FULL".equals(a.absence())?"결근":"결근(반일)"));
             }
             long sum=days.stream().filter(DayView::current).map(DayView::result).filter(r->r.actualWorkMillis()!=null).mapToLong(DayResult::actualWorkMillis).sum();
@@ -591,7 +593,7 @@ public final class WorktimeService {
             var effects = MonthEndReviewQueries.list(row.leaveEffects(), WorktimeMapper.LeaveEffect[].class);
             var pending = MonthEndReviewQueries.list(row.pendingCorrections(), String[].class);
             var date = row.workDate();
-            var facts = dayInput(snapshot, row.generalRuleReviewed() && employed(employee, date), !pending.isEmpty(),
+            var facts = dayInput(clocks, tenant, snapshot, row.generalRuleReviewed() && employed(employee, date), !pending.isEmpty(),
                     WorktimeMapper.LeaveEffect.totalDays(effects), WorktimeMapper.LeaveEffect.paidDays(effects));
             var source = source(snapshot, employee.joinedOn(), employee.leftOn(), row.policyId(), row.assessmentId(),
                     effects.stream().map(WorktimeMapper.LeaveEffect::id).toList(), pending);
@@ -700,14 +702,13 @@ public final class WorktimeService {
         var effects=mapper.leaveEffects(tenant,employee.id(),date);
         var leave=effects.stream().map(WorktimeMapper.LeaveEffect::id).toList();
         var pending=List.copyOf(mapper.pendingCorrections(tenant,employee.id(),date));
-        var base=dayInput(snapshot,assessment!=null&&assessment.generalRuleReviewed()&&employed(employee,date),
+        var base=dayInput(clocks,tenant,snapshot,assessment!=null&&assessment.generalRuleReviewed()&&employed(employee,date),
                 !pending.isEmpty(),WorktimeMapper.LeaveEffect.totalDays(effects),WorktimeMapper.LeaveEffect.paidDays(effects));
         var approvedOvertime=OvertimeIntervals.net(date,mapper.approvedOvertime(tenant,employee.id(),date).stream()
                 .map(o->new OvertimeIntervals.Approved(o.startTime(),o.endTime(),mapper.overtimePauses(tenant,o.codeVersionId()))).toList());
-        var outside=clocks.outsideWork(tenant,employee.id(),date);
         var day=new DayInput(base.workDate(),base.events(),base.schedules(),base.dayKind(),base.generalRuleReviewed(),base.inputRevision(),
                 base.reviewRevision(),base.confirmation(),base.pendingCorrection(),base.approvedLeaveDays(),base.paidLeaveDays(),approvedOvertime,
-                outside!=null&&"BUSINESS_TRIP".equals(outside.kind()));
+                base.businessTrip());
         String source=source(snapshot,employee.joinedOn(),employee.leftOn(),policy==null?null:policy.id(),
                 assessment==null?null:assessment.id(),leave,pending);
         var context=new AttendanceContext(date.isBefore(LocalDate.now(clock.withZone(SEOUL))),WorktimeMapper.LeaveEffect.part(effects));
@@ -725,12 +726,15 @@ public final class WorktimeService {
                 && source.equals(storedSource);
     }
 
-    static DayInput dayInput(ClockData.DaySnapshot snapshot,boolean reviewed,boolean pending,double leaveDays) {
-        return dayInput(snapshot,reviewed,pending,leaveDays,leaveDays);
-    }
-
-    static DayInput dayInput(ClockData.DaySnapshot snapshot,boolean reviewed,boolean pending,double leaveDays,double paidLeaveDays) {
+    /**
+     * 모든 일일 계산 입력은 여기서 만든다. 출장 여부(CALC-4)도 여기서만 그날 효력 있는 승인 사외 근무로 정한다.
+     * 호출하는 쪽이 대상 사원을 인가하고 같은 회사 트랜잭션을 연다.
+     */
+    // ponytail: 날마다 사외 근무 조회 한 번. 월말 확인처럼 한 달 전체를 도는 경로가 느려지면 기간 단위로 미리 읽는다.
+    static DayInput dayInput(ClockService clocks,UUID tenant,ClockData.DaySnapshot snapshot,boolean reviewed,boolean pending,
+            double leaveDays,double paidLeaveDays) {
         LocalDate date=snapshot.workDate();
+        var outside=clocks.outsideWork(tenant,snapshot.employeeId(),date);
         var events=snapshot.effectiveEvents().stream().map(e->new ClockEvent(e.id(),EventKind.valueOf(e.kind()),e.occurredAt())).toList();
         List<Schedule> schedules=List.of();
         if(snapshot.schedule()!=null) {
@@ -746,7 +750,8 @@ public final class WorktimeService {
                     c.breaks().stream().map(b->new Interval(b.startAt(),b.endAt())).toList());
         }
         return new DayInput(date,events,schedules,DayKind.valueOf(snapshot.dayKind()),reviewed,snapshot.inputRevision(),
-                snapshot.reviewRevision(),confirmation,pending,leaveDays,paidLeaveDays);
+                snapshot.reviewRevision(),confirmation,pending,leaveDays,paidLeaveDays,List.of(),
+                outside!=null&&"BUSINESS_TRIP".equals(outside.kind()));
     }
     private List<PeriodView> weeklyPeriods(LocalDate expandedFrom,LocalDate expandedTo,List<DayView> all,Predicate<LocalDate> mondayReviewed) {
         var weeks=new ArrayList<PeriodView>();

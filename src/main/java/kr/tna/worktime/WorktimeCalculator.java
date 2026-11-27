@@ -171,7 +171,7 @@ public final class WorktimeCalculator {
             judged = false;
             var work = !input.pendingCorrection() && ins.size() <= 1 && outs.size() <= 1
                     ? tripWork(input, schedule, scheduledWork, context.leavePart(), ins, outs) : null;
-            if (work != null) {
+            if (work != null && !work.isEmpty()) {
                 Instant start = work.getFirst().start(), end = work.getLast().end();
                 ins = List.of(new ClockEvent(TRIP_IN, EventKind.IN, start));
                 outs = List.of(new ClockEvent(TRIP_OUT, EventKind.OUT, end));
@@ -384,16 +384,19 @@ public final class WorktimeCalculator {
         return new Interval(start, end);
     }
     /**
-     * 출장일 실근로 구간. 반차를 뺀 소정근로 구간에 기록 구간을 합친다. 기록이 하나뿐이면 빠진 쪽은 예정 시각이다.
+     * 출장일 실근로 구간. 반차를 뺀 소정근로 구간에 기록 구간을 합친다. 기록이 하나뿐이면 빠진 쪽은 반차를 뺀 예정 시각이다.
+     * 그 하나가 인정 구간 밖(시작 전 퇴근, 끝난 뒤 출근)이면 길이 없는 점이라 더하지 않는다.
      * 기록 구간의 휴게는 유효한 근로 확인이 있으면 그 휴게, 없으면 예정 휴게를 구간으로 자른 것이다. 기록이 잘못되면 null.
      */
     private static List<Interval> tripWork(DayInput input, Schedule schedule, List<Interval> scheduledWork, String leavePart,
                                            List<ClockEvent> ins, List<ClockEvent> outs) {
-        var parts = new ArrayList<>(clip(scheduledWork, expected(schedule, leavePart)));
+        var window = expected(schedule, leavePart);
+        var parts = new ArrayList<>(clip(scheduledWork, window));
         if (!ins.isEmpty() || !outs.isEmpty()) {
-            Instant start = ins.isEmpty() ? schedule.start() : ins.getFirst().occurredAt();
-            Instant end = outs.isEmpty() ? schedule.end() : outs.getFirst().occurredAt();
-            if (!start.isBefore(end) || !sameDay(start, end, input.workDate())) return null;
+            Instant start = ins.isEmpty() ? window.start() : ins.getFirst().occurredAt();
+            Instant end = outs.isEmpty() ? window.end() : outs.getFirst().occurredAt();
+            if (!sameDay(start, end, input.workDate())) return null;
+            if (!start.isBefore(end)) return ins.isEmpty() || outs.isEmpty() ? union(parts) : null;
             var bounds = new Interval(start, end);
             var c = input.confirmation();
             boolean confirmed = !ins.isEmpty() && !outs.isEmpty() && c != null && c.presenceAsWork() && c.actualBreaks() != null

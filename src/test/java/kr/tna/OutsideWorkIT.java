@@ -10,6 +10,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.YearMonth;
 import java.time.ZoneId;
 import java.util.Map;
 import java.util.Set;
@@ -22,6 +23,7 @@ import kr.tna.org.ApproverService;
 import kr.tna.org.OrgException;
 import kr.tna.request.LeaveWorkflowService;
 import kr.tna.request.RequestData.*;
+import kr.tna.worktime.MonthEndReviewQueries;
 import kr.tna.worktime.WorktimeService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -51,6 +53,7 @@ class OutsideWorkIT {
     @Autowired WorktimeService worktime;
     @Autowired ApproverService approvers;
     @Autowired Clock clock;
+    @Autowired MonthEndReviewQueries monthEnd;
     private JdbcTemplate db;
     private UUID tenant;
     private LocalDate today;
@@ -212,6 +215,28 @@ class OutsideWorkIT {
         assertTrue(trip.get("reason_codes").toString().contains("BUSINESS_TRIP_SCHEDULED_WORK"), trip.get("reason_codes").toString());
         approveOverHttp(cancel(request));
         assertNull(latestToday().get("actual_work_millis"));
+    }
+
+    @Test void aSinglePunchTripDayIsNotAMonthEndReviewDay() {
+        LocalDate yesterday = today.minusDays(1);
+        UUID request = submit("BUSINESS_TRIP", today, today);
+        approve(request);
+        db.update("UPDATE tna.approval_request SET from_date=? WHERE tenant_id=? AND id=?", yesterday, tenant, request);
+        Instant at = yesterday.atTime(8, 0).atZone(SEOUL).toInstant();
+        db.update("""
+                INSERT INTO tna.attendance_event(tenant_id,id,employee_id,event_kind,occurred_at,received_at,client_command_id,
+                    source,validated_ip,outside_request_id,assigned_work_date) VALUES (?,?,?,'IN',?,?,?,'OUTSIDE',CAST(? AS inet),?,?)""",
+                tenant, UUID.randomUUID(), employee.employeeId(), java.sql.Timestamp.from(at), java.sql.Timestamp.from(at),
+                UUID.randomUUID(), OUTSIDE, request, yesterday);
+        db.update("INSERT INTO tna.day_input_revision(tenant_id,employee_id,work_date,input_revision,review_revision) VALUES (?,?,?,1,0)",
+                tenant, employee.employeeId(), yesterday);
+        worktime.recalculate(manager, employee.employeeId(), yesterday, yesterday, UUID.randomUUID(), "합성 출장 재집계");
+        assertEquals(28_800_000L, db.queryForObject("""
+                SELECT actual_work_millis FROM tna.day_result WHERE tenant_id=? AND employee_id=? AND work_date=?
+                ORDER BY result_revision DESC LIMIT 1""", Long.class, tenant, employee.employeeId(), yesterday)); // 08~17, 휴게 12~13
+        var page = monthEnd.read(manager, YearMonth.from(yesterday).toString(), null, "E-" + employee.employeeId(), "ALL", 0);
+        assertNull(page.error());
+        assertTrue(page.rows().stream().noneMatch(row -> row.workDate().equals(yesterday)), page.rows().toString());
     }
 
     @Test void approvalRechecksFullDayLeaveSubmittedAfterTheOutsideWork() {

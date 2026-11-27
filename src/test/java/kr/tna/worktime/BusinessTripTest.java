@@ -67,6 +67,48 @@ class BusinessTripTest {
         assertNull(result.attendance().absence());
     }
 
+    @Test void aSingleRecordOnAHalfDayLeaveFillsTheMissingSideFromTheWorkingHalf() {
+        var pm = day(List.of(in(9, 0)), null, List.of(), 0.5, new AttendanceContext(true, "PM"), true);
+        assertEquals(3 * HOUR, pm.actualWorkMillis()); // 09~12, 오후 반차는 근로가 아니다
+        assertEquals(Status.CALCULATED, pm.status(), pm.reasons().toString());
+        var am = day(List.of(out(18, 0)), null, List.of(), 0.5, new AttendanceContext(true, "AM"), true);
+        assertEquals(5 * HOUR, am.actualWorkMillis()); // 13~18
+        assertFalse(am.reasons().contains("MISSING_CLOCK_IN"), am.reasons().toString()); // 5시간 무휴게는 기존 휴게 부족 검토 그대로
+    }
+
+    @Test void anEmptyWorkingWindowGivesNoCreditAndDoesNotFail() {
+        var early = new Schedule(true, at(9, 0), at(18, 0), List.of(iv(9, 0, 10, 0)));
+        var result = calculator.day(new DayInput(DAY, List.of(), List.of(early), DayKind.WORKDAY, true, 1, 0, null,
+                false, 0.5, 0.5, List.of(), true), new AttendanceContext(true, "PM"));
+        assertNull(result.actualWorkMillis());
+        assertFalse(result.reasons().contains("BUSINESS_TRIP_SCHEDULED_WORK"));
+    }
+
+    @Test void aLoneRecordOutsideTheWindowIsAPointAndTheScheduleIsStillCounted() {
+        for (var stray : List.of(out(8, 0), in(19, 0))) {
+            var result = day(List.of(stray), null, List.of(), 0, ENDED, true);
+            assertEquals(8 * HOUR, result.actualWorkMillis(), stray.toString());
+            assertEquals(Status.CALCULATED, result.status(), stray.toString());
+            assertFalse(result.reasons().contains("MISSING_CLOCK_IN") || result.reasons().contains("MISSING_CLOCK_OUT"), stray.toString());
+        }
+    }
+
+    @Test void anOffScheduleRecordStillNeedsExtraWorkReview() {
+        var result = day(List.of(in(7, 0)), null, List.of(), 0, ENDED, true);
+        assertEquals(Status.REVIEW_REQUIRED, result.status());
+        assertTrue(result.reasons().contains("EXTRA_WORK_REVIEW"));
+    }
+
+    @Test void invalidRecordsFallBackToTheExistingReview() {
+        var reversed = day(List.of(in(15, 0), out(10, 0)), null, List.of(), 0, ENDED, true);
+        assertNull(reversed.actualWorkMillis());
+        assertTrue(reversed.reasons().contains("INVALID_CLOCK_ORDER"));
+        assertFalse(reversed.reasons().contains("BUSINESS_TRIP_SCHEDULED_WORK"));
+        var duplicate = day(List.of(in(9, 0), in(9, 5)), null, List.of(), 0, ENDED, true);
+        assertNull(duplicate.actualWorkMillis());
+        assertTrue(duplicate.reasons().contains("DUPLICATE_CLOCK_EVENT"));
+    }
+
     @Test void aTripOnANonWorkdayUsesRecordsOnly() {
         var rest = new Schedule(false, null, null, List.of());
         var result = calculator.day(new DayInput(DAY, List.of(), List.of(rest), DayKind.NON_WORKDAY, true, 0, 0, null,

@@ -70,7 +70,7 @@ public final class CheckoutFollowUpService {
         if (page < 0 || page > 100_000 || size < 1 || size > 50) throw OrgException.invalid("조회 페이지를 확인해 주세요.");
         return commands.read(actor, () -> {
             var rows = followUps.mine(actor.tenantId(), actor.employeeId(), size + 1, page * size);
-            return new Inbox(rows.stream().limit(size).map(this::summary).toList(), page, rows.size() > size);
+            return new Inbox(rows.stream().limit(size).map(row -> summary(actor.tenantId(), row)).toList(), page, rows.size() > size);
         });
     }
 
@@ -78,18 +78,18 @@ public final class CheckoutFollowUpService {
     Map<DayKey, Summary> openForDays(UUID tenantId, List<DayKey> keys) {
         if (keys.isEmpty()) return Map.of();
         Map<DayKey, Summary> result = new HashMap<>();
-        for (var row : followUps.forDays(tenantId, keys)) result.put(new DayKey(row.employeeId(), row.workDate()), summary(row));
+        for (var row : followUps.forDays(tenantId, keys)) result.put(new DayKey(row.employeeId(), row.workDate()), summary(tenantId, row));
         return Map.copyOf(result);
     }
 
-    private Summary summary(CheckoutFollowUpMapper.OpenRow row) {
+    private Summary summary(UUID tenantId, CheckoutFollowUpMapper.OpenRow row) {
         String status = "REQUESTED";
         UUID linkedRequest = row.lastRequestId();
         if ("PENDING".equals(row.requestStatus())) {
             status = "PENDING_APPROVAL";
         } else if (linkedRequest != null && row.effectiveRequestId() != null) {
             var snapshot = MonthEndReviewQueries.snapshot(clocks, row);
-            var calculation = calculator.day(WorktimeService.dayInput(snapshot, false, false, row.approvedLeaveDays()));
+            var calculation = calculator.day(WorktimeService.dayInput(clocks, tenantId, snapshot, false, false, row.approvedLeaveDays(), row.approvedLeaveDays()));
             if (calculation.actualWorkMillis() != null || calculation.presenceMillis() != null) {
                 status = calculation.actualWorkMillis() != null ? "AWAITING_CALCULATION" : "NEEDS_CONFIRMATION";
                 linkedRequest = row.effectiveRequestId();
