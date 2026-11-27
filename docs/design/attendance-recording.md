@@ -6,8 +6,9 @@
 
 - 휴일은 연도별 휴일 표(`tna.holiday`: 날짜·휴일명·구분 PUBLIC/COMPANY/NON_WORKDAY·근거)로 관리한다(`/admin/holidays`). 저장하면 같은 명령 안에서 근태 달력(`calendar_version`+`calendar_day`)에 반영한다. 근태 달력이 없는 구간은 기간(PERIOD) 버전, 이미 있는 날 가운데 종류나 휴일명이 달라진 날은 날짜(DAY) 반영분을 만든다. 휴일 행이 없는 날은 근로일이며, 주말의 기존 비근로일은 근로일과 같게 본다. 기간끼리는 겹칠 수 없고, 한 날짜에는 revision이 가장 큰 버전을 쓴다(뷰 `tna.calendar_effective_day`). 마감 월은 반영하지 않는다. 근태 달력 행은 바꾸거나 지우지 않는다. 미등록 날짜는 계속 미확인이다.
 - 허용망은 allowed_network(tenant/id,network cidr,label,valid_from,valid_to,reason,version,created_by)로 관리한다. 등록 즉시부터 유효하며 종료는 별도 감사 명령이다. CIDR은 숫자 IP만 파싱하고 IPv4/IPv6/mapped 비교를 정규화한다. /0과 IPv4 /8보다 넓은 범위, IPv6 /16보다 넓은 범위는 광범위 재확인이 필수다. 고객사 유효 중복 동일 CIDR은 거부한다.
+- 허용망 밖에서는 서울 기준 그날 최종 승인되어 효력이 있는 사외 근무가 있을 때 출퇴근을 기록한다. 기록 출처는 `OUTSIDE`이며 `network_id`는 비우고 근거 신청 `outside_request_id`와 접속 IP를 남긴다. 허용망에서 기록하면 기존 출처 `IP`를 적용한다. 취소가 최종 승인되면 이후 사외 출퇴근을 제한하고 기존 원천을 보존한다. [사외 근무 설계](../superpowers/specs/2026-11-27-outside-work-design.md)
 - 직접 출퇴근은 로그인한 본인만 IN/OUT과 commandId를 보낸다. 서버 Instant를 밀리초로 기록하고 서울 날짜로 분류한다. 브라우저 시각/IP/tenant/employee·전달 헤더를 신뢰하지 않는다. 로컬 검증은 remoteAddr만 사용하며 실제 프록시 경계는 배포 전 별도 검증한다.
-- attendance_event는 id,employee_id,event_kind,occurred_at/received_at,client_command_id,source,validated_ip,network_id,assigned_work_date를 추가만 한다. IP는 제한 증빙이며 화면·감사·로그·출력에 복제하지 않는다. 별도 명령의 중복·역전·자정 등도 원천 보존하고 정상값으로 선택하지 않는다.
+- attendance_event는 id,employee_id,event_kind,occurred_at/received_at,client_command_id,source,validated_ip,network_id,outside_request_id,assigned_work_date를 추가만 한다. IP는 제한 증빙이며 화면·감사·로그·출력에 복제하지 않는다. 별도 명령의 중복·역전·자정 등도 원천 보존하고 정상값으로 선택하지 않는다.
 
 ## 사실·검토와 확인
 
