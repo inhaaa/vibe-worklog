@@ -107,6 +107,7 @@ public final class CheckoutOperationsQueries {
 
         String requestState = employee.recentRequestState();
         String recordState = "PENDING".equals(requestState) ? "PENDING" : effectiveOut != null ? "CORRECTED" : "MISSING";
+        if ("MISSING".equals(recordState) && CheckoutOmission.coveredByBusinessTrip(clocks, tenantId, day)) return null;
         UUID requestId = employee.recentRequestId();
         if ("CORRECTED".equals(recordState)) {
             requestId = employee.effectiveRequestId();

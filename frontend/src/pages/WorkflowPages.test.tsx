@@ -163,6 +163,18 @@ describe('WorkflowPages', () => {
     expect(text).not.toContain('PENDING');
     expect(text).not.toContain('전체 1건');
   });
+  it('결재 대기함의 사외 근무 카드에 종류·기간·사유를 표시한다', async () => {
+    const view = await render('request/list', { title: '결재 대기함', completed: false, requests: [
+      { ...request, kind: 'OUTSIDE_WORK', outsideWorkKind: 'BUSINESS_TRIP', reason: '고객사 현장 점검' },
+      { ...request, id: 'request-2', kind: 'CANCEL_OUTSIDE_WORK', outsideWorkKind: 'FIELD', reason: '외근 일정 변경' },
+    ] });
+    const [trip, cancellation] = view.getAllByRole('listitem');
+    expect(within(trip).getByText('출장(사외 근무)')).toBeTruthy();
+    expect(trip.textContent).toContain('2026-11-01 ~ 2026-11-02');
+    expect(within(trip).getByText('고객사 현장 점검')).toBeTruthy();
+    expect(within(cancellation).getByText('외근(사외 근무) 취소')).toBeTruthy();
+    expect(within(cancellation).getByText('외근 일정 변경')).toBeTruthy();
+  });
   it('처리 완료함은 본인 결정 범위 안내와 실제 승인·반려 상태를 표시한다', async () => {
     const view = await render('request/list', { title: '내가 처리한 결재', completed: true, page: 1, hasNext: false, requests: [
       { ...request, status: 'APPROVED', effectStatus: 'EFFECTIVE' },

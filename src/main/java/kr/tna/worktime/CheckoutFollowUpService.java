@@ -57,7 +57,9 @@ public final class CheckoutFollowUpService {
             var snapshot = clocks.snapshot(actor.tenantId(), target, date);
             var leave = WorktimeMapper.LeaveEffect.totalDays(worktime.leaveEffects(actor.tenantId(), target, date));
             boolean pending = !worktime.pendingCorrections(actor.tenantId(), target, date).isEmpty();
-            if (!CheckoutOmission.eligible(snapshot, leave, pending)) throw OrgException.conflict("이미 처리됐거나 퇴근 누락 보완 대상이 아닙니다. 목록을 다시 조회해 주세요.");
+            if (!CheckoutOmission.eligible(snapshot, leave, pending) || CheckoutOmission.coveredByBusinessTrip(clocks, actor.tenantId(), snapshot)) {
+                throw OrgException.conflict("이미 처리됐거나 퇴근 누락 보완 대상이 아닙니다. 목록을 다시 조회해 주세요.");
+            }
             UUID id = UUID.randomUUID();
             if (followUps.insert(actor.tenantId(), id, target, date, reason, actor.accountId()) != 1) {
                 throw OrgException.conflict("같은 사원·근무일에 진행 중인 보완 요청이 있습니다.");

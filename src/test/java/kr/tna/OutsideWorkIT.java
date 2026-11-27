@@ -36,6 +36,7 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers;
 
@@ -219,6 +220,43 @@ class OutsideWorkIT {
 
     @Test void aSinglePunchTripDayIsNotAMonthEndReviewDay() {
         LocalDate yesterday = today.minusDays(1);
+        approveTripWithOnlyArrival(yesterday);
+        worktime.recalculate(manager, employee.employeeId(), yesterday, yesterday, UUID.randomUUID(), "합성 출장 재집계");
+        assertEquals(28_800_000L, db.queryForObject("""
+                SELECT actual_work_millis FROM tna.day_result WHERE tenant_id=? AND employee_id=? AND work_date=?
+                ORDER BY result_revision DESC LIMIT 1""", Long.class, tenant, employee.employeeId(), yesterday)); // 08~17, 휴게 12~13
+        var page = monthEnd.read(manager, YearMonth.from(yesterday).toString(), null, "E-" + employee.employeeId(), "ALL", 0);
+        assertNull(page.error());
+        assertTrue(page.rows().stream().noneMatch(row -> row.workDate().equals(yesterday)), page.rows().toString());
+    }
+
+    @Test void aSinglePunchTripDayIsExcludedFromCheckoutFollowUpsUntilCancellation() throws Exception {
+        LocalDate yesterday = today.minusDays(1);
+        UUID trip = approveTripWithOnlyArrival(yesterday);
+        assertAll(
+                () -> mvc.perform(get("/company/attendance").param("view", "checkout").param("date", yesterday.toString())
+                                .with(as(manager)).accept(PAGE))
+                        .andExpect(MockMvcResultMatchers.status().isOk())
+                        .andExpect(jsonPath("$.data.checkoutOperations.rows").isEmpty()),
+                () -> requestCheckoutFollowUp(yesterday).andExpect(MockMvcResultMatchers.status().isConflict()));
+
+        approve(cancel(trip));
+        mvc.perform(get("/company/attendance").param("view", "checkout").param("date", yesterday.toString())
+                        .with(as(manager)).accept(PAGE))
+                .andExpect(MockMvcResultMatchers.status().isOk())
+                .andExpect(jsonPath("$.data.checkoutOperations.rows[0].recordState").value("MISSING"))
+                .andExpect(jsonPath("$.data.checkoutOperations.rows[0].outsideKind").value("BUSINESS_TRIP"));
+        requestCheckoutFollowUp(yesterday).andExpect(MockMvcResultMatchers.status().isOk());
+    }
+
+    private ResultActions requestCheckoutFollowUp(LocalDate date) throws Exception {
+        return mvc.perform(post("/admin/attendance/follow-ups").with(as(manager)).with(csrf()).contentType("application/json")
+                .content("""
+                        {"employeeId":"%s","workDate":"%s","reason":"합성 누락 보완","commandId":"%s"}
+                        """.formatted(employee.employeeId(), date, UUID.randomUUID())));
+    }
+
+    private UUID approveTripWithOnlyArrival(LocalDate yesterday) {
         UUID request = submit("BUSINESS_TRIP", today, today);
         approve(request);
         db.update("UPDATE tna.approval_request SET from_date=? WHERE tenant_id=? AND id=?", yesterday, tenant, request);
@@ -230,13 +268,7 @@ class OutsideWorkIT {
                 UUID.randomUUID(), OUTSIDE, request, yesterday);
         db.update("INSERT INTO tna.day_input_revision(tenant_id,employee_id,work_date,input_revision,review_revision) VALUES (?,?,?,1,0)",
                 tenant, employee.employeeId(), yesterday);
-        worktime.recalculate(manager, employee.employeeId(), yesterday, yesterday, UUID.randomUUID(), "합성 출장 재집계");
-        assertEquals(28_800_000L, db.queryForObject("""
-                SELECT actual_work_millis FROM tna.day_result WHERE tenant_id=? AND employee_id=? AND work_date=?
-                ORDER BY result_revision DESC LIMIT 1""", Long.class, tenant, employee.employeeId(), yesterday)); // 08~17, 휴게 12~13
-        var page = monthEnd.read(manager, YearMonth.from(yesterday).toString(), null, "E-" + employee.employeeId(), "ALL", 0);
-        assertNull(page.error());
-        assertTrue(page.rows().stream().noneMatch(row -> row.workDate().equals(yesterday)), page.rows().toString());
+        return request;
     }
 
     @Test void approvalRechecksFullDayLeaveSubmittedAfterTheOutsideWork() {
