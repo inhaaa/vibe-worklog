@@ -103,6 +103,8 @@ public class AttendanceController {
         page.addObject("correctionSuggested",d.confirmation()==null&&!canConfirm&&past&&worktime.correctionSuggested(actor,d.workDate()));
         if(isToday)for(String kind:List.of("IN","OUT"))if(d.events().stream().noneMatch(e->kind.equals(e.kind())))
             page.addObject(kind.equals("IN")?"inCommand":"outCommand",UUID.randomUUID());
+        page.addObject("outsideEvents",worktime.outsideEvents(actor,actor.employeeId(),d.workDate()));
+        if(isToday){var outside=clocks.outsideWorkToday(actor);if(outside!=null)page.addObject("outsideWork",outside);}
         return page;
     }
     /** 확인은 이미 저장됐다. 계산 실패는 그날을 확인 전으로 남기고 담당자 재집계로 복구한다. */

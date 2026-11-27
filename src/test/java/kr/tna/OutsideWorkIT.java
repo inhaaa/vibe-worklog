@@ -175,6 +175,40 @@ class OutsideWorkIT {
                 .andExpect(jsonPath("$.data.cancelApproval.formCode").value("E02"));
     }
 
+    @Test void offNetworkClockingNeedsAnEffectiveApprovedOutsideWorkToday() throws Exception {
+        var denied = assertThrows(OrgException.class, () -> clocks.record(employee, "IN", UUID.randomUUID(), OUTSIDE));
+        assertEquals(403, denied.status());
+        assertEquals("사무실 밖에서는 승인된 사외 근무일에만 출퇴근할 수 있습니다.", denied.getMessage());
+        UUID request = submit("FIELD", today, today);
+        assertEquals(403, status(() -> clocks.record(employee, "IN", UUID.randomUUID(), OUTSIDE)));
+        approve(request);
+        UUID in = clocks.record(employee, "IN", UUID.randomUUID(), OUTSIDE);
+        assertEquals(Map.of("source", "OUTSIDE", "network", "", "request", request.toString(), "ip", OUTSIDE), event(in));
+        UUID out = clocks.record(employee, "OUT", UUID.randomUUID(), OFFICE);
+        assertEquals("IP", event(out).get("source"));
+        assertEquals(Map.of(in, "FIELD"), worktime.outsideEvents(employee, employee.employeeId(), today));
+        mvc.perform(get("/me/attendance").with(as(employee)).accept(PAGE)).andExpect(MockMvcResultMatchers.status().isOk())
+                .andExpect(jsonPath("$.data.outsideWork.kind").value("FIELD"))
+                .andExpect(jsonPath("$.data.outsideEvents['" + in + "']").value("FIELD"));
+    }
+
+    @Test void approvedCancellationClosesOffNetworkClockingAndKeepsEarlierRecords() {
+        UUID request = submit("REMOTE", today, today);
+        approve(request);
+        UUID in = clocks.record(employee, "IN", UUID.randomUUID(), OUTSIDE);
+        approve(cancel(request));
+        assertEquals(403, status(() -> clocks.record(employee, "OUT", UUID.randomUUID(), OUTSIDE)));
+        assertEquals("OUTSIDE", event(in).get("source"));
+        assertNull(clocks.outsideWorkToday(employee));
+    }
+
+    private Map<String, String> event(UUID id) {
+        return db.queryForMap("""
+                SELECT source, coalesce(network_id::text,'') AS network, coalesce(outside_request_id::text,'') AS request, host(validated_ip) AS ip
+                FROM tna.attendance_event WHERE tenant_id=? AND id=?""", tenant, id)
+                .entrySet().stream().collect(Collectors.toMap(Map.Entry::getKey, entry -> entry.getValue().toString()));
+    }
+
     private UUID submit(String kind, LocalDate from, LocalDate to) {
         return flow.submitOutsideWork(employee, kind, from, to, "합성 사외 근무", route("OUTSIDE_WORK"), UUID.randomUUID());
     }

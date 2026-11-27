@@ -70,7 +70,8 @@ public final class ReactPageViewResolver implements ViewResolver, Ordered {
             page("clock/networks", "pageCommand", "networks", "form"),
             page("clock/holidays", "holidays"),
             page("clock/period", "attendancePeriod"),
-            page("clock/history", "day", "eventTimes", "today", "isToday", "inCommand", "outCommand", "actualWorkMillis", "correctionSuggested", "settlementReturn"),
+            page("clock/history", "day", "eventTimes", "today", "isToday", "inCommand", "outCommand", "actualWorkMillis", "correctionSuggested", "settlementReturn",
+                    "outsideWork", "outsideEvents"),
             page("request/mine", "requests", "buckets", "form", "annual", "compose"),
             page("request/attributions", "leaveAttributions"), page("request/list", "title", "requests", "page", "hasNext", "completed", "requestScope", "leaveOperations"),
             page("request/detail", "pageCommand", "detail", "request", "admin", "ownRequest", "canDecide", "canWithdraw", "canCancel", "canCancelException", "candidates",
@@ -82,7 +83,7 @@ public final class ReactPageViewResolver implements ViewResolver, Ordered {
             page("request/ledger", "ledger", "bucketId", "adjustment"),
             page("request/correction", "actions", "day", "exceptional", "eventTimes", "form", "checkoutOnly", "pendingCorrectionId", "approval", "settlementReturn"),
             page("worktime/month", "overview", "employeeId", "admin", "employees", "from", "to", "calculateCommand", "exportCommand", "checkoutWorkDate", "checkoutReturnTo", "settlementWorkDate", "settlementReturn"),
-            page("worktime/result", "detail", "times", "month", "admin", "settlementReturn"),
+            page("worktime/result", "detail", "times", "month", "admin", "settlementReturn", "outsideEvents"),
             page("worktime/audit", "page", "audits"), page("worktime/audit-detail", "audit"),
             page("worktime/policies", "employees", "policies", "assessments", "employeeId", "policyForm", "assessmentForm"));
     private final JsonMapper json;

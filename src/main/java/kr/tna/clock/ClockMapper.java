@@ -92,6 +92,29 @@ public interface ClockMapper extends ClosedAttendanceMonths {
             """)
     int event(@Param("tenantId") UUID tenantId,@Param("employeeId") UUID employeeId,@Param("event") Event event,
               @Param("commandId") UUID commandId,@Param("address") String address,@Param("networkId") UUID networkId);
+    @Select("""
+            SELECT r.id AS request_id,r.outside_work_kind AS kind FROM tna.approval_request r
+            JOIN tna.request_effect f ON f.tenant_id=r.tenant_id AND f.request_id=r.id
+              AND f.effect_kind='OUTSIDE_WORK' AND f.effect_status='EFFECTIVE'
+            WHERE r.tenant_id=#{tenantId} AND r.target_employee_id=#{employeeId} AND r.kind='OUTSIDE_WORK'
+              AND r.status='APPROVED' AND r.from_date<=#{date} AND r.to_date>=#{date}
+            ORDER BY r.from_date,r.id LIMIT 1
+            """)
+    OutsideWork outsideWork(@Param("tenantId") UUID tenantId,@Param("employeeId") UUID employeeId,@Param("date") LocalDate date);
+    @Insert("""
+            INSERT INTO tna.attendance_event(tenant_id,id,employee_id,event_kind,occurred_at,received_at,
+                client_command_id,source,validated_ip,outside_request_id,assigned_work_date)
+            VALUES (#{tenantId},#{event.id},#{employeeId},#{event.kind},#{event.occurredAt},#{event.occurredAt},
+                #{commandId},'OUTSIDE',CAST(#{address} AS inet),#{requestId},#{event.workDate})
+            """)
+    int outsideEvent(@Param("tenantId") UUID tenantId,@Param("employeeId") UUID employeeId,@Param("event") Event event,
+                     @Param("commandId") UUID commandId,@Param("address") String address,@Param("requestId") UUID requestId);
+    @Select("""
+            SELECT e.id AS event_id,r.outside_work_kind AS kind FROM tna.attendance_event e
+            JOIN tna.approval_request r ON r.tenant_id=e.tenant_id AND r.id=e.outside_request_id
+            WHERE e.tenant_id=#{tenantId} AND e.employee_id=#{employeeId} AND e.assigned_work_date=#{date} AND e.source='OUTSIDE'
+            """)
+    List<OutsideEvent> outsideEvents(@Param("tenantId") UUID tenantId,@Param("employeeId") UUID employeeId,@Param("date") LocalDate date);
     @Insert("""
             INSERT INTO tna.day_input_revision(tenant_id,employee_id,work_date,input_revision,review_revision,recalculation_required)
             VALUES (#{tenantId},#{employeeId},#{date},1,0,true)
@@ -138,6 +161,8 @@ public interface ClockMapper extends ClosedAttendanceMonths {
         }
     }
     record CalendarRow(UUID versionId,String kind) { }
+    record OutsideWork(UUID requestId,String kind) { }
+    record OutsideEvent(UUID eventId,String kind) { }
     record Revision(long inputRevision,long reviewRevision) { }
     record ConfirmationRow(UUID id,long confirmedInputRevision,long reviewRevision,boolean presenceAsWork,
                            boolean breaksMatch,String sourceFingerprint,String breakSnapshot,Instant confirmedAt) { }

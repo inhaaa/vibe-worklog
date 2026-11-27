@@ -105,6 +105,12 @@ public final class WorktimeService {
                 && calculator.pending(day, today, false, null);
     }
 
+    /** 그날 사외 출퇴근 기록의 사건 ID → 사외 근무 종류. 본인 또는 담당자만 읽는다. */
+    public Map<UUID,String> outsideEvents(TnaPrincipal actor,UUID employeeId,LocalDate date) {
+        UUID owner=target(actor,employeeId);
+        return read(actor,owner,()->clocks.outsideEvents(actor.tenantId(),owner,date));
+    }
+
     public List<AttendanceHistory.Row> attendanceHistory(TnaPrincipal actor, AttendanceHistory.Range range) {
         UUID employeeId = target(actor, null);
         return read(actor, employeeId, () -> {

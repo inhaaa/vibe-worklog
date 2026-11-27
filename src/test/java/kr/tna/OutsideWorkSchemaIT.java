@@ -71,7 +71,9 @@ class OutsideWorkSchemaIT {
         assertEquals(Boolean.TRUE, db.queryForObject("""
                 SELECT has_column_privilege('tna_app','tna.approval_request','outside_work_kind','INSERT')
                    AND has_column_privilege('tna_app','tna.approval_request','outside_work_kind','SELECT')
-                   AND has_column_privilege('tna_app','tna.attendance_event','outside_request_id','INSERT')""", Boolean.class));
+                   AND has_column_privilege('tna_app','tna.attendance_event','outside_request_id','INSERT')
+                   AND has_column_privilege('tna_app','tna.attendance_event','outside_request_id','SELECT')
+                   AND NOT has_column_privilege('tna_app','tna.attendance_event','validated_ip','SELECT')""", Boolean.class));
     }
 
     @Test void onlyNetworkEventsNeedANetworkAndOutsideEventsNeedTheirOwnRequest() {

@@ -45,7 +45,8 @@ public class WorktimeController {
         times.put("야간",duration(r.nightWorkMillis()));times.put("휴일",duration(r.holidayWorkMillis()));times.put("법정 최종 연장",duration(r.legalOvertimeMillis()));
         boolean admin = actor.roles().contains("ATTENDANCE_ADMIN");
         var page = new ModelAndView("worktime/result").addObject("detail",detail).addObject("times",times)
-                .addObject("month",YearMonth.from(detail.day().workDate())).addObject("admin",admin);
+                .addObject("month",YearMonth.from(detail.day().workDate())).addObject("admin",admin)
+                .addObject("outsideEvents",worktime.outsideEvents(actor,detail.day().employeeId(),detail.day().workDate()));
         return SelectiveSettlementReturn.attach(page, admin
                 ? settlements.admin(actor, settlementReturn, detail.day().employeeId(), detail.day().workDate()) : null);
     }

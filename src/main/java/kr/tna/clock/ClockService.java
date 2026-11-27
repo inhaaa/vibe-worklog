@@ -12,11 +12,13 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
+import java.util.stream.Collectors;
 import kr.tna.common.auth.TnaPrincipal;
 import kr.tna.common.tenant.BusinessCommands;
 import kr.tna.clock.ClockData.*;
@@ -102,24 +104,40 @@ public final class ClockService {
                 List.copyOf(Arrays.asList(json.readValue(saved.breakSnapshot(),Interval[].class))),saved.confirmedAt());}
         catch(JacksonException exception){throw new OrgException(503,"근로 확인 자료를 읽을 수 없습니다. 담당자에게 문의해 주세요.");}
     }
+    static final String OUTSIDE_DENIED="사무실 밖에서는 승인된 사외 근무일에만 출퇴근할 수 있습니다.";
     public UUID record(TnaPrincipal actor,String kind,UUID commandId,String remoteAddress) {
         if(kind==null||!Set.of("IN","OUT").contains(kind))throw OrgException.invalid("출근 또는 퇴근 기록을 선택해 주세요.");
         String action="ATTENDANCE_RECORD";
         return commands.execute(actor,commandId,action,"ATTENDANCE_EVENT",fingerprint(action,kind),"본인 출퇴근 기록","EMPLOYEE",()->{
             String address=AttendanceSettingsService.normalizeAddress(remoteAddress);
             Instant now=clock.instant().truncatedTo(ChronoUnit.MILLIS);
-            String matched=mapper.network(actor.tenantId(),address,now);
-            if(matched==null)throw OrgException.forbidden();
-            UUID network=UUID.fromString(matched);
             LocalDate date=now.atZone(SEOUL).toLocalDate();
+            String matched=mapper.network(actor.tenantId(),address,now);
+            // 허용망 밖은 그날 최종 승인되어 효력이 있는 사외 근무가 있을 때만 받는다(설계 §3). 허용망 안이면 사외 근무일이어도 일반 기록이다.
+            var outside=matched==null?mapper.outsideWork(actor.tenantId(),actor.employeeId(),date):null;
+            if(matched==null&&outside==null)throw new OrgException(403,OUTSIDE_DENIED);
             if(mapper.recorded(actor.tenantId(),actor.employeeId(),date,kind))
                 throw OrgException.conflict(kind.equals("IN")?"오늘 출근은 이미 기록했습니다.":"오늘 퇴근은 이미 기록했습니다.");
             Event event=new Event(UUID.randomUUID(),kind,now,date);
-            changed(mapper.event(actor.tenantId(),actor.employeeId(),event,commandId,address,network));
+            changed(matched!=null?mapper.event(actor.tenantId(),actor.employeeId(),event,commandId,address,UUID.fromString(matched))
+                    :mapper.outsideEvent(actor.tenantId(),actor.employeeId(),event,commandId,address,outside.requestId()));
             changed(mapper.advanceInput(actor.tenantId(),actor.employeeId(),date));
             if(kind.equals("OUT"))autoConfirm(actor.tenantId(),actor.employeeId(),date,actor.accountId());
             return new Change(event.id(),null,event);
         });
+    }
+    /** 오늘 최종 승인되어 효력이 있는 본인 사외 근무. 없으면 null. */
+    public ClockMapper.OutsideWork outsideWorkToday(TnaPrincipal actor) {
+        return commands.read(actor,()->mapper.outsideWork(actor.tenantId(),actor.employeeId(),LocalDate.now(clock.withZone(SEOUL))));
+    }
+    /** Internal use only: 호출하는 쪽이 대상 사원을 인가하고 같은 회사 트랜잭션을 연다. */
+    public ClockMapper.OutsideWork outsideWork(UUID tenantId,UUID employeeId,LocalDate date) {
+        return mapper.outsideWork(tenantId,employeeId,date);
+    }
+    /** Internal use only: 그날 사외 출퇴근 기록의 사건 ID → 사외 근무 종류. */
+    public Map<UUID,String> outsideEvents(UUID tenantId,UUID employeeId,LocalDate date) {
+        return mapper.outsideEvents(tenantId,employeeId,date).stream()
+                .collect(Collectors.toMap(ClockMapper.OutsideEvent::eventId,ClockMapper.OutsideEvent::kind));
     }
     /** 본인 출퇴근 기록이 배정된 근무일. 자정 직전 퇴근도 기록 시점의 날짜로 계산하기 위해 쓴다. */
     public LocalDate eventWorkDate(TnaPrincipal actor,UUID eventId) {
