@@ -121,12 +121,19 @@ describe('업무 홈', () => {
   });
 
   it.each([
-    [403, '사무실 밖에서는 승인된 사외 근무일에만 출퇴근할 수 있습니다.'],
+    [403, '출퇴근을 기록할 수 없습니다. 근무 장소를 확인해 주세요.'],
     [409, '오늘 이미 기록했습니다.'],
     [500, '기록하지 못했습니다. 잠시 후 다시 시도해 주세요.'],
   ])('기록 실패 %s는 위젯 안에 정해진 문구로 알린다', (clockError, message) => {
     render(<WorkspaceHome data={{ workspaceHome: home, clockOutCommand: 'out-cmd', clockError }} />);
     expect(within(screen.getByRole('region', { name: '오늘 근무' })).getByRole('alert').textContent).toBe(message);
+  });
+
+  it('기록 거절 403은 서버가 보낸 이유를 그대로 보인다', () => {
+    render(<WorkspaceHome data={{ workspaceHome: home, clockOutCommand: 'out-cmd', clockError: 403,
+      clockErrorMessage: '사무실 밖에서는 승인된 사외 근무일에만 출퇴근할 수 있습니다.' }} />);
+    expect(within(screen.getByRole('region', { name: '오늘 근무' })).getByRole('alert').textContent)
+      .toBe('사무실 밖에서는 승인된 사외 근무일에만 출퇴근할 수 있습니다.');
   });
 
   it('기록 실패가 없으면 안내 문구를 보이지 않는다', () => {

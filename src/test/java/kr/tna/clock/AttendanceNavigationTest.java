@@ -19,6 +19,9 @@ import kr.tna.schedule.ScheduleData;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.web.servlet.view.RedirectView;
+import org.springframework.web.servlet.DispatcherServlet;
+import org.springframework.web.servlet.FlashMap;
+import org.springframework.web.servlet.support.RequestContextUtils;
 
 class AttendanceNavigationTest {
     private final ClockService clocks = mock(ClockService.class);
@@ -53,8 +56,7 @@ class AttendanceNavigationTest {
     }
 
     @Test void recordingKeepsTheValidatedRemoteAddressAndReturnsToAttendance() {
-        var request = new MockHttpServletRequest();
-        request.setRemoteAddr("127.0.0.1");
+        var request = flashing();
         request.addHeader("X-Forwarded-For", "198.51.100.7");
         UUID command = UUID.randomUUID();
         var redirect = (RedirectView) controller.event(actor, "IN", command, null, request).getView();
@@ -62,19 +64,23 @@ class AttendanceNavigationTest {
         verify(clocks).record(actor, "IN", command, "127.0.0.1");
         assertEquals("/me/attendance", ((RedirectView) controller.event(actor, "IN", command, "https://example.test", request).getView()).getUrl(),
                 "home 외의 값은 무시해야 합니다.");
-        doThrow(OrgException.forbidden()).when(clocks).record(actor, "OUT", command, "127.0.0.1");
-        assertThrows(OrgException.class, () -> controller.event(actor, "OUT", command, null, request),
-                "홈에서 보낸 기록이 아니면 기존처럼 오류 화면으로 보내야 합니다.");
+        doThrow(new OrgException(403, "사무실 밖")).when(clocks).record(actor, "OUT", command, "127.0.0.1");
+        assertEquals("/me/attendance", ((RedirectView) controller.event(actor, "OUT", command, null, request).getView()).getUrl(),
+                "허용망 밖 거절은 출퇴근 화면을 지우지 않아야 합니다.");
+        assertEquals("사무실 밖", RequestContextUtils.getOutputFlashMap(request).get("error"));
+        doThrow(OrgException.conflict("이미 기록")).when(clocks).record(actor, "IN", command, "127.0.0.1");
+        assertThrows(OrgException.class, () -> controller.event(actor, "IN", command, null, request),
+                "403이 아닌 오류는 기존처럼 오류 처리로 보내야 합니다.");
     }
 
-    @Test void recordingFromHomeReturnsHomeAndCarriesOnlyTheErrorStatus() {
-        var request = new MockHttpServletRequest();
-        request.setRemoteAddr("127.0.0.1");
+    @Test void recordingFromHomeReturnsHomeWithTheErrorStatusAndTheRejectionMessage() {
+        var request = flashing();
         UUID command = UUID.randomUUID();
         assertEquals("/me/home", ((RedirectView) controller.event(actor, "IN", command, "home", request).getView()).getUrl());
         verify(clocks).record(actor, "IN", command, "127.0.0.1");
         doThrow(OrgException.forbidden()).when(clocks).record(actor, "OUT", command, "127.0.0.1");
         assertEquals("/me/home?clockError=403", ((RedirectView) controller.event(actor, "OUT", command, "home", request).getView()).getUrl());
+        assertEquals(OrgException.forbidden().getMessage(), RequestContextUtils.getOutputFlashMap(request).get("clockErrorMessage"));
         doThrow(OrgException.conflict("오늘 출근은 이미 기록했습니다.")).when(clocks).record(actor, "IN", command, "127.0.0.1");
         assertEquals("/me/home?clockError=409", ((RedirectView) controller.event(actor, "IN", command, "home", request).getView()).getUrl());
     }
@@ -195,5 +201,12 @@ class AttendanceNavigationTest {
                 null, null, actual, null, null, null, null, null, null, 0, 0L, 4, 2, Set.of());
         return new kr.tna.worktime.WorktimeData.DayView(UUID.randomUUID(), UUID.randomUUID(), actor.employeeId(), "E001", "직원",
                 date, 1, "CALC-1", Instant.EPOCH, "a".repeat(64), current, result, false, 0, 0L, true);
+    }
+
+    private static MockHttpServletRequest flashing() {
+        var request = new MockHttpServletRequest();
+        request.setRemoteAddr("127.0.0.1");
+        request.setAttribute(DispatcherServlet.OUTPUT_FLASH_MAP_ATTRIBUTE, new FlashMap());
+        return request;
     }
 }

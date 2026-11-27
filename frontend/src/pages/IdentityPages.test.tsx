@@ -175,6 +175,20 @@ describe('내 정보·권한 목록·회사 현황', () => {
     expect(requestLink.searchParams.get('returnTo')).toBe(calculationLink.searchParams.get('returnTo'));
   });
 
+  it('사외 출근 기록에는 사외 근무 종류를 붙인다', async () => {
+    const base = { employeeId: 'e-1', employeeNo: 'E001', employeeName: '김직원', organizationName: '개발팀', workDate: '2026-10-26',
+      scheduledEnd: '18:00', sourceIn: '2026-10-26T00:00:00Z', sourceOut: null, effectiveIn: '2026-10-26T00:00:00Z', effectiveOut: null,
+      requestId: null, requestState: null, recordState: 'MISSING', resultState: 'WORK_CONFIRMATION_REQUIRED', actualWorkMillis: null,
+      calculatedAt: null, resultReason: null };
+    const view = await show('company/attendance', { canViewCheckout: true, checkoutOperations: {
+      date: '2026-10-26', latestDate: '2026-10-27', organizationId: null, options: [], q: '', status: 'ALL', page: 0,
+      hasPrevious: false, hasNext: false, error: null,
+      rows: [{ ...base, outsideKind: 'FIELD' }, { ...base, employeeId: 'e-2', employeeNo: 'E002', employeeName: '박직원', outsideKind: null }],
+    } });
+    expect(view.getByText('E001 · 김직원').closest('details')!.textContent).toContain('09:00 · 사외(외근)');
+    expect(view.getByText('E002 · 박직원').closest('details')!.textContent).not.toContain('사외');
+  });
+
   it('선택한 사원의 월만 변경하면 해당 사원으로 조회한다', async () => {
     const second = { ...employee, id: 'e-2', employeeNo: 'E002', employeeName: '박직원' };
     const view = await show('company/attendance', { companyAttendance: {

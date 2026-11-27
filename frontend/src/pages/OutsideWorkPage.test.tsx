@@ -62,3 +62,18 @@ it('시작일은 오늘부터 고르고 최근 신청을 종류·기간·상태�
   expect(screen.getAllByText('2026-12-01 ~ 2026-12-03')).toHaveLength(2);
   expect(screen.getAllByRole('link', { name: '상세 보기' })[0].getAttribute('href')).toBe('/requests/r1');
 });
+
+it('지난 시작일과 31일을 넘는 기간은 결재선을 묻기 전에 막는다', () => {
+  const fetcher = vi.fn();
+  vi.stubGlobal('fetch', fetcher);
+  draw();
+  fireEvent.change(screen.getByLabelText('사유'), { target: { value: '외근' } });
+  fireEvent.change(screen.getByLabelText('종료일'), { target: { value: '2026-12-28' } });
+  expect(screen.getByLabelText('종료일').getAttribute('max')).toBe('2026-12-27');
+  expect(screen.getByRole('alert').textContent).toBe('사외 근무는 31일 이내로 신청해 주세요.');
+  expect((screen.getByRole('button', { name: '결재선 확인' }) as HTMLButtonElement).disabled).toBe(true);
+  fireEvent.change(screen.getByLabelText('시작일'), { target: { value: '2026-11-26' } });
+  expect(screen.getByRole('alert').textContent).toBe('지난 날은 출퇴근 정정으로 신청해 주세요.');
+  expect((screen.getByRole('button', { name: '결재선 확인' }) as HTMLButtonElement).disabled).toBe(true);
+  expect(fetcher).not.toHaveBeenCalled();
+});

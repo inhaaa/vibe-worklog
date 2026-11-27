@@ -9,6 +9,8 @@ interface Row { id: string; kind: string; outsideWorkKind?: string | null; fromD
   status: string; effectStatus: string; currentStep?: number; totalSteps?: number }
 interface Model { today: string; requests: Row[] }
 interface Route { eligible: boolean; message?: string | null; routeToken?: string | null; steps: { role?: string; approverName: string }[] }
+/** 종료일 상한: 시작일 포함 31일. */
+const lastDay = (from: string) => new Date(Date.parse(from + 'T00:00:00Z') + 30 * 86_400_000).toISOString().slice(0, 10);
 const statuses: Record<string, string> = { PENDING: '결재 대기', APPROVED: '승인', REJECTED: '반려', WITHDRAWN: '철회' };
 class HttpError extends Error {
   constructor(message: string, readonly status: number) { super(message); }
@@ -35,6 +37,7 @@ function Compose({ today, csrf }: { today: string; csrf: CsrfToken }) {
   const [error, setError] = useState('');
   const [uncertain, setUncertain] = useState(false);
   const commandId = useRef('');
+  const invalid = from < today ? '지난 날은 출퇴근 정정으로 신청해 주세요.' : to > lastDay(from) ? '사외 근무는 31일 이내로 신청해 주세요.' : '';
   function clear() { setRoute(undefined); setError(''); setUncertain(false); }
   async function preview() {
     setBusy(true); setError('');
@@ -67,11 +70,11 @@ function Compose({ today, csrf }: { today: string; csrf: CsrfToken }) {
         <div className="ot-times">
           <label>시작일<input required type="date" className="t-input" min={today} value={from}
             onChange={e => { setFrom(e.target.value); if (to < e.target.value) setTo(e.target.value); }} /></label>
-          <label>종료일<input required type="date" className="t-input" min={from} value={to} onChange={e => setTo(e.target.value)} /></label>
+          <label>종료일<input required type="date" className="t-input" min={from} max={lastDay(from)} value={to} onChange={e => setTo(e.target.value)} /></label>
         </div>
         <p>출장일은 출퇴근 기록이 없어도 소정근로를 인정합니다. 외근·재택은 출퇴근 기록으로 계산합니다. 최대 31일까지 신청합니다.</p>
         <label>사유<textarea className="t-input" required maxLength={500} rows={2} value={reason} onChange={e => setReason(e.target.value)} /></label>
-        <button type="submit" className="t-btn" disabled={!reason.trim()}>결재선 확인</button>
+        <button type="submit" className="t-btn" disabled={!reason.trim() || !!invalid}>결재선 확인</button>
       </fieldset>
       {route && <section aria-label="제출 전 확인" className="ot-review"><h3>제출 전 확인</h3>
         <p>{outsideWorkNames[kind]} · {from} ~ {to}</p>
@@ -79,7 +82,7 @@ function Compose({ today, csrf }: { today: string; csrf: CsrfToken }) {
         <button type="button" className="t-btn primary" disabled={busy} onClick={() => void submit()}>
           {uncertain ? '같은 신청 다시 제출' : '사외 근무 제출'}</button>
       </section>}
-      {error && <p role="alert">{error}</p>}
+      {(invalid || error) && <p role="alert">{invalid || error}</p>}
     </form>
   </section>;
 }

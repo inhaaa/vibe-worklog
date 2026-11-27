@@ -21,6 +21,7 @@ import org.springframework.stereotype.Controller;
 import org.springframework.validation.BindingResult;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.ModelAndView;
+import org.springframework.web.servlet.support.RequestContextUtils;
 import org.springframework.web.servlet.view.RedirectView;
 
 @Controller
@@ -69,11 +70,17 @@ public class AttendanceController {
         return page.addObject("attendancePeriod", new AttendanceHistory.Period(today, range.from(), range.to(), missing, rows));
     }
     ModelAndView history(TnaPrincipal actor, LocalDate date) {return dayPage(actor,date==null?commands.today():date);}
+    /** 허용망 밖 거절(403)은 화면을 지우지 않도록 같은 화면으로 돌려보내고 서버 문구를 한 번만 넘긴다. */
     @PostMapping("/me/attendance/events") ModelAndView event(@AuthenticationPrincipal TnaPrincipal actor,@RequestParam String eventKind,@RequestParam UUID commandId,@RequestParam(required=false) String returnTo,HttpServletRequest request){
-        if(!"home".equals(returnTo)){UUID event=clocks.record(actor,eventKind,commandId,request.getRemoteAddr());afterRecord(actor,eventKind,commandId,event);return redirect("/me/attendance");}
+        boolean home="home".equals(returnTo);
         UUID event;
-        try{event=clocks.record(actor,eventKind,commandId,request.getRemoteAddr());}catch(OrgException e){return redirect("/me/home?clockError="+e.status());}
-        afterRecord(actor,eventKind,commandId,event);return redirect("/me/home");
+        try{event=clocks.record(actor,eventKind,commandId,request.getRemoteAddr());}
+        catch(OrgException e){
+            if(!home&&e.status()!=403)throw e;
+            if(e.status()==403)RequestContextUtils.getOutputFlashMap(request).put(home?"clockErrorMessage":"error",e.getMessage());
+            return redirect(home?"/me/home?clockError="+e.status():"/me/attendance");
+        }
+        afterRecord(actor,eventKind,commandId,event);return redirect(home?"/me/home":"/me/attendance");
     }
     /** 퇴근 기록과 자동 확인은 이미 저장됐다. 계산 실패는 그날을 재집계 대상으로 남긴다. */
     private void afterRecord(TnaPrincipal actor,String eventKind,UUID commandId,UUID eventId){

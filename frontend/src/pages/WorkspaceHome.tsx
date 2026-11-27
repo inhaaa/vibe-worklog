@@ -56,7 +56,7 @@ const workDateFormat = new Intl.DateTimeFormat('sv-SE', {
   year: 'numeric', month: '2-digit', day: '2-digit', timeZone: 'Asia/Seoul',
 });
 const seoulDay = (date: string) => new Date(`${date}T00:00:00+09:00`);
-const clockErrorText = (status: number) => status === 403 ? '사무실 밖에서는 승인된 사외 근무일에만 출퇴근할 수 있습니다.'
+const clockErrorText = (status: number, message?: string) => status === 403 ? message || '출퇴근을 기록할 수 없습니다. 근무 장소를 확인해 주세요.'
   : status === 409 ? '오늘 이미 기록했습니다.' : '기록하지 못했습니다. 잠시 후 다시 시도해 주세요.';
 
 const refreshRetryMs = 30_000;
@@ -106,7 +106,7 @@ export function useWorkspaceHomeRefresh(data: PageProps['data'] | undefined, ref
   }, [workDate, refresh]);
 }
 
-interface ClockCommands { IN?: string; OUT?: string; error?: number }
+interface ClockCommands { IN?: string; OUT?: string; error?: number; errorMessage?: string }
 
 const iconPaths = {
   calendar: 'M4 6h16v14H4z M8 4v4m8-4v4M4 11h16',
@@ -160,6 +160,7 @@ export function WorkspaceHome({ data, busy }: Pick<PageProps, 'data' | 'busy'>) 
     IN: typeof data.clockInCommand === 'string' ? data.clockInCommand : undefined,
     OUT: typeof data.clockOutCommand === 'string' ? data.clockOutCommand : undefined,
     error: typeof data.clockError === 'number' ? data.clockError : undefined,
+    errorMessage: typeof data.clockErrorMessage === 'string' ? data.clockErrorMessage : undefined,
   };
   return <HomeDashboard key={storageKey} home={home} clock={clock} storageKey={storageKey} busy={busy}
     followUps={data.checkoutFollowUps as CheckoutFollowUpList | undefined} />;
@@ -260,7 +261,7 @@ function HomeDashboard({ home, clock, storageKey, busy, followUps }: {
           <div className="t-work-home-panel-heading"><h2 id="home-work-heading"><span className="t-work-home-widget-icon"><Icon name="clock" /></span>오늘 근무</h2>
             <time className="t-work-home-panel-date" dateTime={date}>{date.slice(5).replace('-', '.')}</time><a href="/me/attendance">기록 상세 <Icon name="arrow" /></a></div>
           <p className="t-work-home-schedule">{today.scheduleText}</p>
-          {clock.error != null && <ErrorNotice message={clockErrorText(clock.error)} />}
+          {clock.error != null && <ErrorNotice message={clockErrorText(clock.error, clock.errorMessage)} />}
           <div className="t-work-home-clock">
             {(['IN', 'OUT'] as const).map(kind => {
               const name = kind === 'IN' ? '출근' : '퇴근', recordedAt = kind === 'IN' ? today.inRecordedAt : today.outRecordedAt;

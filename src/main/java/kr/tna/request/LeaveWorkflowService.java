@@ -145,6 +145,10 @@ public final class LeaveWorkflowService {
     public List<RequestView> adminRequests(TnaPrincipal actor, RequestScope scope) {
         return administration.read(actor, () -> mapper.adminRequests(actor.tenantId(), scope == null ? "" : scope.name()));
     }
+    /** 원 신청에 대기 중인 취소가 있는지. 호출하는 쪽이 get으로 열람 권한을 먼저 확인한다. */
+    public boolean pendingCancellation(TnaPrincipal actor,UUID requestId) {
+        return commands.read(actor,()->mapper.pendingCancellation(actor.tenantId(),requestId));
+    }
     public RequestDetail get(TnaPrincipal actor,UUID requestId) {
         return commands.read(actor,()->{mapper.readLock(actor.tenantId());var r=request(actor.tenantId(),requestId);
             if(r.authorAccountId().equals(actor.accountId())||r.targetEmployeeId().equals(actor.employeeId()))return detail(actor.tenantId(),r);

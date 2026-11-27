@@ -120,11 +120,12 @@ public final class CheckoutOperationsQueries {
         var employee = entry.employee();
         var day = entry.day();
         Result result = result(actor, entry);
+        String outsideKind = clocks.outsideEvents(actor.tenantId(), employee.employeeId(), day.workDate()).get(day.events().getFirst().id());
         return new CheckoutRow(employee.employeeId(), employee.employeeNo(), employee.employeeName(),
                 Objects.requireNonNullElse(employee.organizationName(), "소속 미등록"), day.workDate(),
                 day.schedule().endTime(), entry.sourceIn(), null, entry.effectiveIn(), entry.effectiveOut(),
                 entry.requestId(), entry.requestState(), entry.recordState(), result.state(), result.actualWorkMillis(),
-                result.calculatedAt(), result.reason(), day.schedule().workMode());
+                result.calculatedAt(), result.reason(), day.schedule().workMode(), outsideKind);
     }
 
     private Result result(TnaPrincipal actor, CheckoutCase entry) {

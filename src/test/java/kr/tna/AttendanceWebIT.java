@@ -67,7 +67,8 @@ class AttendanceWebIT {
     @Test void forwardedHeaderCannotBypassNetworkPolicy() throws Exception {
         var s=login(false);mvc.perform(post("/me/attendance/events").session(s).with(csrf()).header("X-Forwarded-For","127.0.0.1")
             .with(r->{r.setRemoteAddr("198.51.100.7");return r;}).param("eventKind","IN").param("commandId",UUID.randomUUID().toString()))
-            .andExpect(status().isForbidden());
+            .andExpect(status().isSeeOther()).andExpect(redirectedUrl("/me/attendance"))
+            .andExpect(flash().attribute("error","사무실 밖에서는 승인된 사외 근무일에만 출퇴근할 수 있습니다."));
     }
     @Test void validatedLocalNetworkRecordsOnlyTheAuthenticatedEmployee() throws Exception {
         var manager=login(true);

@@ -150,7 +150,8 @@ public class RequestController {
     private ModelAndView detailPage(TnaPrincipal a,UUID id){
         var detail=flow.get(a,id);var r=detail.request();boolean admin=a.roles().contains("ATTENDANCE_ADMIN");boolean pending=r.status().equals("PENDING");
         boolean overtime=r.kind().equals("OVERTIME"),outside=r.kind().equals("OUTSIDE_WORK");
-        boolean cancelableEffect=(overtime||outside||r.kind().equals("LEAVE_DAY"))&&r.status().equals("APPROVED")&&r.effectStatus().equals("EFFECTIVE");
+        boolean cancelableEffect=(overtime||outside||r.kind().equals("LEAVE_DAY"))&&r.status().equals("APPROVED")&&r.effectStatus().equals("EFFECTIVE")
+                &&!flow.pendingCancellation(a,id);
         boolean owningAuthor=a.accountId().equals(r.authorAccountId())&&a.employeeId().equals(r.targetEmployeeId());
         var view = new ModelAndView("request/detail").addObject("pageCommand",UUID.randomUUID()).addObject("detail",detail).addObject("request",r).addObject("admin",admin)
                 .addObject("ownRequest",a.employeeId().equals(r.targetEmployeeId()))

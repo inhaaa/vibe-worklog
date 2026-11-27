@@ -39,7 +39,7 @@ public final class ReactPageViewResolver implements ViewResolver, Ordered {
             page("outside-work/employee", "outsideWork"),
             page("fragments/status"), page("workspace/schedule", "workspaceCalendar", "selectedDay"),
             page("workspace/profile", "profile", "personalDetails"), page("workspace/home", "workspaceHome", "homeWidgetScope",
-                    "clockInCommand", "clockOutCommand", "clockError", "checkoutFollowUps"),
+                    "clockInCommand", "clockOutCommand", "clockError", "clockErrorMessage", "checkoutFollowUps"),
             page("attendance/follow-ups", "checkoutFollowUps"),
             page("company/attendance", "companyAttendance", "checkoutOperations", "monthEndReview", "monthCloseBlockers", "attendanceExceptions", "weeklyHours", "canViewCheckout"), page("company/requests", "companyRequests"),
             page("org/access-list", "roleDirectory"), page("org/accounts", "accountDirectory"),

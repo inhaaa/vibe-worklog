@@ -899,4 +899,10 @@ describe('WorkflowPages', () => {
     expect(view.container.textContent).toContain('승인된 사외 근무 기간 전체의 취소를 요청합니다.');
     expect(view.getByRole('link', { name: '내 사외 근무 신청' }).getAttribute('href')).toBe('/me/outside-work');
   });
+  it('허용망 밖 출퇴근 거절은 출퇴근 화면을 유지한 채 이유를 보인다', async () => {
+    const view = await render('clock/history', { day: confirmable, today: day.workDate, isToday: true, inCommand: 'in-cmd',
+      outCommand: 'out-cmd', eventTimes: {}, confirmationForm, error: '사무실 밖에서는 승인된 사외 근무일에만 출퇴근할 수 있습니다.' });
+    expect(view.getByRole('alert').textContent).toContain('사무실 밖에서는 승인된 사외 근무일에만 출퇴근할 수 있습니다.');
+    expect(view.getByRole('region', { name: '오늘 출퇴근' })).toBeTruthy();
+  });
 });

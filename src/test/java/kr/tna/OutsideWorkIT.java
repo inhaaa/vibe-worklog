@@ -273,6 +273,61 @@ class OutsideWorkIT {
         assertEquals(request.toString(), event(in).get("request"));
     }
 
+    @Test void offNetworkRejectionKeepsTheClockPagesAndCarriesTheServerMessage() throws Exception {
+        String denied = "사무실 밖에서는 승인된 사외 근무일에만 출퇴근할 수 있습니다.";
+        mvc.perform(post("/me/attendance/events").with(as(employee)).with(csrf()).with(from(OUTSIDE))
+                        .param("eventKind", "IN").param("commandId", UUID.randomUUID().toString()))
+                .andExpect(MockMvcResultMatchers.status().isSeeOther()).andExpect(MockMvcResultMatchers.redirectedUrl("/me/attendance"))
+                .andExpect(MockMvcResultMatchers.flash().attribute("error", denied));
+        mvc.perform(post("/me/attendance/events").with(as(employee)).with(csrf()).with(from(OUTSIDE))
+                        .param("eventKind", "IN").param("commandId", UUID.randomUUID().toString()).param("returnTo", "home"))
+                .andExpect(MockMvcResultMatchers.status().isSeeOther()).andExpect(MockMvcResultMatchers.redirectedUrl("/me/home?clockError=403"))
+                .andExpect(MockMvcResultMatchers.flash().attribute("clockErrorMessage", denied));
+        mvc.perform(get("/me/attendance").with(as(employee)).flashAttr("error", denied).accept(PAGE))
+                .andExpect(MockMvcResultMatchers.status().isOk()).andExpect(jsonPath("$.data.error").value(denied))
+                .andExpect(jsonPath("$.data.inCommand").exists());
+        mvc.perform(get("/me/home").param("clockError", "403").with(as(employee)).flashAttr("clockErrorMessage", denied).accept(PAGE))
+                .andExpect(MockMvcResultMatchers.status().isOk()).andExpect(jsonPath("$.data.clockErrorMessage").value(denied));
+    }
+
+    @Test void checkoutOperationsMarkTheOutsideArrivalOnly() throws Exception {
+        LocalDate yesterday = today.minusDays(1);
+        TnaPrincipal colleague = member("합성 동료", Set.of("EMPLOYEE"));
+        db.update("""
+                INSERT INTO tna.schedule_assignment(tenant_id,id,employee_id,schedule_version_id,valid_from,reason,created_by,updated_by)
+                SELECT tenant_id,?,?,schedule_version_id,valid_from,reason,created_by,updated_by FROM tna.schedule_assignment
+                WHERE tenant_id=? AND employee_id=?""", UUID.randomUUID(), colleague.employeeId(), tenant, employee.employeeId());
+        UUID request = submit("FIELD", today, today);
+        approve(request);
+        db.update("UPDATE tna.approval_request SET from_date=? WHERE tenant_id=? AND id=?", yesterday, tenant, request);
+        UUID network = db.queryForObject("SELECT id FROM tna.allowed_network WHERE tenant_id=?", UUID.class, tenant);
+        var at = java.sql.Timestamp.from(yesterday.atTime(8, 0).atZone(SEOUL).toInstant());
+        db.update("""
+                INSERT INTO tna.attendance_event(tenant_id,id,employee_id,event_kind,occurred_at,received_at,client_command_id,
+                    source,validated_ip,outside_request_id,assigned_work_date) VALUES (?,?,?,'IN',?,?,?,'OUTSIDE',CAST(? AS inet),?,?)""",
+                tenant, UUID.randomUUID(), employee.employeeId(), at, at, UUID.randomUUID(), OUTSIDE, request, yesterday);
+        db.update("""
+                INSERT INTO tna.attendance_event(tenant_id,id,employee_id,event_kind,occurred_at,received_at,client_command_id,
+                    source,validated_ip,network_id,assigned_work_date) VALUES (?,?,?,'IN',?,?,?,'IP',CAST(? AS inet),?,?)""",
+                tenant, UUID.randomUUID(), colleague.employeeId(), at, at, UUID.randomUUID(), OFFICE, network, yesterday);
+        for (TnaPrincipal member : new TnaPrincipal[] {employee, colleague})
+            db.update("INSERT INTO tna.day_input_revision(tenant_id,employee_id,work_date,input_revision,review_revision) VALUES (?,?,?,1,0)",
+                    tenant, member.employeeId(), yesterday);
+        mvc.perform(get("/company/attendance").param("view", "checkout").param("date", yesterday.toString()).with(as(manager)).accept(PAGE))
+                .andExpect(MockMvcResultMatchers.status().isOk())
+                .andExpect(jsonPath("$.data.checkoutOperations.rows.length()").value(2))
+                .andExpect(jsonPath("$.data.checkoutOperations.rows[?(@.outsideKind == 'FIELD')].employeeId")
+                        .value(org.hamcrest.Matchers.contains(employee.employeeId().toString())));
+    }
+
+    @Test void aPendingCancellationHidesTheCancelAction() throws Exception {
+        UUID request = submit("REMOTE", today.plusDays(1), today.plusDays(1));
+        approve(request);
+        cancel(request);
+        mvc.perform(get("/requests/{id}", request).with(as(employee)).accept(PAGE)).andExpect(MockMvcResultMatchers.status().isOk())
+                .andExpect(jsonPath("$.data.canCancel").value(false));
+    }
+
     private void assertOffNetworkDenied() {
         var denied = assertThrows(OrgException.class, () -> clocks.record(employee, "IN", UUID.randomUUID(), OUTSIDE));
         assertEquals(403, denied.status());
@@ -343,6 +398,10 @@ class OutsideWorkIT {
                 tenant, account, employeeId, account + "@example.test");
         for (String role : roles) db.update("INSERT INTO tna.role_grant(tenant_id,account_id,role) VALUES (?,?,?)", tenant, account, role);
         return new TnaPrincipal(tenant, account, employeeId, 1, roles, Instant.now());
+    }
+
+    private static RequestPostProcessor from(String address) {
+        return request -> { request.setRemoteAddr(address); return request; };
     }
 
     private static RequestPostProcessor as(TnaPrincipal actor) {

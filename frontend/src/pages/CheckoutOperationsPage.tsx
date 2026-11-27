@@ -3,6 +3,7 @@ import { PageHeader } from '../components/PageHeader';
 import { SectionHeader } from '../components/SectionHeader';
 import { CompanyAttendanceViews } from './CompanyAttendanceNavigation';
 import type { WorkMode } from './selectiveSchedule';
+import { outsideRecordLabel } from './leavePart';
 import './CheckoutOperationsPage.css';
 
 const path = '/company/attendance';
@@ -24,6 +25,7 @@ interface CheckoutRow {
   scheduledEnd: string | null;
   workMode?: WorkMode | null;
   sourceIn: string | null;
+  outsideKind?: string | null;
   sourceOut: string | null;
   effectiveIn: string | null;
   effectiveOut: string | null;
@@ -67,12 +69,13 @@ function EmployeeCheckout({ row, returnTo }: { row: CheckoutRow; returnTo: strin
   const result = new URLSearchParams({
     employeeId: row.employeeId, month: row.workDate.slice(0, 7), workDate: row.workDate, returnTo,
   });
+  const arrival = [clock(row.sourceIn), outsideRecordLabel(row.outsideKind)].filter(Boolean).join(' · ');
   return <li>
     <details className="checkout-row">
       <summary className="checkout-row-grid">
         <strong>{row.employeeNo} · {row.employeeName}</strong>
         <span className="checkout-secondary" data-label="당시 소속">{row.organizationName ?? '소속 미등록'}</span>
-        <span className="checkout-secondary" data-label="원천 출근">{clock(row.sourceIn)}</span>
+        <span className="checkout-secondary" data-label="원천 출근">{arrival}</span>
         <span className="checkout-secondary" data-label="원천 퇴근">{clock(row.sourceOut)}</span>
         <strong className="checkout-effective" data-label="유효 퇴근">{clock(row.effectiveOut)}</strong>
         <span className="checkout-record-state" data-state={row.recordState}>{recordLabels[row.recordState]}</span>
@@ -84,7 +87,7 @@ function EmployeeCheckout({ row, returnTo }: { row: CheckoutRow; returnTo: strin
           <div><dt>근무일</dt><dd>{row.workDate}</dd></div>
           <div><dt>당시 소속</dt><dd>{row.organizationName ?? '소속 미등록'}</dd></div>
           <div><dt>{row.workMode === 'SELECTIVE' ? '선택 가능 종료' : '예정 퇴근'}</dt><dd>{fmtTime(row.scheduledEnd)}</dd></div>
-          <div><dt>원천 출근</dt><dd>{clock(row.sourceIn)}</dd></div>
+          <div><dt>원천 출근</dt><dd>{arrival}</dd></div>
           <div><dt>원천 퇴근</dt><dd>{clock(row.sourceOut)}</dd></div>
           <div><dt>유효 출근</dt><dd>{clock(row.effectiveIn)}</dd></div>
           <div><dt>유효 퇴근</dt><dd>{clock(row.effectiveOut)}</dd></div>
