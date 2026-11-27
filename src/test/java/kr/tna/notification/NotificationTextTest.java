@@ -7,6 +7,11 @@ import org.junit.jupiter.api.Test;
 class NotificationTextTest {
     final LocalDate d1 = LocalDate.of(2026, 12, 1), d2 = LocalDate.of(2026, 12, 2);
 
+    @Test void outsideWorkSummaries() {
+        assertEquals("사외 근무 12-01~12-02", NotificationText.summary("OUTSIDE_WORK", null, d1, d2));
+        assertEquals("사외 근무 취소 12-01", NotificationText.summary("CANCEL_OUTSIDE_WORK", null, d1, d1));
+    }
+
     @Test void requestSummaryUsesTheTypeNameAndShortPeriod() {
         assertEquals("연차 12-01~12-02", NotificationText.summary("LEAVE_DAY", "연차", d1, d2));
         assertEquals("휴가 12-01", NotificationText.summary("LEAVE_DAY", null, d1, d1));

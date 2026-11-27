@@ -114,11 +114,13 @@ public final class WorkspaceQueries {
             case "ATTENDANCE_CORRECTION" -> "정정 신청";
             case "OVERTIME" -> "연장근무 신청";
             case "CANCEL_OVERTIME" -> "연장근무 취소";
+            case "OUTSIDE_WORK" -> "사외 근무 신청";
+            case "CANCEL_OUTSIDE_WORK" -> "사외 근무 취소";
             default -> row.kind();
         };
         if (dated && quantity == null) kind += " · 일별 근거 미확인";
         if (dated && quantity != null && quantity == 0) kind += row.companyLeaveName() == null ? " 범위 · 차감 0일" : " 범위 · 사용 0일";
-        boolean cancel = "CANCEL_LEAVE".equals(row.kind()) || "CANCEL_OVERTIME".equals(row.kind());
+        boolean cancel = "CANCEL_LEAVE".equals(row.kind()) || "CANCEL_OVERTIME".equals(row.kind()) || "CANCEL_OUTSIDE_WORK".equals(row.kind());
         String status = switch (row.status()) {
             case "PENDING" -> cancel ? "취소 검토 중 · 원승인 유효" : "검토 중";
             case "REJECTED" -> "반려";

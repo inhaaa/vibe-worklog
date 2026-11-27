@@ -1,0 +1,220 @@
+package kr.tna;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.stream.Collectors;
+import kr.tna.clock.ClockService;
+import kr.tna.common.auth.TnaPrincipal;
+import kr.tna.org.AccountData.ApproverForm;
+import kr.tna.org.ApproverService;
+import kr.tna.org.OrgException;
+import kr.tna.request.LeaveWorkflowService;
+import kr.tna.request.RequestData.*;
+import kr.tna.worktime.WorktimeService;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.RequestPostProcessor;
+import org.springframework.test.web.servlet.result.MockMvcResultMatchers;
+
+/** 사외 근무 신청·결재·취소, 허용망 밖 출퇴근, 출장일 재계산(설계 2026-11-27-outside-work-design.md §2·§3·§4·§7). */
+@SpringBootTest
+@AutoConfigureMockMvc
+class OutsideWorkIT {
+    private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
+    private static final String PAGE = "application/vnd.worklog.page+json";
+    private static final String OFFICE = "127.0.0.1", OUTSIDE = "198.51.100.7";
+
+    @Autowired MockMvc mvc;
+    @Autowired LeaveWorkflowService flow;
+    @Autowired ClockService clocks;
+    @Autowired WorktimeService worktime;
+    @Autowired ApproverService approvers;
+    @Autowired Clock clock;
+    private JdbcTemplate db;
+    private UUID tenant;
+    private LocalDate today;
+    private TnaPrincipal manager, employee, approver, backup;
+
+    @DynamicPropertySource static void database(DynamicPropertyRegistry p) {
+        var f = DatabaseFixture.start();
+        p.add("spring.datasource.url", f::jdbcUrl);
+        p.add("spring.datasource.username", () -> DatabaseFixture.APP_USER);
+        p.add("spring.datasource.password", () -> DatabaseFixture.APP_PASSWORD);
+        p.add("spring.datasource.hikari.maximum-pool-size", () -> 5);
+        p.add("tna.auth.url", f::jdbcUrl);
+        p.add("tna.auth.username", () -> DatabaseFixture.AUTH_USER);
+        p.add("tna.auth.password", () -> DatabaseFixture.AUTH_PASSWORD);
+    }
+
+    @BeforeEach void company() {
+        db = new JdbcTemplate(DatabaseFixture.start().adminDataSource());
+        today = LocalDate.now(clock.withZone(SEOUL));
+        tenant = UUID.randomUUID();
+        db.update("INSERT INTO platform.tenant_registry(id,company_code,display_name) VALUES (?,?,'합성 사외 근무 고객사')", tenant, "OUTSIDE-" + tenant);
+        manager = member("합성 담당자", Set.of("EMPLOYEE", "ATTENDANCE_ADMIN"));
+        employee = member("합성 직원", Set.of("EMPLOYEE"));
+        approver = member("합성 승인자", Set.of("EMPLOYEE", "APPROVER"));
+        backup = member("합성 대결자", Set.of("EMPLOYEE", "APPROVER"));
+        approvers.set(manager, new ApproverForm(employee.employeeId(), approver.employeeId(), today, 0L, "합성 승인 관계", UUID.randomUUID()));
+        UUID template = UUID.randomUUID(), schedule = UUID.randomUUID();
+        LocalDate from = today.minusDays(14);
+        db.update("INSERT INTO tna.schedule_template(tenant_id,id,code,name,created_by,updated_by) VALUES (?,?,?,'합성 고정 일정',?,?)",
+                tenant, template, template.toString(), manager.accountId(), manager.accountId());
+        db.update("INSERT INTO tna.schedule_version(tenant_id,id,template_id,revision,valid_from,reason,created_by) VALUES (?,?,?,1,?,'합성 버전',?)",
+                tenant, schedule, template, from, manager.accountId());
+        for (int day = 1; day <= 7; day++) {
+            db.update("INSERT INTO tna.schedule_day(tenant_id,version_id,weekday,workday,start_time,end_time) VALUES (?,?,?,true,TIME '08:00',TIME '17:00')", tenant, schedule, day);
+            db.update("INSERT INTO tna.schedule_break(tenant_id,version_id,weekday,sequence,start_time,end_time) VALUES (?,?,?,1,TIME '12:00',TIME '13:00')", tenant, schedule, day);
+        }
+        db.update("INSERT INTO tna.schedule_assignment(tenant_id,id,employee_id,schedule_version_id,valid_from,reason,created_by,updated_by) VALUES (?,?,?,?,?,'합성 배정',?,?)",
+                tenant, UUID.randomUUID(), employee.employeeId(), schedule, from, manager.accountId(), manager.accountId());
+        CalendarSeed.period(db, manager, from, today.plusDays(60), "합성 근로일 검토", "");
+        db.update("INSERT INTO tna.allowed_network(tenant_id,id,network,label,valid_from,reason,created_by) VALUES (?,?,CAST('127.0.0.1/32' AS cidr),'합성 사무실',?,'합성 근거',?)",
+                tenant, UUID.randomUUID(), java.sql.Timestamp.from(Instant.now().minusSeconds(86_400)), manager.accountId());
+    }
+
+    @Test void submissionRejectsPastLongAndOverlappingPeriods() {
+        assertEquals("지난 날은 출퇴근 정정으로 신청해 주세요.", message(() -> submit("FIELD", today.minusDays(1), today)));
+        assertEquals("사외 근무는 31일 이내로 신청해 주세요.", message(() -> submit("FIELD", today, today.plusDays(31))));
+        assertEquals("외근·출장·재택 중 하나를 선택해 주세요.", message(() -> submit("TRAVEL", today, today)));
+        UUID first = submit("BUSINESS_TRIP", today, today.plusDays(30));
+        assertEquals("BUSINESS_TRIP", db.queryForObject("SELECT outside_work_kind FROM tna.approval_request WHERE tenant_id=? AND id=?", String.class, tenant, first));
+        assertEquals(409, status(() -> submit("REMOTE", today.plusDays(30), today.plusDays(31))));
+        approve(first);
+        assertEquals("같은 기간에 대기 또는 승인된 사외 근무가 있습니다.", message(() -> submit("REMOTE", today.plusDays(5), today.plusDays(5))));
+        assertEquals(1, db.queryForObject("SELECT count(*) FROM tna.notification WHERE tenant_id=? AND recipient_employee_id=? AND kind='APPROVAL_REQUESTED'",
+                Integer.class, tenant, approver.employeeId()));
+    }
+
+    @Test void fullDayLeaveBlocksButHalfDayLeaveAllowsOutsideWork() {
+        UUID bucket = flow.openBucket(manager, new BucketForm(employee.employeeId(), today.minusDays(7), today.minusDays(7), today.plusDays(60), 5,
+                "합성 기초 근거", "합성 기초", UUID.randomUUID()));
+        flow.submitLeave(employee, new LeaveForm(bucket, today.plusDays(10), today.plusDays(10), null, "합성 연차", UUID.randomUUID()));
+        flow.submitLeave(employee, new LeaveForm(bucket, today.plusDays(12), today.plusDays(12), null, "합성 반차", UUID.randomUUID(), "AM"));
+        assertEquals("같은 기간에 대기 또는 승인된 하루 휴가가 있습니다. 반차와는 함께 신청할 수 있습니다.",
+                message(() -> submit("FIELD", today.plusDays(9), today.plusDays(11))));
+        assertNotNull(submit("FIELD", today.plusDays(12), today.plusDays(12)));
+    }
+
+    @Test void closedMonthIsRejected() {
+        db.update("""
+                INSERT INTO tna.attendance_month_closure(tenant_id,id,month_start,version,status,reason,actor_account_id,actor_name)
+                VALUES (?,?,?,1,'CLOSED','합성 마감',?,'합성 담당자')""", tenant, UUID.randomUUID(), today.withDayOfMonth(1), manager.accountId());
+        assertEquals(409, status(() -> submit("REMOTE", today, today)));
+    }
+
+    @Test void withdrawRejectAndReassignFollowTheExistingWorkflow() {
+        UUID withdrawn = submit("FIELD", today.plusDays(1), today.plusDays(1));
+        flow.withdraw(employee, withdrawn, new DecisionForm("WITHDRAW", version(withdrawn), "합성 철회", UUID.randomUUID()));
+        UUID rejected = submit("FIELD", today.plusDays(1), today.plusDays(1));
+        flow.reassign(manager, rejected, new ReassignForm(backup.employeeId(), version(rejected), "합성 대결", UUID.randomUUID()));
+        assertEquals(403, status(() -> flow.decide(approver, rejected, new DecisionForm("REJECT", version(rejected), "이전 결재자", UUID.randomUUID()))));
+        flow.decide(backup, rejected, new DecisionForm("REJECT", version(rejected), "합성 반려", UUID.randomUUID()));
+        assertEquals("REJECTED", db.queryForObject("SELECT status FROM tna.approval_request WHERE tenant_id=? AND id=?", String.class, tenant, rejected));
+        assertNotNull(submit("FIELD", today.plusDays(1), today.plusDays(1)));
+    }
+
+    @Test void finalApprovalAndCancellationSwitchTheEffectAndFlagTheDays() {
+        UUID request = submit("BUSINESS_TRIP", today.plusDays(1), today.plusDays(3));
+        approve(request);
+        assertEquals("EFFECTIVE", effect(request));
+        assertEquals(3, flagged(today.plusDays(1), today.plusDays(3)));
+        db.update("UPDATE tna.day_input_revision SET recalculation_required=false WHERE tenant_id=? AND employee_id=?", tenant, employee.employeeId());
+        UUID cancellation = cancel(request);
+        assertEquals(409, status(() -> cancel(request)));
+        assertEquals("EFFECTIVE", effect(request));
+        approve(cancellation);
+        assertEquals("CANCELED", effect(request));
+        assertEquals("EFFECTIVE", effect(cancellation));
+        assertEquals(3, flagged(today.plusDays(1), today.plusDays(3)));
+        assertNotNull(submit("REMOTE", today.plusDays(2), today.plusDays(2)));
+    }
+
+    @Test void employeePageSubmitEndpointAdminScopeAndDetailCancelShowOutsideWork() throws Exception {
+        String route = route("OUTSIDE_WORK");
+        mvc.perform(post("/me/outside-work/submit").with(as(employee)).with(csrf()).contentType("application/json")
+                        .content(json("FIELD", today.minusDays(1), today, route)))
+                .andExpect(MockMvcResultMatchers.status().is(422)).andExpect(jsonPath("$.message").value("지난 날은 출퇴근 정정으로 신청해 주세요."));
+        String body = mvc.perform(post("/me/outside-work/submit").with(as(employee)).with(csrf()).contentType("application/json")
+                        .content(json("FIELD", today, today, route)))
+                .andExpect(MockMvcResultMatchers.status().isOk()).andReturn().getResponse().getContentAsString();
+        UUID id = UUID.fromString(body.replaceAll(".*\"id\":\"([^\"]+)\".*", "$1"));
+        mvc.perform(get("/me/outside-work").with(as(employee)).accept(PAGE)).andExpect(MockMvcResultMatchers.status().isOk())
+                .andExpect(jsonPath("$.data.outsideWork.today").value(today.toString()))
+                .andExpect(jsonPath("$.data.outsideWork.requests[0].id").value(id.toString()))
+                .andExpect(jsonPath("$.data.outsideWork.requests[0].outsideWorkKind").value("FIELD"));
+        mvc.perform(get("/admin/requests").param("scope", "OUTSIDE_WORK").with(as(manager)).accept(PAGE)).andExpect(MockMvcResultMatchers.status().isOk())
+                .andExpect(jsonPath("$.data.title").value("사외 근무 현황"))
+                .andExpect(jsonPath("$.data.requests.length()").value(1))
+                .andExpect(jsonPath("$.data.requests[0].formCode").value("E01"));
+        approve(id);
+        mvc.perform(get("/requests/{id}", id).with(as(employee)).accept(PAGE)).andExpect(MockMvcResultMatchers.status().isOk())
+                .andExpect(jsonPath("$.data.canCancel").value(true))
+                .andExpect(jsonPath("$.data.canCancelException").value(false))
+                .andExpect(jsonPath("$.data.cancelApproval.formCode").value("E02"));
+    }
+
+    private UUID submit(String kind, LocalDate from, LocalDate to) {
+        return flow.submitOutsideWork(employee, kind, from, to, "합성 사외 근무", route("OUTSIDE_WORK"), UUID.randomUUID());
+    }
+    private String route(String kind) { return flow.formPreview(employee, null, kind).routeToken(); }
+    private void approve(UUID request) {
+        flow.decide(approver, request, new DecisionForm("APPROVE", version(request), "합성 승인", UUID.randomUUID()));
+    }
+    private UUID cancel(UUID original) {
+        return flow.requestCancellation(employee, original, new CancelForm(false, version(original), "합성 취소", UUID.randomUUID()), route("CANCEL_OUTSIDE_WORK"));
+    }
+    private long version(UUID request) {
+        return db.queryForObject("SELECT version FROM tna.approval_request WHERE tenant_id=? AND id=?", Long.class, tenant, request);
+    }
+    private String effect(UUID request) {
+        return db.queryForObject("SELECT effect_status FROM tna.request_effect WHERE tenant_id=? AND request_id=?", String.class, tenant, request);
+    }
+    private int flagged(LocalDate from, LocalDate to) {
+        return db.queryForObject("""
+                SELECT count(*) FROM tna.day_input_revision WHERE tenant_id=? AND employee_id=? AND recalculation_required
+                  AND work_date BETWEEN ? AND ?""", Integer.class, tenant, employee.employeeId(), from, to);
+    }
+    private static String json(String kind, LocalDate from, LocalDate to, String route) {
+        return "{\"kind\":\"" + kind + "\",\"from\":\"" + from + "\",\"to\":\"" + to + "\",\"reason\":\"합성 외근\",\"routeToken\":\""
+                + route + "\",\"commandId\":\"" + UUID.randomUUID() + "\"}";
+    }
+    private static int status(Runnable action) { return assertThrows(OrgException.class, action::run).status(); }
+    private static String message(Runnable action) { return assertThrows(OrgException.class, action::run).getMessage(); }
+
+    private TnaPrincipal member(String name, Set<String> roles) {
+        UUID employeeId = UUID.randomUUID(), account = UUID.randomUUID();
+        db.update("INSERT INTO tna.employee(tenant_id,id,employee_no,display_name,joined_on) VALUES (?,?,?,?,?)",
+                tenant, employeeId, "E-" + employeeId, name, today.minusYears(1));
+        db.update("INSERT INTO tna.tenant_account(tenant_id,id,employee_id,email,password_hash) VALUES (?,?,?,?, 'synthetic-unused-password-hash')",
+                tenant, account, employeeId, account + "@example.test");
+        for (String role : roles) db.update("INSERT INTO tna.role_grant(tenant_id,account_id,role) VALUES (?,?,?)", tenant, account, role);
+        return new TnaPrincipal(tenant, account, employeeId, 1, roles, Instant.now());
+    }
+
+    private static RequestPostProcessor as(TnaPrincipal actor) {
+        return authentication(UsernamePasswordAuthenticationToken.authenticated(actor, null,
+                actor.roles().stream().map(role -> new SimpleGrantedAuthority("ROLE_" + role)).toList()));
+    }
+}

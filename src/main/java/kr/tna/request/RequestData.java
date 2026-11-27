@@ -58,7 +58,8 @@ public final class RequestData {
             Long approverAssignmentVersion,Instant submittedAt,String reason,UUID predecessorRequestId,
             UUID originalRequestId,UUID leaveBucketId,LocalDate fromDate,LocalDate toDate,boolean exceptional,
             long version,String effectStatus,double quantityDays,UUID routeSnapshotId,UUID attendanceTypeVersionId,
-            String formCode,String formName,int currentStep,int totalSteps,boolean legacyForm,String leavePart,String companyLeaveName) {
+            String formCode,String formName,int currentStep,int totalSteps,boolean legacyForm,String leavePart,String companyLeaveName,
+            String outsideWorkKind) {
         @org.apache.ibatis.annotations.AutomapConstructor public RequestView { }
         public RequestView(UUID id,UUID targetEmployeeId,String targetEmployeeName,UUID authorAccountId,
             String kind,String status,UUID currentApproverId,String approverName,UUID approverAssignmentId,
@@ -66,7 +67,7 @@ public final class RequestData {
             UUID originalRequestId,UUID leaveBucketId,LocalDate fromDate,LocalDate toDate,boolean exceptional,
             long version,String effectStatus,int quantityDays,UUID routeSnapshotId,UUID attendanceTypeVersionId) {
             this(id,targetEmployeeId,targetEmployeeName,authorAccountId,kind,status,currentApproverId,approverName,
-                 approverAssignmentId,approverAssignmentVersion,submittedAt,reason,predecessorRequestId,originalRequestId,leaveBucketId,fromDate,toDate,exceptional,version,effectStatus,quantityDays,routeSnapshotId,attendanceTypeVersionId,null,null,1,1,true,"FULL",null);
+                 approverAssignmentId,approverAssignmentVersion,submittedAt,reason,predecessorRequestId,originalRequestId,leaveBucketId,fromDate,toDate,exceptional,version,effectStatus,quantityDays,routeSnapshotId,attendanceTypeVersionId,null,null,1,1,true,"FULL",null,null);
         }
         public RequestView(UUID id,UUID targetEmployeeId,String targetEmployeeName,UUID authorAccountId,
                 String kind,String status,UUID currentApproverId,String approverName,UUID approverAssignmentId,

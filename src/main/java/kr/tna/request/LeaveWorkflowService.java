@@ -189,6 +189,32 @@ public final class LeaveWorkflowService {
         });
     }
 
+    static final Set<String> OUTSIDE_WORK_KINDS=Set.of("FIELD","BUSINESS_TRIP","REMOTE");
+    /** 사외 근무(외근·출장·재택) 사전 신청(설계 §2). 오늘(서울)부터 최대 31일, 같은 사원의 사외 근무·하루 휴가와 겹치지 않는다. */
+    public UUID submitOutsideWork(TnaPrincipal actor,String kind,LocalDate from,LocalDate to,String inputReason,String routeToken,UUID commandId) {
+        String reason=requiredText(inputReason,500,"사외 근무 사유"),action="OUTSIDE_WORK_SUBMIT";
+        if(kind==null||!OUTSIDE_WORK_KINDS.contains(kind))throw OrgException.invalid("외근·출장·재택 중 하나를 선택해 주세요.");
+        if(from==null||to==null||to.isBefore(from))throw OrgException.invalid("사외 근무 시작일과 종료일을 확인해 주세요.");
+        if(ChronoUnit.DAYS.between(from,to)>=31)throw OrgException.invalid("사외 근무는 31일 이내로 신청해 주세요.");
+        return commands.execute(actor,commandId,action,"REQUEST",fingerprint(action,kind,from,to,routeToken,reason),reason,"EMPLOYEE",()->{
+            if(from.isBefore(today()))throw OrgException.invalid("지난 날은 출퇴근 정정으로 신청해 주세요.");
+            var employee=currentEmployee(actor.tenantId(),actor.employeeId(),false);
+            employmentDate(employee,from);employmentDate(employee,to);
+            mapper.requireOpen(actor.tenantId(),from,to);
+            requireFreeOutsideWork(actor.tenantId(),actor.employeeId(),from,to,null);
+            var request=createRequest(actor,actor.employeeId(),"OUTSIDE_WORK",from,to,reason,null,null,null,false,commandId,routeToken,null,kind);
+            history(actor,request,"SUBMITTED",null,"PENDING",reason,null,request.currentApproverId());
+            return new Change(request.id(),null,request(actor.tenantId(),request.id()));
+        });
+    }
+    /** 회사 잠금 안에서 부른다(BusinessCommands.execute). 같은 사원의 동시 제출도 이 검사가 직렬로 돈다. */
+    private void requireFreeOutsideWork(UUID tenant,UUID employeeId,LocalDate from,LocalDate to,UUID exceptId) {
+        if(mapper.overlappingOutsideWork(tenant,employeeId,from,to,exceptId))
+            throw OrgException.conflict("같은 기간에 대기 또는 승인된 사외 근무가 있습니다.");
+        if(mapper.overlappingFullDayLeave(tenant,employeeId,from,to))
+            throw OrgException.conflict("같은 기간에 대기 또는 승인된 하루 휴가가 있습니다. 반차와는 함께 신청할 수 있습니다.");
+    }
+
     public UUID submitLeave(TnaPrincipal actor,LeaveForm form) {
         return submitLeave(actor,form,null);
     }
@@ -200,7 +226,7 @@ public final class LeaveWorkflowService {
                 ?partFingerprint:fingerprint(partFingerprint,form.attendanceTypeId(),form.expectedAttendanceTypeVersionId());
         return commands.execute(actor,form.commandId(),action,"REQUEST",commandFingerprint,reason,"EMPLOYEE",()->{
             var input=validateLeaveInput(actor,form,true);
-            var r=createRequest(actor,actor.employeeId(),"LEAVE_DAY",form.from(),form.to(),reason,form.predecessorRequestId(),null,form.bucketId(),false,form.commandId(),routeToken,input.policy());
+            var r=createRequest(actor,actor.employeeId(),"LEAVE_DAY",form.from(),form.to(),reason,form.predecessorRequestId(),null,form.bucketId(),false,form.commandId(),routeToken,input.policy(),null);
             for(var d:input.days())changed(mapper.insertDay(actor.tenantId(),UUID.randomUUID(),r.id(),d));
             history(actor,r,"SUBMITTED",null,"PENDING",reason,null,r.currentApproverId());
             return new Change(r.id(),null,request(actor.tenantId(),r.id()));
@@ -351,17 +377,18 @@ public final class LeaveWorkflowService {
             if(!form.exceptional()&&!original.targetEmployeeId().equals(actor.employeeId()))throw OrgException.notFound();
             if(original.leaveBucketId()!=null)mapper.requireUnsettled(actor.tenantId(),original.targetEmployeeId());
             checkVersion(form.expectedVersion(),original.version());
-            boolean overtimeRequest="OVERTIME".equals(original.kind());
-            if(overtimeRequest && form.exceptional()) throw OrgException.forbidden();
-            if(!(overtimeRequest || original.kind().equals("LEAVE_DAY"))||!original.status().equals("APPROVED")||!original.effectStatus().equals("EFFECTIVE"))throw OrgException.invalid("현재 유효한 승인 건만 취소 신청할 수 있습니다.");
+            boolean overtimeRequest="OVERTIME".equals(original.kind()),outsideRequest="OUTSIDE_WORK".equals(original.kind());
+            if((overtimeRequest||outsideRequest) && form.exceptional()) throw OrgException.forbidden();
+            if(!(overtimeRequest || outsideRequest || original.kind().equals("LEAVE_DAY"))||!original.status().equals("APPROVED")||!original.effectStatus().equals("EFFECTIVE"))throw OrgException.invalid("현재 유효한 승인 건만 취소 신청할 수 있습니다.");
             currentEmployee(actor.tenantId(),original.targetEmployeeId(),form.exceptional());
             mapper.requireOpen(actor.tenantId(),original.fromDate(),original.toDate());
             if(overtimeRequest) {
                 var detail=mapper.overtime(actor.tenantId(),original.id());
                 overtime.requireAdvance(detail.workDate(),detail.startTime());
-            } else if(!form.exceptional()&&started(actor.tenantId(),original))throw OrgException.invalid("이미 시작한 휴가는 담당자 예외 경로로 요청해 주세요.");
+            } else if(!outsideRequest&&!form.exceptional()&&started(actor.tenantId(),original))throw OrgException.invalid("이미 시작한 휴가는 담당자 예외 경로로 요청해 주세요.");
             if(mapper.pendingCancellation(actor.tenantId(),originalId))throw OrgException.conflict("이미 대기 중인 취소가 있습니다.");
-            var r=createRequest(actor,original.targetEmployeeId(),overtimeRequest?"CANCEL_OVERTIME":"CANCEL_LEAVE",original.fromDate(),original.toDate(),reason,null,original.id(),original.leaveBucketId(),form.exceptional(),form.commandId(),routeToken);
+            String cancelKind=overtimeRequest?"CANCEL_OVERTIME":outsideRequest?"CANCEL_OUTSIDE_WORK":"CANCEL_LEAVE";
+            var r=createRequest(actor,original.targetEmployeeId(),cancelKind,original.fromDate(),original.toDate(),reason,null,original.id(),original.leaveBucketId(),form.exceptional(),form.commandId(),routeToken);
             history(actor,r,"SUBMITTED",null,"PENDING",reason,null,r.currentApproverId());
             return new Change(r.id(),null,request(actor.tenantId(),r.id()));
         });
@@ -388,10 +415,12 @@ public final class LeaveWorkflowService {
                 return new Change(requestId,before,after);
             }
             if(status.equals("APPROVED")) {
-                var policy=isOvertime(before.kind())?null:attendanceTypes.stored(actor.tenantId(),before);
+                var policy=withoutPolicy(before.kind())?null:attendanceTypes.stored(actor.tenantId(),before);
                 switch(before.kind()) {
                     case "OVERTIME" -> approveOvertime(actor,before);
                     case "CANCEL_OVERTIME" -> approveOvertimeCancellation(actor,before);
+                    case "OUTSIDE_WORK" -> approveOutsideWork(actor,before);
+                    case "CANCEL_OUTSIDE_WORK" -> approveOutsideWorkCancellation(actor,before);
                     case "LEAVE_DAY" -> approveLeave(actor,before,policy,reason);
                     case "CANCEL_LEAVE" -> approveCancellation(actor,before,policy,reason);
                     case "ATTENDANCE_CORRECTION" -> approveCorrection(actor,before);
@@ -450,6 +479,15 @@ public final class LeaveWorkflowService {
         return "OVERTIME".equals(kind) || "CANCEL_OVERTIME".equals(kind);
     }
 
+    private static boolean isOutsideWork(String kind) {
+        return "OUTSIDE_WORK".equals(kind) || "CANCEL_OUTSIDE_WORK".equals(kind);
+    }
+
+    /** 근태 유형(attendance_type_version)을 싣지 않는 신청: 연장근무와 사외 근무. */
+    private static boolean withoutPolicy(String kind) {
+        return isOvertime(kind) || isOutsideWork(kind);
+    }
+
     private void approveOvertime(TnaPrincipal actor,RequestView request) {
         var stored=mapper.overtime(actor.tenantId(),request.id());
         employmentDate(employee(actor.tenantId(),request.targetEmployeeId()),stored.workDate());
@@ -472,6 +510,34 @@ public final class LeaveWorkflowService {
         changed(mapper.insertEffect(actor.tenantId(),UUID.randomUUID(),request.id(),request.targetEmployeeId(),null,
                 "CANCEL_OVERTIME",json.writeValueAsString(List.of(effect.id())),effect.id(),null,actor.accountId()));
         changed(mapper.reviseDay(actor.tenantId(),original.targetEmployeeId(),mapper.overtime(actor.tenantId(),original.id()).workDate(),0));
+    }
+
+    /** 최종 승인: 휴가 신청은 사외 근무와의 겹침을 보지 않으므로 여기서 다시 검사한다. 기간의 날들은 재계산 필요로 표시한다. */
+    private void approveOutsideWork(TnaPrincipal actor,RequestView request) {
+        var employee=employee(actor.tenantId(),request.targetEmployeeId());
+        employmentDate(employee,request.fromDate());employmentDate(employee,request.toDate());
+        requireFreeOutsideWork(actor.tenantId(),request.targetEmployeeId(),request.fromDate(),request.toDate(),request.id());
+        var evidence=Map.of("kind",request.outsideWorkKind(),"from",request.fromDate().toString(),"to",request.toDate().toString());
+        changed(mapper.insertEffect(actor.tenantId(),UUID.randomUUID(),request.id(),request.targetEmployeeId(),null,
+                "OUTSIDE_WORK",json.writeValueAsString(List.of(evidence)),null,null,actor.accountId()));
+        reviseDays(actor.tenantId(),request.targetEmployeeId(),request.fromDate(),request.toDate());
+    }
+
+    private void approveOutsideWorkCancellation(TnaPrincipal actor,RequestView request) {
+        var original=request(actor.tenantId(),request.originalRequestId());
+        var effect=mapper.requestEffect(actor.tenantId(),original.id());
+        if(!"OUTSIDE_WORK".equals(original.kind()) || !request.targetEmployeeId().equals(original.targetEmployeeId())
+                || effect==null || !"EFFECTIVE".equals(effect.effectStatus()))
+            throw OrgException.conflict("원신청의 승인 효력이 변경되었습니다.");
+        changed(mapper.endEffect(actor.tenantId(),effect.id(),"CANCELED"));
+        changed(mapper.insertEffect(actor.tenantId(),UUID.randomUUID(),request.id(),request.targetEmployeeId(),null,
+                "CANCEL_OUTSIDE_WORK",json.writeValueAsString(List.of(effect.id())),effect.id(),null,actor.accountId()));
+        reviseDays(actor.tenantId(),original.targetEmployeeId(),original.fromDate(),original.toDate());
+    }
+
+    /** 기간의 날들을 재계산 필요로 표시한다. 결재 직후 재계산(recalculateAfterDecision)이 오늘까지 다시 계산한다. */
+    private void reviseDays(UUID tenant,UUID employeeId,LocalDate from,LocalDate to) {
+        for(LocalDate date=from;!date.isAfter(to);date=date.plusDays(1))changed(mapper.reviseDay(tenant,employeeId,date,0));
     }
 
     private void approveLeave(TnaPrincipal actor,RequestView request,AttendancePolicy policy,String reason) {
@@ -533,16 +599,16 @@ public final class LeaveWorkflowService {
     }
     private RequestView createRequest(TnaPrincipal actor,UUID target,String kind,LocalDate from,LocalDate to,String reason,UUID predecessor,UUID original,UUID bucket,boolean exceptional,UUID commandId,String routeToken) {
         // Cancellation carries the original contract even after its type was disabled for new requests.
-        var policy=isOvertime(kind)?null:original==null?attendanceTypes.forSubmission(actor.tenantId(),kind,from,to)
+        var policy=withoutPolicy(kind)?null:original==null?attendanceTypes.forSubmission(actor.tenantId(),kind,from,to)
                 :attendanceTypes.stored(actor.tenantId(),request(actor.tenantId(),original));
-        return createRequest(actor,target,kind,from,to,reason,predecessor,original,bucket,exceptional,commandId,routeToken,policy);
+        return createRequest(actor,target,kind,from,to,reason,predecessor,original,bucket,exceptional,commandId,routeToken,policy,null);
     }
-    private RequestView createRequest(TnaPrincipal actor,UUID target,String kind,LocalDate from,LocalDate to,String reason,UUID predecessor,UUID original,UUID bucket,boolean exceptional,UUID commandId,String routeToken,AttendancePolicy policy) {
+    private RequestView createRequest(TnaPrincipal actor,UUID target,String kind,LocalDate from,LocalDate to,String reason,UUID predecessor,UUID original,UUID bucket,boolean exceptional,UUID commandId,String routeToken,AttendancePolicy policy,String outsideWorkKind) {
         Instant at=clock.instant().truncatedTo(ChronoUnit.MILLIS);
         var result=formRoutes.form(actor.tenantId(),actor.employeeId(),target,kind,at.atZone(SEOUL).toLocalDate());
         var preview=result.preview();
         if(!preview.eligible())throw OrgException.invalid(preview.message());
-        if((isOvertime(kind)||routeToken!=null||result.routeVersionId()!=null)&&!Objects.equals(routeToken,preview.routeToken()))
+        if((withoutPolicy(kind)||routeToken!=null||result.routeVersionId()!=null)&&!Objects.equals(routeToken,preview.routeToken()))
             throw OrgException.conflict("결재선이 변경되었습니다. 새 결재 순서를 확인하고 다시 제출해 주세요.");
         var first=preview.steps().getFirst();
         var legacy=result.inherited()==null?null:result.inherited().legacy();
@@ -550,7 +616,7 @@ public final class LeaveWorkflowService {
         var request=new RequestView(UUID.randomUUID(),target,employee(actor.tenantId(),target).displayName(),actor.accountId(),kind,"PENDING",first.approverId(),
                 first.approverName(),legacy==null?null:legacy.assignmentId(),legacy==null?null:legacy.assignmentVersion(),at,
                 reason,predecessor,original,bucket,from,to,exceptional,0,"NONE",0,snapshotId,policy==null?null:policy.id(),preview.formCode(),preview.formName(),1,preview.steps().size(),false,null,
-                policy!=null&&policy.systemKind()==null?policy.name():null);
+                policy!=null&&policy.systemKind()==null?policy.name():null,outsideWorkKind);
         changed(mapper.insertRequest(actor.tenantId(),request,commandId,result.formVersionId(),preview.steps().size()));
         formRoutes.persist(actor.tenantId(),request.id(),snapshotId,at,result);
         return request;

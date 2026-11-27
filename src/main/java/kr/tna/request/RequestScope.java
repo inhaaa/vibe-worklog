@@ -3,7 +3,7 @@ package kr.tna.request;
 import kr.tna.org.OrgException;
 
 public enum RequestScope {
-    LEAVE, CORRECTION;
+    LEAVE, CORRECTION, OUTSIDE_WORK;
 
     public static RequestScope parse(String value) {
         if (value == null) return null;

@@ -24,6 +24,8 @@ public final class NotificationText {
             case "ATTENDANCE_CORRECTION" -> "출퇴근 정정";
             case "OVERTIME" -> "연장근무";
             case "CANCEL_OVERTIME" -> "연장근무 취소";
+            case "OUTSIDE_WORK" -> "사외 근무";
+            case "CANCEL_OUTSIDE_WORK" -> "사외 근무 취소";
             default -> "신청";
         };
         String period = from.equals(to) ? SHORT.format(from) : SHORT.format(from) + "~" + SHORT.format(to);

@@ -38,11 +38,14 @@ public interface LeaveWorkflowMapper extends FormStepMapper, ClosedAttendanceMon
           COALESCE(fv.name,CASE r.kind WHEN 'LEAVE_DAY' THEN '휴가 신청서' WHEN 'CANCEL_LEAVE' THEN '휴가 취소 신청서' ELSE '출퇴근 정정 신청서' END) AS form_name,
           r.current_step,r.total_steps,(r.form_version_id IS NULL) AS legacy_form,
           CASE WHEN r.kind IN ('LEAVE_DAY','CANCEL_LEAVE') THEN COALESCE(leave_info.leave_part,'FULL') END AS leave_part,
-          company_leave.name AS company_leave_name
+          company_leave.name AS company_leave_name,
+          COALESCE(r.outside_work_kind,outside_original.outside_work_kind) AS outside_work_kind
         FROM tna.approval_request r
         LEFT JOIN tna.attendance_type_version company_leave ON company_leave.tenant_id=r.tenant_id
           AND company_leave.id=r.attendance_type_version_id AND company_leave.recognition_rule='COMPANY_LEAVE'
           AND r.kind IN ('LEAVE_DAY','CANCEL_LEAVE')
+        LEFT JOIN tna.approval_request outside_original ON outside_original.tenant_id=r.tenant_id
+          AND outside_original.id=r.original_request_id AND r.kind='CANCEL_OUTSIDE_WORK'
         LEFT JOIN tna.request_form_version fv ON fv.tenant_id=r.tenant_id AND fv.id=r.form_version_id
         LEFT JOIN tna.request_form fm ON fm.tenant_id=fv.tenant_id AND fm.id=fv.form_id
         JOIN tna.employee e ON e.tenant_id=r.tenant_id AND e.id=r.target_employee_id
@@ -102,7 +105,8 @@ public interface LeaveWorkflowMapper extends FormStepMapper, ClosedAttendanceMon
     List<RequestView> requests(@Param("tenantId") UUID tenantId,@Param("accountId") UUID accountId,@Param("employeeId") UUID employeeId,@Param("mode") String mode);
     String SCOPE_FILTER = """
         AND (#{scope}='' OR (#{scope}='LEAVE' AND r.kind IN ('LEAVE_DAY','CANCEL_LEAVE'))
-                         OR (#{scope}='CORRECTION' AND r.kind='ATTENDANCE_CORRECTION'))
+                         OR (#{scope}='CORRECTION' AND r.kind='ATTENDANCE_CORRECTION')
+                         OR (#{scope}='OUTSIDE_WORK' AND r.kind IN ('OUTSIDE_WORK','CANCEL_OUTSIDE_WORK')))
         """;
     @Select(REQUEST_SELECT + " WHERE r.tenant_id=#{tenantId} " + SCOPE_FILTER + " ORDER BY r.submitted_at DESC,r.id")
     List<RequestView> adminRequests(@Param("tenantId") UUID tenantId, @Param("scope") String scope);
@@ -121,10 +125,10 @@ public interface LeaveWorkflowMapper extends FormStepMapper, ClosedAttendanceMon
     @Insert("""
         INSERT INTO tna.approval_request(tenant_id,id,target_employee_id,author_account_id,kind,status,current_approver_id,
           approver_assignment_id,approver_assignment_version,submitted_at,reason,predecessor_request_id,original_request_id,
-          leave_bucket_id,from_date,to_date,exceptional,client_command_id,route_snapshot_id,attendance_type_version_id,form_version_id,total_steps)
+          leave_bucket_id,from_date,to_date,exceptional,client_command_id,route_snapshot_id,attendance_type_version_id,form_version_id,total_steps,outside_work_kind)
         VALUES(#{tenantId},#{r.id},#{r.targetEmployeeId},#{r.authorAccountId},#{r.kind},'PENDING',#{r.currentApproverId},
           #{r.approverAssignmentId},#{r.approverAssignmentVersion},#{r.submittedAt},#{r.reason},#{r.predecessorRequestId},
-          #{r.originalRequestId},#{r.leaveBucketId},#{r.fromDate},#{r.toDate},#{r.exceptional},#{commandId},#{r.routeSnapshotId},#{r.attendanceTypeVersionId},#{formVersionId},#{totalSteps})
+          #{r.originalRequestId},#{r.leaveBucketId},#{r.fromDate},#{r.toDate},#{r.exceptional},#{commandId},#{r.routeSnapshotId},#{r.attendanceTypeVersionId},#{formVersionId},#{totalSteps},#{r.outsideWorkKind})
         """)
     int insertRequest(@Param("tenantId") UUID tenantId,@Param("r") RequestView request,@Param("commandId") UUID commandId,@Param("formVersionId") UUID formVersionId,@Param("totalSteps") int totalSteps);
     @Update("UPDATE tna.approval_request SET status=#{status},version=version+1 WHERE tenant_id=#{tenantId} AND id=#{id} AND status='PENDING' AND version=#{version}")
@@ -177,7 +181,7 @@ public interface LeaveWorkflowMapper extends FormStepMapper, ClosedAttendanceMon
             AND(r.status='PENDING' OR (r.status='APPROVED' AND f.effect_status='EFFECTIVE')))
         """)
     boolean overlappingLeave(@Param("tenantId") UUID tenantId,@Param("employeeId") UUID employeeId,@Param("date") LocalDate date,@Param("part") String part,@Param("exceptId") UUID exceptId);
-    @Select("SELECT EXISTS(SELECT 1 FROM tna.approval_request WHERE tenant_id=#{tenantId} AND original_request_id=#{id} AND kind IN ('CANCEL_LEAVE','CANCEL_OVERTIME') AND status='PENDING')")
+    @Select("SELECT EXISTS(SELECT 1 FROM tna.approval_request WHERE tenant_id=#{tenantId} AND original_request_id=#{id} AND kind IN ('CANCEL_LEAVE','CANCEL_OVERTIME','CANCEL_OUTSIDE_WORK') AND status='PENDING')")
     boolean pendingCancellation(@Param("tenantId") UUID tenantId,@Param("id") UUID id);
     @Select("SELECT EXISTS(SELECT 1 FROM tna.approval_request WHERE tenant_id=#{tenantId} AND target_employee_id=#{employeeId} AND kind='ATTENDANCE_CORRECTION' AND from_date=#{date} AND status='PENDING')")
     boolean pendingCorrection(@Param("tenantId") UUID tenantId,@Param("employeeId") UUID employeeId,@Param("date") LocalDate date);
@@ -361,6 +365,25 @@ public interface LeaveWorkflowMapper extends FormStepMapper, ClosedAttendanceMon
               AND (r.status='PENDING' OR e.effect_status='EFFECTIVE'))
         """)
     boolean overlappingOvertime(UUID tenant,UUID employee,LocalDate date,java.time.LocalTime start,java.time.LocalTime end);
+
+    @Select("""
+        SELECT EXISTS(SELECT 1 FROM tna.approval_request r
+          LEFT JOIN tna.request_effect f ON f.tenant_id=r.tenant_id AND f.request_id=r.id
+          WHERE r.tenant_id=#{tenant} AND r.target_employee_id=#{employee} AND r.kind='OUTSIDE_WORK'
+            AND r.from_date<=#{to} AND r.to_date>=#{from} AND (CAST(#{exceptId} AS uuid) IS NULL OR r.id<>#{exceptId})
+            AND (r.status='PENDING' OR (r.status='APPROVED' AND f.effect_status='EFFECTIVE')))
+        """)
+    boolean overlappingOutsideWork(UUID tenant,UUID employee,LocalDate from,LocalDate to,UUID exceptId);
+
+    @Select("""
+        SELECT EXISTS(SELECT 1 FROM tna.approval_request r
+          JOIN tna.leave_request_day d ON d.tenant_id=r.tenant_id AND d.request_id=r.id
+          LEFT JOIN tna.request_effect f ON f.tenant_id=r.tenant_id AND f.request_id=r.id
+          WHERE r.tenant_id=#{tenant} AND r.target_employee_id=#{employee} AND r.kind='LEAVE_DAY'
+            AND d.leave_date BETWEEN #{from} AND #{to} AND d.quantity_days>0 AND coalesce(d.leave_part,'FULL')='FULL'
+            AND (r.status='PENDING' OR (r.status='APPROVED' AND f.effect_status='EFFECTIVE')))
+        """)
+    boolean overlappingFullDayLeave(UUID tenant,UUID employee,LocalDate from,LocalDate to);
 
     @Select("""
         SELECT coalesce(l.leave_date,l.effective_on) AS date, sum(l.signed_quantity_days) AS days
