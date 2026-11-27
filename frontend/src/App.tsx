@@ -5,6 +5,7 @@ import { CsrfContext, Form } from './ui';
 import { encodeForm, fetchPage, PageDownload, PageRequestError } from './transport';
 import { AdminPages } from './pages/AdminPages';
 import { OvertimePage } from './pages/OvertimePage';
+import { OutsideWorkPage } from './pages/OutsideWorkPage';
 import { WorkflowPages } from './pages/WorkflowPages';
 import { AuthPages } from './pages/AuthPages';
 import { CorePages } from './pages/CorePages';
@@ -112,6 +113,7 @@ const titles: Record<string, string> = {
   'org/employee-import': '재직자 일괄 등록',
   'overtime/employee': '연장근무 신청',
   'overtime/admin': '연장근무 신청현황',
+  'outside-work/employee': '사외 근무 신청',
   'request/mine': '내 근태현황·신청',
   'request/attributions': '기초 묶음 귀속연도',
   'request/detail': '신청 상세',
@@ -320,6 +322,7 @@ function Content(props: PageProps) {
       <PersonnelPage {...props} />
       <AdminPages {...props} />
       <OvertimePage {...props} />
+      <OutsideWorkPage {...props} />
       <WorkflowPages {...props} />
     </>
   );

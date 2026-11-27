@@ -3,7 +3,7 @@ import './RequestDetail.css';
 import './RequestWorkspace.css';
 import './RecordDetails.css';
 import { ApprovalWorkspace } from './ApprovalWorkspace';
-import { requestKindName, leavePartNames, type LeavePart } from './leavePart';
+import { requestKindName, leavePartNames, outsideRecordLabel, outsideWorkNames, type LeavePart } from './leavePart';
 import { LeaveOperationsPage, type LeaveOperations } from './LeaveOperationsPage';
 import { LeaveBalanceBatch } from './LeaveBalanceBatch';
 import { AnnualLeaveCycle } from './AnnualLeaveCycle';
@@ -135,7 +135,7 @@ const requestEffectName = (effect: string) => requestName(effect, { EFFECTIVE: '
 function RequestRows({ requests, pagination }: { requests: RequestView[]; pagination?: React.ReactNode }) {
   const columns = [
     sheetColumn<RequestView>({ field: 'targetEmployeeName', headerName: '대상', minWidth: 170, pinned: 'left' }, request => request.targetEmployeeName),
-    sheetColumn<RequestView>({ field: 'kind', headerName: '종류', minWidth: 170, valueGetter: ({ data }) => data && requestKindName(data.kind,data.leavePart,data.companyLeaveName) }, request => <a href={`/requests/${request.id}`}>{requestKindName(request.kind,request.leavePart,request.companyLeaveName)}</a>),
+    sheetColumn<RequestView>({ field: 'kind', headerName: '종류', minWidth: 170, valueGetter: ({ data }) => data && requestKindName(data.kind,data.leavePart,data.companyLeaveName,data.outsideWorkKind) }, request => <a href={`/requests/${request.id}`}>{requestKindName(request.kind,request.leavePart,request.companyLeaveName,request.outsideWorkKind)}</a>),
     sheetColumn<RequestView>({ field: 'fromDate', headerName: '기간', minWidth: 230, valueGetter: ({ data }) => data ? `${fmtDate(data.fromDate)} ~ ${fmtDate(data.toDate)}` : '' }, request => `${fmtDate(request.fromDate)} ~ ${fmtDate(request.toDate)}`),
     sheetColumn<RequestView>({ colId: 'state', headerName: '상태·효력', minWidth: 190, valueGetter: ({ data }) => data ? `${requestStateName(data.status)} / ${requestEffectName(data.effectStatus)}` : '' }, request => `${requestStateName(request.status)} / ${requestEffectName(request.effectStatus)}`),
     sheetColumn<RequestView>({ field: 'approverName', headerName: '승인자', minWidth: 150, flex: 1 }, request => request.status === 'PENDING' && request.totalSteps ? `${request.approverName} · ${request.currentStep}/${request.totalSteps}단계` : request.approverName),
@@ -201,15 +201,16 @@ function RequestDetailPage({ model: m }: { model: RequestDetailModel }) {
   const r = m.request,
     d = m.detail;
   const overtime = r.kind === 'OVERTIME' || r.kind === 'CANCEL_OVERTIME';
+  const outside = r.kind === 'OUTSIDE_WORK' || r.kind === 'CANCEL_OUTSIDE_WORK';
   const isLeave = r.kind === 'LEAVE_DAY' || r.kind === 'CANCEL_LEAVE';
   const staffLeave = m.admin && isLeave;
   const leaveReturn = staffLeave ? leaveOperationsReturn(m.leaveReturnTo) : null;
   const leaveTypeName = isLeave ? d.attendancePolicy?.name : null;
   const hasLeaveDecision = staffLeave && (r.status === 'APPROVED' || r.status === 'REJECTED');
   const label = (value: string, names: Record<string, string>) => Object.hasOwn(names, value) ? names[value] : value;
-  const kindName = requestKindName(r.kind,r.leavePart,r.companyLeaveName);
+  const kindName = requestKindName(r.kind,r.leavePart,r.companyLeaveName,r.outsideWorkKind);
   const statusName = (value: string) => label(value, { PENDING: '결재 대기', APPROVED: '승인', REJECTED: '반려', WITHDRAWN: '철회' });
-  const effectName = label(r.effectStatus, { NONE: '효력 없음', EFFECTIVE: '유효', CANCELED: overtime ? '취소됨' : '효력 취소', SUPERSEDED: '후속 정정으로 대체' });
+  const effectName = label(r.effectStatus, { NONE: '효력 없음', EFFECTIVE: '유효', CANCELED: overtime || outside ? '취소됨' : '효력 취소', SUPERSEDED: '후속 정정으로 대체' });
   const eventName = (value: string) => label(value, { SUBMITTED: '신청 제출', STEP_APPROVED: '중간 승인', APPROVED: '승인', REJECTED: '반려', WITHDRAWN: '신청 철회', REASSIGNED: '결재 담당 재할당' });
   const steps = d.steps ?? [];
   const activeStep = steps.find(step => step.status === 'ACTIVE');
@@ -244,6 +245,9 @@ function RequestDetailPage({ model: m }: { model: RequestDetailModel }) {
           {overtime ? <>
             {m.admin && <a className="t-btn t-request-detail-back" href="/admin/overtime">연장근무 신청현황</a>}
             {m.ownRequest && <a className="t-btn t-request-detail-back" href="/me/overtime">내 연장근무 신청</a>}
+          </> : outside ? <>
+            {m.admin && <a className="t-btn t-request-detail-back" href="/admin/requests?scope=OUTSIDE_WORK">사외 근무 현황</a>}
+            {m.ownRequest && <a className="t-btn t-request-detail-back" href="/me/outside-work">내 사외 근무 신청</a>}
           </> : <a className="t-btn t-request-detail-back" href="/me/requests">내 신청 </a>}
         </div>} />
       <div className="t-request-detail-document">
@@ -293,6 +297,7 @@ function RequestDetailPage({ model: m }: { model: RequestDetailModel }) {
             </section>
           </div>
           {r.kind === 'CANCEL_OVERTIME' && r.status === 'PENDING' && <Notice>취소 결재 중에는 원래 승인한 연장근무가 유효합니다.</Notice>}
+          {r.kind === 'CANCEL_OUTSIDE_WORK' && r.status === 'PENDING' && <Notice>취소 결재 중에는 원래 승인한 사외 근무가 유효합니다.</Notice>}
           {r.kind === 'CANCEL_LEAVE' && r.status === 'PENDING' && <Notice>{d.attendancePolicy?.deductionRule === 'NONE' ? '취소 심사 중에는 원신청의 승인 효력이 유지됩니다.' : '취소 심사 중에는 원승인·차감이 유지됩니다.'}</Notice>}
           {r.originalRequestId && <a className="t-btn t-request-detail-original" href={`/requests/${r.originalRequestId}${leaveReturn
             ? '?' + new URLSearchParams({ returnTo: leaveReturn }) : ''}`}>원신청 보기 </a>}
@@ -380,7 +385,7 @@ function RequestDetailPage({ model: m }: { model: RequestDetailModel }) {
                 <FormTable>
                   <Reason label="취소 요청 사유" value={m.cancelReason}/>
                   <p>
-                    {overtime ? '예정 시작 전까지 승인된 구간 전체의 취소를 요청할 수 있습니다.' : '예정 시작 전 본인 요청만 일반 취소를 지원합니다. 지난 날짜는 담당자 예외 경로가 필요합니다.'}
+                    {overtime ? '예정 시작 전까지 승인된 구간 전체의 취소를 요청할 수 있습니다.' : outside ? '승인된 사외 근무 기간 전체의 취소를 요청합니다. 이미 남긴 출퇴근 기록은 지우지 않습니다.' : '예정 시작 전 본인 요청만 일반 취소를 지원합니다. 지난 날짜는 담당자 예외 경로가 필요합니다.'}
                   </p>
                 </FormTable>
                 <InlineRequestApproval approval={m.cancelApproval}/>
@@ -819,15 +824,16 @@ function Policies({ model: m }: { model: PoliciesModel }) {
     </>
   );
 }
-function EventTable({ events, label }: { events: ClockEvent[] | null; label: string }) {
+function EventTable({ events, label, outside }: { events: ClockEvent[] | null; label: string; outside?: Record<string, string> }) {
+  const kind = (event: ClockEvent) => [event.kind, outsideRecordLabel(outside?.[event.id])].filter(Boolean).join(' · ');
   const columns = [
     sheetColumn<ClockEvent>({ field: 'id', headerName: '사건 ID', minWidth: 200, pinned: 'left' }, event => event.id),
-    sheetColumn<ClockEvent>({ field: 'kind', headerName: '종류', minWidth: 100 }, event => event.kind),
+    sheetColumn<ClockEvent>({ field: 'kind', headerName: '종류', minWidth: 100, valueGetter: ({ data }) => data ? kind(data) : '' }, kind),
     sheetColumn<ClockEvent>({ field: 'occurredAt', headerName: '발생 시각 (서울)', minWidth: 240, flex: 1, valueGetter: ({ data }) => data ? fmtDateTime(data.occurredAt) : '' }, event => fmtDateTime(event.occurredAt)),
   ];
   return <WorklogSheet label={label} rows={events ?? []} columns={columns} getRowId={event => event.id} scope="all" />;
 }
-function FrozenClock({ clock: c }: { clock: DaySnapshot }) {
+function FrozenClock({ clock: c, outside }: { clock: DaySnapshot; outside?: Record<string, string> }) {
   const confirmation = c.confirmation;
   return (
     <>
@@ -866,10 +872,10 @@ function FrozenClock({ clock: c }: { clock: DaySnapshot }) {
         </p>
         <h3>원천 사건</h3>
         {c.events.length === 0 && <p>저장 당시 원천 사건 없음</p>}
-        <EventTable events={c.events} label="당시 원천 출퇴근" />
+        <EventTable events={c.events} label="당시 원천 출퇴근" outside={outside} />
         <h3>유효 사건</h3>
         {!c.effectiveEvents?.length && <p>저장 당시 유효 사건 없음 또는 근거 확인 필요</p>}
-        <EventTable events={c.effectiveEvents} label="당시 유효 출퇴근" />
+        <EventTable events={c.effectiveEvents} label="당시 유효 출퇴근" outside={outside} />
         <h3>실제 근로·휴게 확인</h3>
         {confirmation ? (
           <>
@@ -1014,7 +1020,7 @@ function Result({ model: m }: { model: ResultModel }) {
         </section>
       )}
       {d.clock ? (
-        <FrozenClock clock={d.clock} />
+        <FrozenClock clock={d.clock} outside={m.outsideEvents} />
       ) : (
         <section className="wl-section">
           <h2>당시 일정·휴일</h2>
@@ -1197,8 +1203,9 @@ export function AttendanceRecord({ data, showSchedule = true }: { data: Record<s
     date: d.workDate, mode: 'full', settlementReturn: m.settlementReturn,
   }) : `/me/requests/new?year=${d.workDate.slice(0, 4)}&kind=ATTENDANCE_CORRECTION&date=${d.workDate}`;
   const time = (event: ClockEvent) => m.eventTimes?.[event.id] ?? fmtDateTime(event.occurredAt);
+  const kindLabel = (event: ClockEvent) => [eventName(event.kind), outsideRecordLabel(m.outsideEvents?.[event.id])].filter(Boolean).join(' · ');
   const columns = [
-    sheetColumn<ClockEvent>({ field: 'kind', headerName: '구분', minWidth: 120, pinned: 'left', valueGetter: ({ data }) => data ? eventName(data.kind) : '' }, event => eventName(event.kind)),
+    sheetColumn<ClockEvent>({ field: 'kind', headerName: '구분', minWidth: 120, pinned: 'left', valueGetter: ({ data }) => data ? kindLabel(data) : '' }, kindLabel),
     sheetColumn<ClockEvent>({ field: 'occurredAt', headerName: '시각', minWidth: 200, flex: 1, valueGetter: ({ data }) => data ? time(data) : '' }, time),
   ];
   const effective = d.effectiveEvents ?? d.events;
@@ -1312,7 +1319,9 @@ export function WorkflowPages(props: PageProps): React.ReactNode | null {
           <PageHeader title="출퇴근 기록" help="출퇴근 시각을 기록하고 근무를 확인하세요."
             actions={<><SettlementBackLink href={clock.settlementReturn} /><a className="t-btn" href="/me/attendance?view=period">기간 조회</a></>} />
           {todayCard && <section className="t-clock-actions t-card" aria-label="오늘 출퇴근">
-            <div><span className="t-clock-indicator" aria-hidden="true" /><strong>오늘의 근무</strong>{scheduleLine(clock.day) && <p className="t-muted">{scheduleLine(clock.day)}</p>}</div>
+            <div><span className="t-clock-indicator" aria-hidden="true" /><strong>오늘의 근무</strong>{scheduleLine(clock.day) && <p className="t-muted">{scheduleLine(clock.day)}</p>}
+              {clock.outsideWork && <p className="t-muted" role="status">
+                오늘 {outsideWorkNames[clock.outsideWork.kind] ?? '사외 근무'}(사외 근무)으로 어디서나 출퇴근할 수 있습니다.</p>}</div>
             <div className="t-clock-buttons">{(['IN', 'OUT'] as const).map(kind => {
               const name = kind === 'IN' ? '출근' : '퇴근', recorded = clock.day.events.find(e => e.kind === kind);
               return <Form key={kind} action="/me/attendance/events">

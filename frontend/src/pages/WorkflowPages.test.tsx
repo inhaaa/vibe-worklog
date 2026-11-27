@@ -873,4 +873,30 @@ describe('WorkflowPages', () => {
     expect((card.getByRole('button', { name: '출근 09:00:00' }) as HTMLButtonElement).disabled).toBe(true);
     expect((card.getByRole('button', { name: '퇴근 기록' }) as HTMLButtonElement).disabled).toBe(false);
   });
+  it('오늘 승인된 사외 근무를 안내하고 사외 기록에 종류를 붙인다', async () => {
+    const view = await render('clock/history', { day: confirmable, today: day.workDate, isToday: true, inCommand: 'in-cmd',
+      outCommand: 'out-cmd', eventTimes: {}, confirmationForm, outsideWork: { requestId: 'trip', kind: 'BUSINESS_TRIP' },
+      outsideEvents: { 'in-1': 'BUSINESS_TRIP' } });
+    expect(view.container.textContent).toContain('오늘 출장(사외 근무)으로 어디서나 출퇴근할 수 있습니다.');
+    const grid = view.getByRole('grid', { name: '출퇴근 기록' });
+    expect(grid.querySelector('[row-id="in-1"]')?.textContent).toContain('출근 · 사외(출장)');
+    expect(grid.querySelector('[row-id="out-1"]')?.textContent).not.toContain('사외');
+  });
+  it('계산 근거의 원천 사건에도 사외 표시를 붙인다', async () => {
+    const view = await render('worktime/result', { month: '2026-10', admin: true, times: { '확인 실근로': '8시간' },
+      outsideEvents: { 'in-1': 'REMOTE' },
+      detail: { day: { ...day, id: 'result-1', result, resultRevision: 1, ruleVersion: 'CALC-4', current: true },
+        completeEvidence: true, latestVersion: true, latestResultId: 'result-1', clock: confirmable, run: null, policy: null,
+        assessment: null, employment: null, leaveEffects: [], pendingCorrections: [] } });
+    const grid = view.getByRole('grid', { name: '당시 원천 출퇴근' });
+    expect(grid.querySelector('[row-id="in-1"]')?.textContent).toContain('IN · 사외(재택)');
+  });
+  it('사외 근무 상세는 종류와 전체 기간 취소 안내, 내 신청 화면 링크를 보인다', async () => {
+    const view = await render('request/detail', { request: { ...request, kind: 'OUTSIDE_WORK', outsideWorkKind: 'BUSINESS_TRIP',
+      status: 'APPROVED', effectStatus: 'EFFECTIVE' }, detail: { days: [], history: [] }, ownRequest: true, canCancel: true,
+      pageCommand: 'c', candidates: [] });
+    expect(view.container.textContent).toContain('출장(사외 근무)');
+    expect(view.container.textContent).toContain('승인된 사외 근무 기간 전체의 취소를 요청합니다.');
+    expect(view.getByRole('link', { name: '내 사외 근무 신청' }).getAttribute('href')).toBe('/me/outside-work');
+  });
 });

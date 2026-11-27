@@ -27,6 +27,7 @@ export interface LeaveForm {
 }
 export interface RequestView {
   companyLeaveName?: string | null;
+  outsideWorkKind?: string | null;
   leavePart?: LeavePart | null;
   formCode?: string | null;
   formName?: string | null;
@@ -174,6 +175,8 @@ export interface ClockModel {
   day: DaySnapshot;
   eventTimes: Record<string, string>;
   actualWorkMillis?: number | null;
+  outsideWork?: { requestId: string; kind: string } | null;
+  outsideEvents?: Record<string, string>;
 }
 export interface CorrectionForm {
   targetEmployeeId: string | null;
@@ -366,6 +369,7 @@ export interface ResultModel {
   month: string;
   admin: boolean;
   workspacePrincipal?: { roles: string[] };
+  outsideEvents?: Record<string, string>;
 }
 export interface AuditRow {
   id: string;

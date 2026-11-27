@@ -6,13 +6,23 @@ export const leavePartNames = {
 
 export type LeavePart = keyof typeof leavePartNames;
 
+export const outsideWorkNames: Record<string, string> = { FIELD: '외근', BUSINESS_TRIP: '출장', REMOTE: '재택' };
+
 const otherRequests: Record<string, string> = {
   ATTENDANCE_CORRECTION: '출퇴근·휴게 정정',
   OVERTIME: '연장근무',
   CANCEL_OVERTIME: '연장근무 취소',
+  OUTSIDE_WORK: '사외 근무',
+  CANCEL_OUTSIDE_WORK: '사외 근무 취소',
 };
 
-export function requestKindName(kind: string, part?: LeavePart | null, companyLeaveName?: string | null) {
+/** 사외 출퇴근 기록 표시. 사외 근무 종류가 아니면 null. */
+export const outsideRecordLabel = (kind?: string | null) =>
+  kind && Object.hasOwn(outsideWorkNames, kind) ? `사외(${outsideWorkNames[kind]})` : null;
+
+export function requestKindName(kind: string, part?: LeavePart | null, companyLeaveName?: string | null, outsideWorkKind?: string | null) {
+  if ((kind === 'OUTSIDE_WORK' || kind === 'CANCEL_OUTSIDE_WORK') && outsideWorkKind && Object.hasOwn(outsideWorkNames, outsideWorkKind))
+    return `${outsideWorkNames[outsideWorkKind]}(사외 근무)${kind === 'CANCEL_OUTSIDE_WORK' ? ' 취소' : ''}`;
   if (companyLeaveName && (kind === 'LEAVE_DAY' || kind === 'CANCEL_LEAVE')) {
     const unit = part === 'AM' || part === 'PM' ? ` · ${leavePartNames[part]}` : '';
     return `${companyLeaveName}${unit}${kind === 'CANCEL_LEAVE' ? ' 취소' : ''}`;

@@ -56,7 +56,7 @@ const workDateFormat = new Intl.DateTimeFormat('sv-SE', {
   year: 'numeric', month: '2-digit', day: '2-digit', timeZone: 'Asia/Seoul',
 });
 const seoulDay = (date: string) => new Date(`${date}T00:00:00+09:00`);
-const clockErrorText = (status: number) => status === 403 ? '허용된 네트워크에서만 출퇴근을 기록할 수 있습니다.'
+const clockErrorText = (status: number) => status === 403 ? '사무실 밖에서는 승인된 사외 근무일에만 출퇴근할 수 있습니다.'
   : status === 409 ? '오늘 이미 기록했습니다.' : '기록하지 못했습니다. 잠시 후 다시 시도해 주세요.';
 
 const refreshRetryMs = 30_000;

@@ -13,16 +13,16 @@ describe('업무 메뉴 계약', () => {
   it('업무별 메뉴와 승인된 실제 경로를 3단계로 제공한다', () => {
     expect(getNavigation(allRoles).map(group => group.label)).toEqual(['내 업무', '결재', '인사관리', '조직관리', '근태 운영', '휴가관리', '시스템 설정']);
     expect(links(allRoles).map(item => item.href)).toEqual([
-      '/me/profile', '/me/attendance', '/me/schedule', '/me/worktime', '/me/requests/correction', '/me/attendance/follow-ups', '/me/overtime', '/me/requests/new?kind=LEAVE_DAY', '/me/requests', '/me/notifications',
+      '/me/profile', '/me/attendance', '/me/schedule', '/me/worktime', '/me/requests/correction', '/me/attendance/follow-ups', '/me/overtime', '/me/outside-work', '/me/requests/new?kind=LEAVE_DAY', '/me/requests', '/me/notifications',
       '/approvals', '/approvals/completed',
       '/admin/employees', '/admin/employees/bulk-edit', '/admin/employees/onboarding', '/admin/employees/import',
       '/admin/organizations', '/admin/organization-heads?chart=true', '/company/organizations',
-      '/company/attendance', '/admin/requests?scope=CORRECTION', '/company/requests?scope=CORRECTION', '/admin/overtime', '/admin/attendance',
+      '/company/attendance', '/admin/requests?scope=CORRECTION', '/company/requests?scope=CORRECTION', '/admin/overtime', '/admin/requests?scope=OUTSIDE_WORK', '/admin/attendance',
       '/admin/schedules', '/admin/holidays', '/admin/attendance-types', '/admin/work-policies',
       '/admin/requests?scope=LEAVE', '/company/requests?scope=LEAVE', '/admin/leave-balances',
       '/admin/access', '/admin/accounts', '/admin/common-codes', '/admin/request-forms', '/admin/approval-routes', '/admin/approval-route-assignments', '/admin/networks', '/admin/audit',
     ]);
-    expect(new Set(links(allRoles).map(item => item.id)).size).toBe(39);
+    expect(new Set(links(allRoles).map(item => item.id)).size).toBe(41);
     expect(getNavigationContext('org/request-forms', '/admin/request-forms')?.breadcrumbs.at(-1)?.label).toBe('신청서코드 관리');
     expect(getNavigationContext('org/personnel-home', '/admin/employees')?.href).toBe('/admin/employees');
     expect(getNavigationContext('org/employees', '/admin/employees/bulk-edit')?.href).toBe('/admin/employees/bulk-edit');
@@ -33,7 +33,7 @@ describe('업무 메뉴 계약', () => {
 
   it('일반 사원은 본인 업무만 보고 허용 자식이 없는 부모는 제거한다', () => {
     expect(getNavigation(['EMPLOYEE']).map(group => group.label)).toEqual(['내 업무']);
-    expect(links(['EMPLOYEE'])).toHaveLength(10);
+    expect(links(['EMPLOYEE'])).toHaveLength(11);
     expect(getNavigation([])).toEqual([]);
   });
 
@@ -138,5 +138,15 @@ describe('업무별 메뉴', () => {
     expect(getNavigationContext('request/detail', '/requests/example', {
       navigationFrom: leave, workspacePrincipal: { roles: ['EMPLOYEE', 'APPROVER'] }, canDecide: true,
     })?.href).toBe('/approvals');
+  });
+  it('사외 근무 신청과 상세는 신청 화면과 신청현황 범위로 돌아간다', () => {
+    expect(getNavigationContext('outside-work/employee', '/me/outside-work')?.breadcrumbs.map(crumb => crumb.label))
+      .toEqual(['내 업무', '근태관리', '사외 근무 신청']);
+    expect(getNavigationContext('request/detail', '/requests/a', { request: { kind: 'OUTSIDE_WORK' }, ownRequest: true })?.href)
+      .toBe('/me/outside-work');
+    expect(getNavigationContext('request/detail', '/requests/a', { request: { kind: 'CANCEL_OUTSIDE_WORK' }, admin: true })?.href)
+      .toBe('/admin/requests?scope=OUTSIDE_WORK');
+    expect(getNavigationContext('request/list', '/admin/requests?scope=OUTSIDE_WORK', { requestScope: 'OUTSIDE_WORK' })?.breadcrumbs.at(-1)?.label)
+      .toBe('사외 근무 현황');
   });
 });
