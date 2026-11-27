@@ -16,14 +16,16 @@ import java.util.Set;
 import java.util.TreeSet;
 import java.util.UUID;
 
-/** Pure CALC-3 arithmetic. Persistence, authorization and approval effects belong to the calling service. */
+/** Pure CALC-4 arithmetic. Persistence, authorization and approval effects belong to the calling service. */
 public final class WorktimeCalculator {
     private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
     private static final long HOUR = 3_600_000L;
     private static final String SELECTIVE_SETTLEMENT = "SELECTIVE_SETTLEMENT_APPLIES";
+    private static final String BUSINESS_TRIP = "BUSINESS_TRIP_SCHEDULED_WORK";
+    private static final UUID TRIP_IN = new UUID(0L, 1L), TRIP_OUT = new UUID(0L, 2L);
     private static final Set<String> INFORMATIONAL = Set.of("LEGAL_OVERTIME_UNDETERMINED",
             "APPROVED_LEAVE_NO_ATTENDANCE", "NO_CLOCK_ON_CONFIRMED_NON_WORKDAY", SELECTIVE_SETTLEMENT,
-            "ABSENT", "LATE", "EARLY_LEAVE");
+            "ABSENT", "LATE", "EARLY_LEAVE", BUSINESS_TRIP);
 
     public enum Status { CALCULATED, REVIEW_REQUIRED, NO_SCHEDULED_WORK }
     public enum DayKind { WORKDAY, NON_WORKDAY, HOLIDAY, UNCONFIRMED }
@@ -41,9 +43,15 @@ public final class WorktimeCalculator {
     public record DayInput(LocalDate workDate, List<ClockEvent> events, List<Schedule> schedules,
                            DayKind dayKind, boolean generalRuleReviewed, long inputRevision, long reviewRevision,
                            Confirmation confirmation, boolean pendingCorrection, double approvedLeaveDays, double paidLeaveDays,
-                           List<Interval> approvedOvertime) {
+                           List<Interval> approvedOvertime, boolean businessTrip) {
         public DayInput {
             if (approvedOvertime == null) approvedOvertime = List.of();
+        }
+        public DayInput(LocalDate workDate, List<ClockEvent> events, List<Schedule> schedules, DayKind dayKind,
+                boolean generalRuleReviewed, long inputRevision, long reviewRevision, Confirmation confirmation,
+                boolean pendingCorrection, double approvedLeaveDays, double paidLeaveDays, List<Interval> approvedOvertime) {
+            this(workDate, events, schedules, dayKind, generalRuleReviewed, inputRevision, reviewRevision,
+                    confirmation, pendingCorrection, approvedLeaveDays, paidLeaveDays, approvedOvertime, false);
         }
         public DayInput(LocalDate workDate, List<ClockEvent> events, List<Schedule> schedules, DayKind dayKind,
                 boolean generalRuleReviewed, long inputRevision, long reviewRevision, Confirmation confirmation,
@@ -156,6 +164,22 @@ public final class WorktimeCalculator {
                 || input.dayKind()==DayKind.HOLIDAY) && input.dayKind()!=DayKind.UNCONFIRMED;
         boolean judged = scheduledWork != null && !selective && schedule.workday() && scheduled != null && scheduled > 0
                 && input.dayKind() == DayKind.WORKDAY && input.approvedLeaveDays() < 1;
+        // 출장일(CALC-4, 설계 §4): 반차를 뺀 소정근로 구간과 기록 구간의 합을 '확인된 출퇴근 하나'로 바꿔 아래 계산을 그대로 쓴다.
+        // 지각·조퇴·결근은 판정하지 않는다. 대기 정정·중복·잘못된 기록은 지금처럼 검토로 남긴다.
+        Confirmation confirmation = input.confirmation();
+        if (judged && input.businessTrip()) {
+            judged = false;
+            var work = !input.pendingCorrection() && ins.size() <= 1 && outs.size() <= 1
+                    ? tripWork(input, schedule, scheduledWork, context.leavePart(), ins, outs) : null;
+            if (work != null) {
+                Instant start = work.getFirst().start(), end = work.getLast().end();
+                ins = List.of(new ClockEvent(TRIP_IN, EventKind.IN, start));
+                outs = List.of(new ClockEvent(TRIP_OUT, EventKind.OUT, end));
+                noEvents = false;
+                confirmation = new Confirmation(input.inputRevision(), input.reviewRevision(), true, subtract(new Interval(start, end), work));
+                reasons.add(BUSINESS_TRIP);
+            }
+        }
         String absence = null;
         Long presence=null, actual=null, confirmedBreak=null, outside=null, overEight=null, night=null, holiday=null, approvedOvertime=null;
         if (noEvents) {
@@ -181,7 +205,6 @@ public final class WorktimeCalculator {
                 else if (!sameDay(start,end,input.workDate())) reasons.add("CROSS_MIDNIGHT_UNSUPPORTED");
                 else {
                     Interval bounds=new Interval(start,end); presence=length(bounds);
-                    Confirmation confirmation=input.confirmation();
                     if (confirmation==null || confirmation.actualBreaks()==null) reasons.add("BREAK_UNCONFIRMED");
                     else if (confirmation.confirmedInputRevision()!=input.inputRevision()
                             || confirmation.reviewRevision()>input.reviewRevision() || confirmation.reviewRevision()<0) {
@@ -225,13 +248,8 @@ public final class WorktimeCalculator {
         Long late = null, early = null;
         if (judged && !reasons.contains("DUPLICATE_CLOCK_EVENT") && !reasons.contains("INVALID_CLOCK_ORDER")
                 && !reasons.contains("CROSS_MIDNIGHT_UNSUPPORTED")) {
-            Instant expectedStart = schedule.start(), expectedEnd = schedule.end();
-            Instant middle = schedule.start().plus(Duration.between(schedule.start(), schedule.end()).dividedBy(2));
-            // 반차 기준 휴게: 가운데 시각 전에 시작하는 첫 휴게. 없으면 가운데 시각.
-            Interval first = schedule.plannedBreaks().stream().filter(b -> b.start().isBefore(middle))
-                    .min(Comparator.comparing(Interval::start)).orElse(null);
-            if ("AM".equals(context.leavePart())) expectedStart = first == null ? middle : first.end();
-            if ("PM".equals(context.leavePart())) expectedEnd = first == null ? middle : first.start();
+            var window = expected(schedule, context.leavePart());
+            Instant expectedStart = window.start(), expectedEnd = window.end();
             if (ins.size() == 1 && sameDay(ins.getFirst().occurredAt(), ins.getFirst().occurredAt(), input.workDate())) {
                 late = Math.max(0L, Duration.between(expectedStart, ins.getFirst().occurredAt()).toMillis());
                 if (late > 0) reasons.add("LATE");
@@ -332,6 +350,9 @@ public final class WorktimeCalculator {
             if (interval==null || !valid(interval.start(),interval.end()) || interval.start().isBefore(bounds.start())
                     || interval.end().isAfter(bounds.end())) return null;
         }
+        return union(intervals);
+    }
+    private static List<Interval> union(List<Interval> intervals) {
         var sorted=intervals.stream().sorted(Comparator.comparing(Interval::start)).toList();
         var union=new ArrayList<Interval>();
         for (var interval:sorted) {
@@ -342,6 +363,46 @@ public final class WorktimeCalculator {
             }
         }
         return union;
+    }
+    private static List<Interval> clip(List<Interval> intervals, Interval window) {
+        var result = new ArrayList<Interval>();
+        for (var interval : intervals) {
+            Instant start = interval.start().isAfter(window.start()) ? interval.start() : window.start();
+            Instant end = interval.end().isBefore(window.end()) ? interval.end() : window.end();
+            if (start.isBefore(end)) result.add(new Interval(start, end));
+        }
+        return result;
+    }
+    /** 지각·조퇴와 출장 인정의 기준 구간. 반차면 가운데 시각 전에 시작하는 첫 휴게(없으면 가운데 시각)에서 나눈다. */
+    private static Interval expected(Schedule schedule, String leavePart) {
+        Instant start = schedule.start(), end = schedule.end();
+        Instant middle = start.plus(Duration.between(start, end).dividedBy(2));
+        Interval first = schedule.plannedBreaks().stream().filter(b -> b.start().isBefore(middle))
+                .min(Comparator.comparing(Interval::start)).orElse(null);
+        if ("AM".equals(leavePart)) start = first == null ? middle : first.end();
+        if ("PM".equals(leavePart)) end = first == null ? middle : first.start();
+        return new Interval(start, end);
+    }
+    /**
+     * 출장일 실근로 구간. 반차를 뺀 소정근로 구간에 기록 구간을 합친다. 기록이 하나뿐이면 빠진 쪽은 예정 시각이다.
+     * 기록 구간의 휴게는 유효한 근로 확인이 있으면 그 휴게, 없으면 예정 휴게를 구간으로 자른 것이다. 기록이 잘못되면 null.
+     */
+    private static List<Interval> tripWork(DayInput input, Schedule schedule, List<Interval> scheduledWork, String leavePart,
+                                           List<ClockEvent> ins, List<ClockEvent> outs) {
+        var parts = new ArrayList<>(clip(scheduledWork, expected(schedule, leavePart)));
+        if (!ins.isEmpty() || !outs.isEmpty()) {
+            Instant start = ins.isEmpty() ? schedule.start() : ins.getFirst().occurredAt();
+            Instant end = outs.isEmpty() ? schedule.end() : outs.getFirst().occurredAt();
+            if (!start.isBefore(end) || !sameDay(start, end, input.workDate())) return null;
+            var bounds = new Interval(start, end);
+            var c = input.confirmation();
+            boolean confirmed = !ins.isEmpty() && !outs.isEmpty() && c != null && c.presenceAsWork() && c.actualBreaks() != null
+                    && c.confirmedInputRevision() == input.inputRevision() && c.reviewRevision() <= input.reviewRevision();
+            var breaks = checkedBreaks(clip(confirmed ? c.actualBreaks() : schedule.plannedBreaks(), bounds), bounds);
+            if (breaks == null) return null;
+            parts.addAll(subtract(bounds, breaks));
+        }
+        return union(parts);
     }
     private static List<Interval> subtract(Interval bounds,List<Interval> breaks) {
         var work=new ArrayList<Interval>();Instant cursor=bounds.start();

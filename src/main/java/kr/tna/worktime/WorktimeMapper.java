@@ -205,7 +205,7 @@ public interface WorktimeMapper extends ClosedAttendanceMonths {
     List<ApprovedOvertimeRow> approvedOvertime(@Param("tenantId") UUID tenantId,@Param("employeeId") UUID employeeId,@Param("workDate") LocalDate workDate);
     @Select("SELECT start_time, end_time FROM tna.work_time_code_break WHERE tenant_id=#{tenantId} AND version_id=#{versionId} AND kind<>'REGULAR'")
     List<OvertimeIntervals.Pause> overtimePauses(@Param("tenantId") UUID tenantId,@Param("versionId") UUID versionId);
-    @Insert("INSERT INTO tna.calculation_run(tenant_id,id,employee_id,requested_by,from_date,to_date,expanded_from,expanded_to,engine_version) VALUES(#{tenantId},#{id},#{employeeId},#{actorId},#{from},#{to},#{expandedFrom},#{expandedTo},'CALC-3')")
+    @Insert("INSERT INTO tna.calculation_run(tenant_id,id,employee_id,requested_by,from_date,to_date,expanded_from,expanded_to,engine_version) VALUES(#{tenantId},#{id},#{employeeId},#{actorId},#{from},#{to},#{expandedFrom},#{expandedTo},'CALC-4')")
     int insertRun(@Param("tenantId") UUID tenantId,@Param("id") UUID id,@Param("employeeId") UUID employeeId,
         @Param("actorId") UUID actorId,@Param("from") LocalDate from,@Param("to") LocalDate to,
         @Param("expandedFrom") LocalDate expandedFrom,@Param("expandedTo") LocalDate expandedTo);
@@ -219,7 +219,7 @@ public interface WorktimeMapper extends ClosedAttendanceMonths {
           confirmed_break_millis,outside_schedule_millis,over_8h_millis,night_work_millis,holiday_work_millis,legal_overtime_millis,
           leave_days,reason_codes,input_refs,late_millis,early_leave_millis,absence,approved_overtime_millis)
         VALUES(#{tenantId},#{id},#{runId},#{employeeId},#{r.workDate},#{revision},#{r.inputRevision},#{r.reviewRevision},
-          #{source},#{policyId},#{assessmentId},'CALC-3',#{r.status},#{r.scheduledMillis},#{r.presenceMillis},#{r.actualWorkMillis},
+          #{source},#{policyId},#{assessmentId},'CALC-4',#{r.status},#{r.scheduledMillis},#{r.presenceMillis},#{r.actualWorkMillis},
           #{r.confirmedBreakMillis},#{r.outsideScheduleMillis},#{r.over8hMillis},#{r.nightWorkMillis},#{r.holidayWorkMillis},NULL,
           #{r.leaveDays},CAST(#{reasons} AS jsonb),CAST(#{refs} AS jsonb),
           #{r.attendance.lateMillis},#{r.attendance.earlyLeaveMillis},#{r.attendance.absence},#{r.approvedOvertimeMillis})

@@ -45,7 +45,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 @Service
 public final class WorktimeService {
-    static final String RULE_VERSION="CALC-3";
+    static final String RULE_VERSION="CALC-4";
     private static final Logger LOG=LoggerFactory.getLogger(WorktimeService.class);
     private static final ZoneId SEOUL=ZoneId.of("Asia/Seoul");
     private static final DateTimeFormatter EXPORT_INSTANT=DateTimeFormatter.ofPattern("uuuu-MM-dd'T'HH:mm:ss.SSSXXX",Locale.ROOT).withZone(SEOUL);
@@ -331,6 +331,7 @@ public final class WorktimeService {
         var refs=new LinkedHashMap<String,Object>();refs.put("clock",input.clock());refs.put("policy",input.policy());
         refs.put("assessment",input.assessment());refs.put("leaveEffects",input.leave());refs.put("pendingCorrections",input.pending());
         refs.put("paidLeaveDays",input.day().paidLeaveDays());
+        refs.put("businessTrip",input.day().businessTrip());
         var employment=new LinkedHashMap<String,Object>();employment.put("joinedOn",employee.joinedOn().toString());
         employment.put("leftOn",employee.leftOn()==null?null:employee.leftOn().toString());refs.put("employment",employment);
         changed(mapper.insertResult(tenant,resultId,runId,target,revision,result,input.source(),
@@ -346,7 +347,7 @@ public final class WorktimeService {
     }
     /**
      * 사람 감사 없이 지정 날짜만 계산한다(주 확장 없음, 마감 월 제외). 호출하는 쪽이 회사 트랜잭션을 연다.
-     * requestedBy가 null이면 시스템 실행. 이미 현재이고 그날이 끝난 뒤 계산된 CALC-3 결과는 건너뛴다.
+     * requestedBy가 null이면 시스템 실행. 이미 현재이고 그날이 끝난 뒤 계산된 CALC-4 결과는 건너뛴다.
      */
     public int calculateDatesAsSystem(UUID tenant,UUID requestedBy,UUID employeeId,java.util.Collection<LocalDate> dates) {
         // 결과 개정 번호를 같은 회사의 다른 쓰기와 겹치지 않게 배타 잠금으로 직렬화한다.
@@ -703,8 +704,10 @@ public final class WorktimeService {
                 !pending.isEmpty(),WorktimeMapper.LeaveEffect.totalDays(effects),WorktimeMapper.LeaveEffect.paidDays(effects));
         var approvedOvertime=OvertimeIntervals.net(date,mapper.approvedOvertime(tenant,employee.id(),date).stream()
                 .map(o->new OvertimeIntervals.Approved(o.startTime(),o.endTime(),mapper.overtimePauses(tenant,o.codeVersionId()))).toList());
+        var outside=clocks.outsideWork(tenant,employee.id(),date);
         var day=new DayInput(base.workDate(),base.events(),base.schedules(),base.dayKind(),base.generalRuleReviewed(),base.inputRevision(),
-                base.reviewRevision(),base.confirmation(),base.pendingCorrection(),base.approvedLeaveDays(),base.paidLeaveDays(),approvedOvertime);
+                base.reviewRevision(),base.confirmation(),base.pendingCorrection(),base.approvedLeaveDays(),base.paidLeaveDays(),approvedOvertime,
+                outside!=null&&"BUSINESS_TRIP".equals(outside.kind()));
         String source=source(snapshot,employee.joinedOn(),employee.leftOn(),policy==null?null:policy.id(),
                 assessment==null?null:assessment.id(),leave,pending);
         var context=new AttendanceContext(date.isBefore(LocalDate.now(clock.withZone(SEOUL))),WorktimeMapper.LeaveEffect.part(effects));

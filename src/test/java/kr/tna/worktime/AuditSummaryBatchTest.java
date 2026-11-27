@@ -25,7 +25,8 @@ class AuditSummaryBatchTest {
         assertEquals("CALC-1", AuditSummary.project("{\"engineVersion\":\"CALC-1\"}").get("engineVersion"));
         assertEquals("CALC-2", AuditSummary.project("{\"ruleVersion\":\"CALC-2\",\"dayCount\":7}").get("ruleVersion"));
         assertEquals("CALC-3", AuditSummary.project("{\"engineVersion\":\"CALC-3\"}").get("engineVersion"));
-        assertTrue(AuditSummary.project("{\"engineVersion\":\"CALC-4\"}").isEmpty());
+        assertEquals("CALC-4", AuditSummary.project("{\"engineVersion\":\"CALC-4\"}").get("engineVersion"));
+        assertTrue(AuditSummary.project("{\"engineVersion\":\"CALC-5\"}").isEmpty());
     }
 
     @Test

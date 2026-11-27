@@ -202,6 +202,32 @@ class OutsideWorkIT {
         assertNull(clocks.outsideWorkToday(employee));
     }
 
+    @Test void businessTripApprovalCountsTheScheduledDayAndCancellationRemovesIt() throws Exception {
+        UUID request = submit("BUSINESS_TRIP", today, today);
+        approveOverHttp(request);
+        var trip = latestToday();
+        assertEquals(28_800_000L, trip.get("actual_work_millis")); // 08~17, 휴게 12~13
+        assertNull(trip.get("absence"));
+        assertEquals("CALC-4", trip.get("rule_version"));
+        assertTrue(trip.get("reason_codes").toString().contains("BUSINESS_TRIP_SCHEDULED_WORK"), trip.get("reason_codes").toString());
+        approveOverHttp(cancel(request));
+        assertNull(latestToday().get("actual_work_millis"));
+    }
+
+    private void approveOverHttp(UUID request) throws Exception {
+        mvc.perform(post("/requests/{id}/approve", request).with(as(approver)).with(csrf())
+                        .param("expectedVersion", Long.toString(version(request))).param("reason", "합성 최종 승인")
+                        .param("commandId", UUID.randomUUID().toString()))
+                .andExpect(MockMvcResultMatchers.status().isSeeOther());
+    }
+
+    private Map<String, Object> latestToday() {
+        return db.queryForMap("""
+                SELECT actual_work_millis, absence, rule_version, reason_codes::text AS reason_codes FROM tna.day_result
+                WHERE tenant_id=? AND employee_id=? AND work_date=? ORDER BY result_revision DESC LIMIT 1""",
+                tenant, employee.employeeId(), today);
+    }
+
     private Map<String, String> event(UUID id) {
         return db.queryForMap("""
                 SELECT source, coalesce(network_id::text,'') AS network, coalesce(outside_request_id::text,'') AS request, host(validated_ip) AS ip

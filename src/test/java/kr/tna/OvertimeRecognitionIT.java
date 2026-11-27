@@ -77,7 +77,7 @@ class OvertimeRecognitionIT {
         db.update("INSERT INTO tna.day_input_revision(tenant_id,employee_id,work_date,input_revision,review_revision) VALUES (?,?,?,2,0)",tenant,worker.employeeId(),workDate);
         worktime.recalculate(admin,worker.employeeId(),workDate,workDate,UUID.randomUUID(),"합성 승인 전");
         assertEquals(0L,latest().get("approved_overtime_millis"));
-        assertEquals("CALC-3",latest().get("rule_version"));
+        assertEquals("CALC-4",latest().get("rule_version"));
 
         flow.decide(head,request,new DecisionForm("APPROVE",0L,"중간",UUID.randomUUID(),1));
         approveOverHttp(direct,request,1L,2);
@@ -94,7 +94,7 @@ class OvertimeRecognitionIT {
         assertEquals(135L*60_000,latest().get("approved_overtime_millis"));
         approveOverHttp(direct,cancel,1L,2);
         assertEquals(0L,latest().get("approved_overtime_millis"));
-        assertEquals("CALC-3",latest().get("rule_version"));
+        assertEquals("CALC-4",latest().get("rule_version"));
     }
 
     /** 담당자 신청현황의 '인정 시간'은 그 근무일 최신 결과의 인정 연장과 같다. */
