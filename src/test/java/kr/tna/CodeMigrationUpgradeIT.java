@@ -322,6 +322,37 @@ class CodeMigrationUpgradeIT {
         } finally { cluster.execute("DROP DATABASE " + database + " WITH (FORCE)"); }
     }
 
+    @Test void v48ProvisionsOutsideWorkFormsForExistingCompaniesAndKeepsTheirCodes() {
+        var fixture = DatabaseFixture.start(); var cluster = new JdbcTemplate(fixture.adminDataSource());
+        String database = "tna_v48_upgrade_" + UUID.randomUUID().toString().replace("-", "");
+        String url = fixture.jdbcUrl().replace("/" + DatabaseFixture.DATABASE_NAME, "/" + database);
+        var original = (DriverManagerDataSource) fixture.adminDataSource();
+        var adminSource = new DriverManagerDataSource(url, original.getUsername(), original.getPassword());
+        var migrationSource = new DriverManagerDataSource(url, DatabaseFixture.MIGRATION_USER, DatabaseFixture.MIGRATION_PASSWORD);
+        cluster.execute("CREATE DATABASE " + database);
+        try {
+            var db = new JdbcTemplate(adminSource);
+            cluster.execute("REVOKE ALL ON DATABASE " + database + " FROM PUBLIC");
+            cluster.execute("GRANT CONNECT ON DATABASE " + database + " TO tna_migration,tna_app,tna_auth,tna_operator");
+            cluster.execute("GRANT CREATE ON DATABASE " + database + " TO tna_migration");
+            db.execute("GRANT USAGE,CREATE ON SCHEMA public TO tna_migration");
+            assertTrue(Flyway.configure().dataSource(migrationSource).target("47").load().migrate().success);
+            UUID tenant = UUID.randomUUID(), custom = UUID.randomUUID();
+            db.update("INSERT INTO platform.tenant_registry(id,company_code,display_name) VALUES (?,?,'합성 V48')", tenant, "V48-" + tenant);
+            db.update("INSERT INTO tna.request_form(tenant_id,id,code,kind) VALUES (?,?,'E01','LEAVE_DAY')", tenant, custom);
+
+            var upgrade = Flyway.configure().dataSource(migrationSource).target("48").load().migrate();
+            assertTrue(upgrade.success); assertEquals(1, upgrade.migrationsExecuted);
+
+            assertEquals(custom, db.queryForObject("SELECT id FROM tna.request_form WHERE tenant_id=? AND code='E01'", UUID.class, tenant));
+            assertEquals(List.of("E02:CANCEL_OUTSIDE_WORK", "OW1:OUTSIDE_WORK"), db.queryForList("""
+                    SELECT f.code||':'||f.kind FROM tna.request_form f JOIN tna.request_form_version v ON v.tenant_id=f.tenant_id AND v.form_id=f.id
+                    WHERE f.tenant_id=? AND f.kind IN ('OUTSIDE_WORK','CANCEL_OUTSIDE_WORK') AND v.enabled AND v.revision=1 ORDER BY f.code""",
+                    String.class, tenant));
+            assertEquals(0, db.queryForObject("SELECT count(*) FROM pg_policies WHERE policyname='outside_work_registry_scan'", Integer.class));
+        } finally { cluster.execute("DROP DATABASE " + database + " WITH (FORCE)"); }
+    }
+
     private static void verifySelectiveWorkUpgrade(JdbcTemplate db, DriverManagerDataSource migrations) {
         assertEquals(2,db.update("""
                 INSERT INTO tna.work_time_code(tenant_id,id,code)
