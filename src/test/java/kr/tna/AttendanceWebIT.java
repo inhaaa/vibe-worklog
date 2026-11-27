@@ -65,10 +65,14 @@ class AttendanceWebIT {
                         .at("/data/attendancePeriod/rows").size()));
     }
     @Test void forwardedHeaderCannotBypassNetworkPolicy() throws Exception {
+        var jdbc=new JdbcTemplate(DatabaseFixture.start().adminDataSource());
+        String events="SELECT count(*) FROM tna.attendance_event";
+        int before=jdbc.queryForObject(events,Integer.class);
         var s=login(false);mvc.perform(post("/me/attendance/events").session(s).with(csrf()).header("X-Forwarded-For","127.0.0.1")
             .with(r->{r.setRemoteAddr("198.51.100.7");return r;}).param("eventKind","IN").param("commandId",UUID.randomUUID().toString()))
             .andExpect(status().isSeeOther()).andExpect(redirectedUrl("/me/attendance"))
             .andExpect(flash().attribute("error","사무실 밖에서는 승인된 사외 근무일에만 출퇴근할 수 있습니다."));
+        assertEquals(before,jdbc.queryForObject(events,Integer.class));
     }
     @Test void validatedLocalNetworkRecordsOnlyTheAuthenticatedEmployee() throws Exception {
         var manager=login(true);
