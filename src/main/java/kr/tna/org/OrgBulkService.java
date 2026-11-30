@@ -154,7 +154,9 @@ public final class OrgBulkService {
                         }
                         if (old == null) {
                             changed(employees.insert(actor.tenantId(), current, actor.accountId()));
-                            provisioning.provision(actor.tenantId(), current.id(), current.joinedOn());
+                            if (!identityGuard.publicDemo()) {
+                                provisioning.provision(actor.tenantId(), current.id(), current.joinedOn());
+                            }
                         } else {
                             changed(employees.update(actor.tenantId(), current, old.version(), actor.accountId()));
                             if (employmentChanged(old, current)) employees.revokeSessions(actor.tenantId(), current.id());

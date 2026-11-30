@@ -198,6 +198,33 @@ class PublicDemoSecurityIT extends LocalDemoWebIT {
     }
 
     @Test
+    void publicSingleEmployeeCreationDoesNotProvisionAnAccount() throws Exception {
+        var session = publicLogin("198.51.100.239");
+        String employeeNo = "PUBLIC-NEW-SINGLE";
+        publicMvc.perform(post("/admin/employees").session(session).with(csrf())
+                        .param("employeeNo", employeeNo).param("displayName", "합성 단건 등록")
+                        .param("joinedOn", "2026-01-01").param("active", "true")
+                        .param("reason", "공개 사원 등록 검증").param("commandId", UUID.randomUUID().toString()))
+                .andExpect(status().isSeeOther());
+        assertCreatedWithoutAccount(employeeNo);
+    }
+
+    @Test
+    void publicBulkEmployeeCreationDoesNotProvisionAnAccount() throws Exception {
+        var session = publicLogin("198.51.100.240");
+        String employeeNo = "PUBLIC-NEW-SHEET";
+        String rows = """
+                [{"clientRowId":"%s","id":null,"expectedVersion":null,"operation":"CREATE",
+                  "employeeNo":"%s","displayName":"합성 시트 등록",
+                  "joinedOn":"2026-01-01","leftOn":null,"active":true}]
+                """.formatted(UUID.randomUUID(), employeeNo);
+        publicMvc.perform(post("/admin/employees/bulk").session(session).with(csrf())
+                        .param("commandId", UUID.randomUUID().toString()).param("reason", "공개 사원 시트 등록 검증")
+                        .param("rows", rows)).andExpect(status().isSeeOther());
+        assertCreatedWithoutAccount(employeeNo);
+    }
+
+    @Test
     void sharedApproverSingleEncodedAndBulkPathsCannotChangeItsIdentity() throws Exception {
         var session = publicLogin("198.51.100.246");
         var before = demoState();
@@ -400,6 +427,18 @@ class PublicDemoSecurityIT extends LocalDemoWebIT {
     }
 
     private JdbcTemplate demoDb() { return new JdbcTemplate(DatabaseFixture.start().adminDataSource()); }
+
+    private void assertCreatedWithoutAccount(String employeeNo) {
+        var db = demoDb();
+        UUID tenant = LocalDemoLogin.TENANT_ID;
+        UUID employee = db.queryForObject("SELECT id FROM tna.employee WHERE tenant_id=? AND employee_no=?",
+                UUID.class, tenant, employeeNo);
+        assertEquals(java.util.Map.of("accounts", 0L, "roles", 0L), db.queryForMap("""
+                SELECT count(a.id) AS accounts,count(g.account_id) AS roles
+                FROM tna.tenant_account a LEFT JOIN tna.role_grant g ON g.tenant_id=a.tenant_id AND g.account_id=a.id
+                WHERE a.tenant_id=? AND a.employee_id=?
+                """, tenant, employee));
+    }
 
     private List<List<String>> demoState() {
         List<List<String>> state = new ArrayList<>();

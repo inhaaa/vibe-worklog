@@ -132,7 +132,9 @@ public final class EmployeeService {
                     var employee = new Employee(UUID.randomUUID(), number, values.displayName(),
                             values.joinedOn(), values.leftOn(), values.active(), 0);
                     mapper.insert(actor.tenantId(), employee, actor.accountId());
-                    provisioning.provision(actor.tenantId(), employee.id(), employee.joinedOn());
+                    if (!identityGuard.publicDemo()) {
+                        provisioning.provision(actor.tenantId(), employee.id(), employee.joinedOn());
+                    }
                     return new Change(employee.id(), null, employee);
                 });
     }
