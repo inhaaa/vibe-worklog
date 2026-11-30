@@ -50,6 +50,14 @@ public interface MonthEndReviewMapper extends ClosedAttendanceMonths {
             ORDER BY r.from_date,r.id LIMIT 1),false) AS business_trip
             """;
 
+    String SAME_DAY_EFFECTIVE_CORRECTION = """
+                FROM tna.request_effect f
+                JOIN tna.approval_request ar ON ar.tenant_id=f.tenant_id AND ar.id=f.request_id AND ar.target_employee_id=f.employee_id
+                JOIN tna.correction_detail c ON c.tenant_id=f.tenant_id AND c.request_id=f.request_id AND c.work_date=f.work_date
+                WHERE f.tenant_id=#{tenantId} AND f.employee_id=d.employee_id AND f.work_date=d.work_date
+                  AND f.effect_kind='CORRECTION' AND f.effect_status='EFFECTIVE' AND ar.kind='ATTENDANCE_CORRECTION' AND ar.status='APPROVED'
+                """;
+
     // The month list and follow-up inbox use the same effective clock and confirmation evidence.
     String DAY_EVIDENCE_JOINS = """
             LEFT JOIN LATERAL (
@@ -83,11 +91,7 @@ public interface MonthEndReviewMapper extends ClosedAttendanceMonths {
                 SELECT f.request_id,jsonb_build_object('effectId',f.id,'requestId',f.request_id,'inAction',c.in_action,'outAction',c.out_action,
                     'requestedInAt',c.requested_in_at,'requestedOutAt',c.requested_out_at,'beforeSnapshot',c.before_snapshot::text,
                     'validatedInputRefs',f.validated_input_refs::text,'effectiveAt',f.effective_at)::text AS correction
-                FROM tna.request_effect f
-                JOIN tna.approval_request ar ON ar.tenant_id=f.tenant_id AND ar.id=f.request_id AND ar.target_employee_id=f.employee_id
-                JOIN tna.correction_detail c ON c.tenant_id=f.tenant_id AND c.request_id=f.request_id AND c.work_date=f.work_date
-                WHERE f.tenant_id=#{tenantId} AND f.employee_id=d.employee_id AND f.work_date=d.work_date
-                  AND f.effect_kind='CORRECTION' AND f.effect_status='EFFECTIVE' AND ar.kind='ATTENDANCE_CORRECTION' AND ar.status='APPROVED'
+            """ + SAME_DAY_EFFECTIVE_CORRECTION + """
                 LIMIT 1
             ) cor ON true
             LEFT JOIN LATERAL (

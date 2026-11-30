@@ -44,7 +44,8 @@ public final class WeeklyHoursQueries {
     }
 
     private View month(UUID tenantId, String requestedMonth) {
-        var latest = YearMonth.from(LocalDate.now(clock.withZone(SEOUL)));
+        LocalDate today = LocalDate.now(clock.withZone(SEOUL));
+        var latest = YearMonth.from(today);
         YearMonth month = latest;
         if (requestedMonth != null) {
             if (!requestedMonth.matches("[0-9]{4}-(0[1-9]|1[0-2])") || YearMonth.parse(requestedMonth).getYear() == 0
@@ -54,7 +55,7 @@ public final class WeeklyHoursQueries {
         }
         LocalDate from = month.atDay(1).with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
         LocalDate to = month.atEndOfMonth().with(TemporalAdjusters.nextOrSame(DayOfWeek.SUNDAY)).plusDays(1);
-        var found = mapper.weeklyHours(tenantId, from, to);
+        var found = mapper.weeklyHours(tenantId, from, to, today);
         var rows = found.stream().limit(LIMIT).map(f -> new Row(f.employeeId(), f.employeeNo(), f.employeeName(), f.weekStart(),
                 f.weekStart().plusDays(6), f.actualMillis(), f.approvedOvertimeMillis(), f.unknownDays(),
                 f.actualMillis() > OVER_MILLIS ? "OVER" : "NEAR")).toList();

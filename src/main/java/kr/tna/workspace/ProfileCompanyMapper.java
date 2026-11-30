@@ -3,6 +3,7 @@ package kr.tna.workspace;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
+import kr.tna.worktime.MonthEndReviewMapper;
 import kr.tna.workspace.ProfileCompanyData.*;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
@@ -155,7 +156,7 @@ public interface ProfileCompanyMapper {
                 AND (r.late_millis>0 OR r.early_leave_millis>0 OR r.absence IS NOT NULL))
             """;
 
-    /** 직원·날짜별 최신 결과를 주(월~일)로 묶어 실근로 합계 48시간(172,800,000ms) 이상만. 최신 결과가 현재가 아니거나 실근로가 NULL인 날은 합계에서 빠지고 확인 전 일수로 센다. */
+    /** 실근로 48시간 이상인 주를 먼저 고르고, 그 주의 미계산 근무일도 확인 전 일수에 더한다. */
     @Select("""
             WITH latest AS (
               SELECT r.employee_id, r.work_date, r.actual_work_millis, r.approved_overtime_millis,
@@ -165,18 +166,68 @@ public interface ProfileCompanyMapper {
                     FROM tna.day_result WHERE tenant_id=#{tenantId} AND work_date>=#{from} AND work_date<#{to}
                     ORDER BY employee_id, work_date, result_revision DESC) r
               LEFT JOIN tna.day_input_revision rev ON rev.tenant_id=#{tenantId} AND rev.employee_id=r.employee_id
-                AND rev.work_date=r.work_date)
-            SELECT l.employee_id, e.employee_no, e.display_name AS employee_name, date_trunc('week', l.work_date)::date AS week_start,
-              COALESCE(sum(l.actual_work_millis) FILTER (WHERE l.is_current),0)::bigint AS actual_millis,
-              COALESCE(sum(l.approved_overtime_millis) FILTER (WHERE l.is_current),0)::bigint AS approved_overtime_millis,
-              (count(*) FILTER (WHERE NOT l.is_current OR l.actual_work_millis IS NULL))::int AS unknown_days
-            FROM latest l JOIN tna.employee e ON e.tenant_id=#{tenantId} AND e.id=l.employee_id
-            GROUP BY l.employee_id, e.employee_no, e.display_name, date_trunc('week', l.work_date)
-            HAVING COALESCE(sum(l.actual_work_millis) FILTER (WHERE l.is_current),0) >= 172800000
-            ORDER BY sum(l.actual_work_millis) FILTER (WHERE l.is_current) DESC, e.employee_no, week_start
-            LIMIT 1001
+                AND rev.work_date=r.work_date
+            ), weeks AS (
+              SELECT l.employee_id, e.employee_no, e.display_name AS employee_name, e.joined_on, e.left_on,
+                date_trunc('week', l.work_date)::date AS week_start,
+                COALESCE(sum(l.actual_work_millis) FILTER (WHERE l.is_current),0)::bigint AS actual_millis,
+                COALESCE(sum(l.approved_overtime_millis) FILTER (WHERE l.is_current),0)::bigint AS approved_overtime_millis,
+                (count(*) FILTER (WHERE NOT l.is_current OR l.actual_work_millis IS NULL))::int AS unknown_days
+              FROM latest l JOIN tna.employee e ON e.tenant_id=#{tenantId} AND e.id=l.employee_id
+              GROUP BY l.employee_id, e.employee_no, e.display_name, e.joined_on, e.left_on, week_start
+              HAVING COALESCE(sum(l.actual_work_millis) FILTER (WHERE l.is_current),0) >= 172800000
+              ORDER BY actual_millis DESC, e.employee_no, week_start
+              LIMIT 1001
+            )
+            SELECT w.employee_id, w.employee_no, w.employee_name, w.week_start, w.actual_millis, w.approved_overtime_millis,
+              w.unknown_days + (
+                SELECT count(*)::int
+                FROM generate_series(0,6) AS offset_days(n)
+                CROSS JOIN LATERAL (SELECT w.employee_id, w.week_start+offset_days.n AS work_date) d
+                LEFT JOIN tna.calendar_effective_day cal ON cal.tenant_id=#{tenantId} AND cal.work_date=d.work_date
+                LEFT JOIN LATERAL (
+                  SELECT EXISTS (
+                    SELECT 1 FROM (VALUES (c.in_action,'IN'), (c.out_action,'OUT')) event_change(action,kind)
+                    WHERE event_change.action='SET' OR (event_change.action='KEEP' AND
+                      COALESCE(NULLIF(c.before_snapshot->'effectiveEvents','null'::jsonb),c.before_snapshot->'events')
+                        @> jsonb_build_array(jsonb_build_object('kind',event_change.kind)))
+                  ) AS has_events
+            """ + MonthEndReviewMapper.SAME_DAY_EFFECTIVE_CORRECTION + """
+                  LIMIT 1
+                ) correction ON true
+                WHERE d.work_date<#{today} AND d.work_date>=w.joined_on
+                  AND (w.left_on IS NULL OR d.work_date<=w.left_on)
+                  AND NOT EXISTS (
+                    SELECT 1 FROM tna.day_result r
+                    WHERE r.tenant_id=#{tenantId} AND r.employee_id=d.employee_id AND r.work_date=d.work_date
+                  )
+                  AND (
+                    COALESCE(correction.has_events, EXISTS (
+                      SELECT 1 FROM tna.attendance_event event
+                      WHERE event.tenant_id=#{tenantId} AND event.employee_id=d.employee_id AND event.assigned_work_date=d.work_date
+                    ))
+                    OR EXISTS (
+                      SELECT 1 FROM tna.approval_request p
+                      WHERE p.tenant_id=#{tenantId} AND p.target_employee_id=d.employee_id
+                        AND p.kind='ATTENDANCE_CORRECTION' AND p.from_date=d.work_date AND p.status='PENDING'
+                    )
+                    OR (COALESCE(cal.kind,'WORKDAY')='WORKDAY' AND EXISTS (
+                      SELECT 1 FROM tna.effective_schedule_assignment a
+                      JOIN tna.schedule_version v ON v.tenant_id=a.tenant_id AND v.id=a.schedule_version_id
+                      JOIN tna.schedule_day s ON s.tenant_id=v.tenant_id AND s.version_id=v.id
+                        AND s.weekday=extract(isodow FROM d.work_date) AND s.workday
+                      WHERE a.tenant_id=#{tenantId} AND a.employee_id=d.employee_id AND v.valid_from<=d.work_date
+                        AND a.valid_from<=d.work_date AND (a.valid_to IS NULL OR a.valid_to>d.work_date)
+                    ) AND COALESCE((SELECT sum(ld.quantity_days)
+            """ + MonthEndReviewMapper.SAME_DAY_APPROVED_LEAVE + """
+                    ),0)<1)
+                  )
+              ) AS unknown_days
+            FROM weeks w
+            ORDER BY w.actual_millis DESC, w.employee_no, w.week_start
             """)
-    List<WeeklyHoursQueries.Found> weeklyHours(@Param("tenantId") UUID tenantId, @Param("from") LocalDate from, @Param("to") LocalDate to);
+    List<WeeklyHoursQueries.Found> weeklyHours(@Param("tenantId") UUID tenantId, @Param("from") LocalDate from,
+            @Param("to") LocalDate to, @Param("today") LocalDate today);
 
     @Select(CURRENT_EXCEPTIONS + """
             SELECT count(*) FILTER (WHERE late_millis>0)::int AS late,
