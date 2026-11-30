@@ -512,4 +512,23 @@ describe('관리 React 페이지', () => {
     const form = view.container.querySelector('form[action="/admin/employees/e-1/roles"]') as HTMLFormElement;
     expect(new FormData(form).getAll('roles')).toEqual(['EMPLOYEE', 'APPROVER', 'COMPANY_REPRESENTATIVE']);
   });
+
+  it('급여 역할을 단건 변경에 반영하며 공개 데모에서는 선택지를 숨긴다', () => {
+    const props: PageProps = {
+      page: 'org/access', data: {
+        ...access, accountState: 'ACTIVE',
+        account: { id: 'account-1', email: 'employee@example.test', active: true, credentialSet: true, roles: ['EMPLOYEE', 'PAYROLL_REVIEWER'] },
+        rolesForm: { ...access.rolesForm, roles: ['EMPLOYEE', 'PAYROLL_REVIEWER'] },
+      },
+      csrf: { token: '', parameterName: '_csrf', headerName: 'X-CSRF-TOKEN' }, reload: () => {},
+    };
+    const view = renderDom(<AdminPages {...props} />);
+    const checkbox = view.getByRole('checkbox', { name: '급여 담당 (PAYROLL_REVIEWER)' });
+    const form = view.container.querySelector('form[action="/admin/employees/e-1/roles"]') as HTMLFormElement;
+    expect(new FormData(form).getAll('roles')).toEqual(['EMPLOYEE', 'PAYROLL_REVIEWER']);
+    fireEvent.click(checkbox);
+    expect(new FormData(form).getAll('roles')).toEqual(['EMPLOYEE']);
+    view.rerender(<AdminPages {...props} data={{ ...props.data, workspacePublicDemo: true }} />);
+    expect(view.queryByRole('checkbox', { name: '급여 담당 (PAYROLL_REVIEWER)' })).toBeNull();
+  });
 });

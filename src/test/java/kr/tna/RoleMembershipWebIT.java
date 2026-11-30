@@ -102,6 +102,40 @@ class RoleMembershipWebIT {
     }
 
     @Test
+    void payrollRoleCanBeGrantedAndRevokedThroughBothForms() throws Exception {
+        String role = "PAYROLL_REVIEWER";
+        var target = employee(true);
+        grant(target.account(), "COMPANY_REPRESENTATIVE");
+        var beforeGrant = login(DatabaseFixture.COMPANY_A, target.email());
+        mvc.perform(get("/admin/access/roles/{role}/candidates", role).session(admin)
+                        .param("q", target.id().toString()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.rows[0].employeeId").value(target.id().toString()));
+        mvc.perform(singlePayrollRole(target.id(), 0, "EMPLOYEE", "COMPANY_REPRESENTATIVE", role).with(csrf()))
+                .andExpect(status().isSeeOther());
+        assertEquals(1L, activeGrant(target.account(), role));
+        mvc.perform(get("/me/home").session(beforeGrant)).andExpect(status().is3xxRedirection());
+
+        var beforeRevoke = login(DatabaseFixture.COMPANY_A, target.email());
+        mvc.perform(bulk(role, body(UUID.randomUUID(), row(target.id(), 1, "REVOKE"))).with(csrf()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.rows[0].version").value(2));
+        assertEquals(0L, activeGrant(target.account(), role));
+        mvc.perform(get("/me/home").session(beforeRevoke)).andExpect(status().is3xxRedirection());
+
+        mvc.perform(bulk(role, body(UUID.randomUUID(), row(target.id(), 2, "GRANT"))).with(csrf()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.rows[0].version").value(3));
+        assertEquals(1L, activeGrant(target.account(), role));
+        mvc.perform(singlePayrollRole(target.id(), 3, "EMPLOYEE", "COMPANY_REPRESENTATIVE").with(csrf()))
+                .andExpect(status().isSeeOther());
+        assertEquals(0L, activeGrant(target.account(), role));
+        assertEquals(1L, activeGrant(target.account(), "COMPANY_REPRESENTATIVE"));
+        assertEquals(5L, authVersion(target.account()));
+        assertEquals(4L, db.queryForObject("""
+                SELECT count(*) FROM tna.org_audit_event WHERE tenant_id=? AND actor_account_id=? AND target_id=?
+                AND (before_state->'roles' @> '["PAYROLL_REVIEWER"]' OR after_state->'roles' @> '["PAYROLL_REVIEWER"]')
+                """, Long.class, TENANT, ADMIN_ACCOUNT, target.id()));
+    }
+
+    @Test
     void rejectsWholeBatchForIneligibleMemberAndReportsCurrentVersionForConflict() throws Exception {
         var valid = employee(true);
         var inactive = employee(false);
@@ -155,6 +189,12 @@ class RoleMembershipWebIT {
     private MockHttpServletRequestBuilder bulk(String role, String body) {
         return post("/admin/access/roles/{role}/members/bulk", role).session(admin)
                 .contentType(MediaType.APPLICATION_JSON).accept(MediaType.APPLICATION_JSON).content(body);
+    }
+
+    private MockHttpServletRequestBuilder singlePayrollRole(UUID employee, long version, String... roles) {
+        return post("/admin/employees/{id}/roles", employee).session(admin).param("roles", roles)
+                .param("commandId", UUID.randomUUID().toString()).param("expectedVersion", Long.toString(version))
+                .param("reason", "급여 역할 단건 변경");
     }
 
     private static String body(UUID command, String... rows) {

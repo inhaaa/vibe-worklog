@@ -47,7 +47,7 @@ public class WorkspaceWebConfiguration implements WebMvcConfigurer, HandlerInter
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
         registry.addInterceptor(this).addPathPatterns("/me/**", "/admin/**", "/approvals", "/approvals/completed",
-                "/requests/**", "/worktime/**", "/company/**");
+                "/requests/**", "/worktime/**", "/company/**", "/payroll/**");
     }
 
     @Override
@@ -66,6 +66,7 @@ public class WorkspaceWebConfiguration implements WebMvcConfigurer, HandlerInter
             view.addObject("workspaceEmployee", employee);
             view.addObject("workspacePrincipal", principal);
             view.addObject("workspaceDemo", demo.enabled());
+            view.addObject("workspacePublicDemo", demo.publicDemo());
             view.addObject("workspaceNotifications", tenants.execute(principal.tenantId(),
                     () -> notifications.unreadCount(principal.tenantId(), principal.employeeId())));
             String path = request.getRequestURI();

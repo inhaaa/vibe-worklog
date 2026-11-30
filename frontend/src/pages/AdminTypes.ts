@@ -105,6 +105,7 @@ export interface ApproverAssignment {
 }
 
 export interface AccessModel extends AdminModel {
+  workspacePublicDemo?: boolean;
   employee: Employee;
   account: {
     id: string;

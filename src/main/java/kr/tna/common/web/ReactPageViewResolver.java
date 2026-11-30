@@ -26,7 +26,7 @@ import tools.jackson.databind.json.JsonMapper;
 @Component
 public final class ReactPageViewResolver implements ViewResolver, Ordered {
     public static final String MEDIA_TYPE = "application/vnd.worklog.page+json";
-    private static final Set<String> COMMON = Set.of("error", "workspaceEmployee", "workspacePrincipal", "workspaceDemo", "workspaceNotifications", "employeeHeader");
+    private static final Set<String> COMMON = Set.of("error", "workspaceEmployee", "workspacePrincipal", "workspaceDemo", "workspacePublicDemo", "workspaceNotifications", "employeeHeader");
     private static final Map<String, Set<String>> PAGES = Map.ofEntries(
             page("notification/list", "notifications"),
             page("login", "localDemo"), page("demo", "demoLogin", "demoPassword", "demoApproverLogin", "demoApproverPassword", "demoAccounts", "publicDemo"),
@@ -37,6 +37,8 @@ public final class ReactPageViewResolver implements ViewResolver, Ordered {
                     "eventTimes", "confirmationForm", "inCommand", "outCommand"),
             page("overtime/employee", "overtime"), page("overtime/admin", "overtime"),
             page("outside-work/employee", "outsideWork"),
+            page("payroll/admin-handoffs", "payrollPreview"), page("payroll/handoffs", "payrollList"),
+            page("payroll/handoff-detail", "payrollDetail"),
             page("fragments/status"), page("workspace/schedule", "workspaceCalendar", "selectedDay"),
             page("workspace/profile", "profile", "personalDetails"), page("workspace/home", "workspaceHome", "homeWidgetScope",
                     "clockInCommand", "clockOutCommand", "clockError", "clockErrorMessage", "checkoutFollowUps"),

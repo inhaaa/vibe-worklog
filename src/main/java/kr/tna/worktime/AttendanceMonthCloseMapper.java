@@ -14,6 +14,7 @@ public interface AttendanceMonthCloseMapper {
     record Event(long version, String status, Instant changedAt, String actorName, String reason) { }
     record Totals(long employeeCount, long pendingRequests, long openFollowUps) { }
     record FollowUpDay(String employeeNo, LocalDate workDate) { }
+    record PublishedHandoff(UUID handoffId, long handoffRevision, UUID closureId) { }
 
     record BlockerRow(UUID id, UUID employeeId, String employeeNo, String employeeName, String kind,
             LocalDate fromDate, LocalDate toDate, boolean outOfEmployment) { }
@@ -30,6 +31,16 @@ public interface AttendanceMonthCloseMapper {
     @Select("SELECT " + EVENT_COLUMNS + " FROM tna.attendance_month_closure "
             + "WHERE tenant_id=#{tenantId} AND id=#{id} AND month_start=#{month}")
     Event receipt(@Param("tenantId") UUID tenantId, @Param("id") UUID id, @Param("month") LocalDate month);
+
+    @Select("""
+            SELECT h.id AS handoff_id,h.revision AS handoff_revision,c.id AS closure_id
+            FROM tna.payroll_handoff h
+            JOIN tna.attendance_month_closure c ON c.tenant_id=h.tenant_id AND c.month_start=h.month_start
+                AND c.version=h.closure_version
+            WHERE h.tenant_id=#{tenantId} AND h.month_start=#{month} AND h.closure_version=#{version}
+            """)
+    PublishedHandoff publishedHandoff(@Param("tenantId") UUID tenantId, @Param("month") LocalDate month,
+            @Param("version") long version);
 
     @Select("""
             SELECT (SELECT count(*) FROM tna.employee WHERE tenant_id=#{tenantId}

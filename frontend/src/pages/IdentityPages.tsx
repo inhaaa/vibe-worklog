@@ -88,6 +88,7 @@ const roleNames: Record<string, string> = {
   ATTENDANCE_ADMIN: '관리자',
   COMPANY_REPRESENTATIVE: '대표',
   APPROVER: '결재 담당 가능',
+  PAYROLL_REVIEWER: '급여 담당',
 };
 export const formatRoles = (roles: string[]) =>
   Object.entries(roleNames)

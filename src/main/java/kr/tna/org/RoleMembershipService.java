@@ -40,6 +40,7 @@ public final class RoleMembershipService {
 
     Outcome change(TnaPrincipal actor, String role, Form form) {
         if (actor == null) throw OrgException.forbidden();
+        protection.requireRole(role);
         if (!AccountService.SUPPORTED_ROLES.contains(role) || "EMPLOYEE".equals(role)) {
             throw OrgException.invalid("부여하거나 해제할 수 있는 권한을 선택해 주세요.");
         }

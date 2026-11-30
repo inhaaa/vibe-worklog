@@ -95,7 +95,7 @@ java -cp $browserClasspath kr.tna.EmploymentLeaveBrowser mobile (Join-Path $empl
 
 > 2026-10-26 최신 프론트는 React19.3.1·TypeScript6.0.3·Vite8.3.5다. Java25 외에 Node.js22.12 이상과 npm이 필요하다. Maven의 generate-resources에서 프로젝트 전용 `npm ci`와 타입 검사·프론트 빌드를 실행해 결과를 JAR에 포함한다. 기존 Thymeleaf/htmx 화면의 검증은 당시 이력이며 [현재 결과](../quality/react-migration.md)와 [ADR-0003](../adr/0003-react-frontend.md)을 따른다.
 
-프론트 단위 검증은 `npm --prefix frontend test`다. 백엔드를18080에서 실행한 뒤 `npm --prefix frontend run dev`로127.0.0.1:5173의 Vite 개발 서버를 시작한다. 개발 HTML은 Vite가, 같은 출처의 JSON·폼·CSS와 직접 Excel 다운로드(`/admin/reports/exports/{id}/download`, query 포함)는 loopback 백엔드 프록시가 제공한다. 별도 CORS·인증 완화는 하지 않는다. JAR/컨테이너에서는 빌드된 React를 Spring이 직접 제공하므로 Node 실행 서버가 필요 없다. Linux Docker 빌드에도 별도 고정 Node builder를 사용한다.
+프론트 단위 검증은 `npm --prefix frontend test`다. 백엔드를18080에서 실행한 뒤 `npm --prefix frontend run dev`로127.0.0.1:5173의 Vite 개발 서버를 시작한다. 개발 HTML은 Vite가, 같은 출처의 JSON·폼·CSS와 직접 Excel 다운로드(`/admin/reports/exports/{id}/download`, `/payroll/handoffs/{id}/export`, query 포함)는 loopback 백엔드 프록시가 제공한다. 별도 CORS·인증 완화는 하지 않는다. JAR/컨테이너에서는 빌드된 React를 Spring이 직접 제공하므로 Node 실행 서버가 필요 없다. Linux Docker 빌드에도 별도 고정 Node builder를 사용한다.
 
 2026-10-27 최종 보안·부하 검증은 Java489개·프론트95개·Python62개·HTTP24개·multipart12개와 실제33분15,471요청 예상 밖 오류0·p95 247.902ms다. 전체 이미지7종·보안 수정·원장·기본 DB35개 테이블 전체 행 SHA256 보존과 남은 항목은 [최종 보고서](../quality/react-soak-security.md)를 따른다. 앞선3건 수정은 [당시 기록](../quality/react-review-fixes.md)에 보존한다.
 

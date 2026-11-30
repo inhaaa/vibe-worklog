@@ -6,6 +6,22 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class AuditSummaryBatchTest {
     @Test
+    void payrollAuditKeepsTypedHandoffReferencesAndRolesOnly() {
+        UUID handoff = UUID.randomUUID(), closure = UUID.randomUUID();
+        var summary = AuditSummary.project("""
+                {"handoffId":"%s","closureId":"%s","handoffRevision":2,"closureVersion":3,
+                 "month":"2024-03","status":"RECEIVED","roles":["EMPLOYEE","COMPANY_REPRESENTATIVE","PAYROLL_REVIEWER"],
+                 "reason":"합성 사유","settlementDays":3.5}
+                """.formatted(handoff, closure));
+        assertEquals(java.util.Map.of("handoffId", handoff.toString(), "closureId", closure.toString(),
+                "handoffRevision", "2", "closureVersion", "3", "month", "2024-03", "status", "RECEIVED",
+                "roles", "EMPLOYEE, COMPANY_REPRESENTATIVE, PAYROLL_REVIEWER"), summary);
+        assertTrue(AuditSummary.project("""
+                {"handoffId":"invalid","month":"2024-13","roles":["UNTRUSTED"],"closureVersion":1.5}
+                """).isEmpty());
+    }
+
+    @Test
     void annualCycleShowsCompanyTermsAndPostedCountWithoutListingEmployeeBuckets() {
         var summary = AuditSummary.project("""
                 {"fiscalStartMonth":4,"grantDays":12.5,"carryLimitDays":3,"year":2026,"ruleVersion":2,

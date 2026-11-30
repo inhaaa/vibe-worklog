@@ -14,6 +14,7 @@ const groupIcons: Record<string, string> = {
   approvals: 'M5 3h14v18H5z m3 9 3 3 5-6 M9 6h6',
   people: 'M3 21v-3a6 6 0 0 1 12 0v3M16 5a3 3 0 0 1 0 6M18 15a5 5 0 0 1 3 5 M6 8a3 3 0 1 0 6 0a3 3 0 1 0-6 0',
   operations: 'M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18 M12 7v5l3 2',
+  payroll: 'M4 5h16v14H4z M4 9h16 M9 9v10 M12 13h5 M12 16h5',
   settings: 'M4 7h16M4 17h16M8 4v6M16 14v6',
 };
 function NavigationIcon({ path, className }: { path: string; className: string }) {
@@ -27,7 +28,7 @@ export function WorkspaceNavigation({ roles, page, data, pathname = location.pat
   const prefix = useId();
   useEffect(() => { setOpen(previous => [...new Set([...previous, ...ancestors])]); }, [current]);
   const toggle = (id: string) => setOpen(previous => previous.includes(id) ? previous.filter(value => value !== id) : [...previous, id]);
-  const groups = getNavigation(roles);
+  const groups = getNavigation(roles, undefined, data?.workspacePublicDemo === true);
   const expandAll = () => setOpen(groups.flatMap(group => [group.id, ...group.children.map(section => section.id)]));
   return (
     <nav className="t-workspace-navigation" aria-label="업무 메뉴">

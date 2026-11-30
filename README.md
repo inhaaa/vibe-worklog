@@ -44,6 +44,8 @@ WorkLog는 고정 근무를 운영하는 국내 중소기업을 대상으로 만
 
 개발본의 **연차 관리 → 입사·퇴사 연차 정산**에서는 사원을 검색해 입사 후 월별 개근 판단과 근거를 기록하고, 마지막 재직일에 남은 일수를 정산합니다. 직원은 **내 연차 원장**에서 같은 월별 일수와 퇴사 정산 결과를 확인합니다. [업무 기준](docs/superpowers/plans/2026-11-22-employment-leave.md) · [브라우저 검증](docs/quality/employment-leave-20261122.md)
 
+개발본의 **급여 인계 관리**에서 회사 전체 월 마감과 퇴사 정산을 묶어 발행합니다. 급여 담당은 인계함에서 사원별 결과와 합본 Excel을 대조하고 해당 버전의 수신을 확인합니다. [급여 인계와 로컬 검증](docs/quality/payroll-handoff-implementation-20261130.md)
+
 개발본에서 담당자는 근무조별 선택 가능 시간대·코어타임·하루 표준시간을 정하고 적용일부터 사원을 배정할 수 있습니다. 직원과 담당자는 같은 주별 또는 월별 정산에서 확인 실근로와 승인 휴가를 대조할 수 있습니다. [선택근무제 업무 명세](docs/superpowers/specs/2026-11-20-selective-work.md) · [PC·모바일 검증 결과](docs/quality/selective-work-20261120.md)
 
 선택근무 정산에서 **미확정 일수**를 펼치면 날짜별 사유가 보입니다. 날짜를 선택해 근무 확인·정정 신청·대상일 재집계로 이동하고, 처리 후 같은 사원과 정산기간에서 남은 날짜를 확인할 수 있습니다. 앞으로 올 근무일은 **예정 근무일**로 표시합니다. [미확정 날짜 처리 명세](docs/superpowers/specs/2026-11-20-selective-unconfirmed-days.md) · [직원·담당자 PC·모바일 검증](docs/quality/selective-unconfirmed-days-20261120.md)

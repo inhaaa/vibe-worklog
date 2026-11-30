@@ -6,6 +6,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -114,6 +115,7 @@ public final class AttendanceMonthCloseService {
             long previousVersion = version(history);
             OrgCommands.checkVersion(form.expectedVersion(), previousVersion);
             String previousStatus = status(history);
+            Map<String, Object> before = new LinkedHashMap<>(Map.of("month", month, "status", previousStatus, "version", previousVersion));
             String paidLeaveSnapshot = null;
             if (closing) {
                 if ("CLOSED".equals(previousStatus)) throw OrgException.conflict("이미 마감된 월입니다.");
@@ -121,14 +123,20 @@ public final class AttendanceMonthCloseService {
                 String blocker = checkLocked(actor.tenantId(), month, history, paidDays).blockingReason();
                 if (blocker != null) throw OrgException.conflict(blocker);
                 paidLeaveSnapshot = JSON.writeValueAsString(paidDays);
-            } else if (!"CLOSED".equals(previousStatus)) {
-                throw OrgException.conflict("마감된 월만 재개할 수 있습니다.");
+            } else {
+                if (!"CLOSED".equals(previousStatus)) throw OrgException.conflict("마감된 월만 재개할 수 있습니다.");
+                var handoff = mapper.publishedHandoff(actor.tenantId(), month.atDay(1), previousVersion);
+                if (handoff != null) {
+                    before.put("handoffId", handoff.handoffId());
+                    before.put("handoffRevision", handoff.handoffRevision());
+                    before.put("closureId", handoff.closureId());
+                }
             }
             UUID id = UUID.randomUUID();
             String next = closing ? "CLOSED" : "OPEN";
             if (mapper.append(actor.tenantId(), id, month.atDay(1), previousVersion + 1, next,
                     reason, actor.accountId(), actor.employeeId(), paidLeaveSnapshot) != 1) throw OrgException.forbidden();
-            return new OrgCommands.Change(id, Map.of("month", month, "status", previousStatus, "version", previousVersion),
+            return new OrgCommands.Change(id, before,
                     Map.of("month", month, "status", next, "version", previousVersion + 1));
         });
         return read(actor, () -> {
@@ -165,7 +173,7 @@ public final class AttendanceMonthCloseService {
         return history.isEmpty() ? 0 : history.getFirst().version();
     }
 
-    static YearMonth month(String value) {
+    public static YearMonth month(String value) {
         if (value == null || !value.matches("[0-9]{4}-(0[1-9]|1[0-2])") || value.startsWith("0000")) {
             throw OrgException.invalid("조회 월을 YYYY-MM 형식으로 입력해 주세요.");
         }

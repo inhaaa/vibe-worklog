@@ -5,6 +5,7 @@ import { CsrfContext, Form } from './ui';
 import { encodeForm, fetchPage, PageDownload, PageRequestError } from './transport';
 import { AdminPages } from './pages/AdminPages';
 import { OvertimePage } from './pages/OvertimePage';
+import { PayrollHandoffPages } from './pages/PayrollHandoffPages';
 import { OutsideWorkPage } from './pages/OutsideWorkPage';
 import { WorkflowPages } from './pages/WorkflowPages';
 import { AuthPages } from './pages/AuthPages';
@@ -114,6 +115,9 @@ const titles: Record<string, string> = {
   'overtime/employee': '연장근무 신청',
   'overtime/admin': '연장근무 신청현황',
   'outside-work/employee': '사외 근무 신청',
+  'payroll/admin-handoffs': '급여 인계 관리',
+  'payroll/handoffs': '급여 인계함',
+  'payroll/handoff-detail': '급여 인계 상세',
   'request/mine': '내 근태현황·신청',
   'request/attributions': '기초 묶음 귀속연도',
   'request/detail': '신청 상세',
@@ -185,14 +189,16 @@ function Workspace({
   const [collapsed, setCollapsed] = useState(false);
   const employee = data.workspaceEmployee as
     { employeeName: string; companyName: string } | undefined;
-  const roles = (data.workspacePrincipal as { roles: string[] } | undefined)?.roles ?? [];
+  const publicDemo = data.workspacePublicDemo === true;
+  const roles = ((data.workspacePrincipal as { roles: string[] } | undefined)?.roles ?? [])
+    .filter(role => !publicDemo || role !== 'PAYROLL_REVIEWER');
   const roleOptions = getWorkspaceRoles(roles);
   const demo = data.workspaceDemo === true;
   const unread = Number(data.workspaceNotifications ?? 0);
   const workspaceName = demo ? 'WorkLog 데모' : (employee?.companyName ?? '워크스페이스');
   const [selectedRole, setSelectedRole] = useState(() => {
     const href = getNavigationContext(page, pageUrl, data)?.href;
-    return roleOptions.find(role => getNavigation([role.value]).some(group => group.children.some(section => section.children.some(item => item.href === href))))?.value
+    return roleOptions.find(role => getNavigation([role.value], undefined, publicDemo).some(group => group.children.some(section => section.children.some(item => item.href === href))))?.value
       ?? (demo && roles.includes('ATTENDANCE_ADMIN') ? 'ATTENDANCE_ADMIN' : undefined);
   });
   const activeRole = selectWorkspaceRole(roles, selectedRole);
@@ -323,6 +329,7 @@ function Content(props: PageProps) {
       <AdminPages {...props} />
       <OvertimePage {...props} />
       <OutsideWorkPage {...props} />
+      <PayrollHandoffPages {...props} />
       <WorkflowPages {...props} />
     </>
   );

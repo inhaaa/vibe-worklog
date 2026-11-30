@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { getNavigation, getNavigationContext } from './navigation';
+import { getNavigation, getNavigationContext, getWorkspaceRoles } from './navigation';
 
-const allRoles = ['EMPLOYEE', 'APPROVER', 'ATTENDANCE_ADMIN', 'COMPANY_REPRESENTATIVE'];
+const allRoles = ['EMPLOYEE', 'APPROVER', 'ATTENDANCE_ADMIN', 'COMPANY_REPRESENTATIVE', 'PAYROLL_REVIEWER'];
 const links = (roles: string[]) => getNavigation(roles).flatMap(group => group.children.flatMap(section => section.children));
 
 describe('업무 메뉴 계약', () => {
@@ -11,7 +11,7 @@ describe('업무 메뉴 계약', () => {
     expect(getNavigation([], 'ATTENDANCE_ADMIN')).toEqual([]);
   });
   it('업무별 메뉴와 승인된 실제 경로를 3단계로 제공한다', () => {
-    expect(getNavigation(allRoles).map(group => group.label)).toEqual(['내 업무', '결재', '인사관리', '조직관리', '근태 운영', '휴가관리', '시스템 설정']);
+    expect(getNavigation(allRoles).map(group => group.label)).toEqual(['내 업무', '결재', '인사관리', '조직관리', '근태 운영', '휴가관리', '급여', '시스템 설정']);
     expect(links(allRoles).map(item => item.href)).toEqual([
       '/me/profile', '/me/attendance', '/me/schedule', '/me/worktime', '/me/requests/correction', '/me/attendance/follow-ups', '/me/overtime', '/me/outside-work', '/me/requests/new?kind=LEAVE_DAY', '/me/requests', '/me/notifications',
       '/approvals', '/approvals/completed',
@@ -20,9 +20,10 @@ describe('업무 메뉴 계약', () => {
       '/company/attendance', '/admin/requests?scope=CORRECTION', '/company/requests?scope=CORRECTION', '/admin/overtime', '/admin/requests?scope=OUTSIDE_WORK', '/admin/attendance',
       '/admin/schedules', '/admin/holidays', '/admin/attendance-types', '/admin/work-policies',
       '/admin/requests?scope=LEAVE', '/company/requests?scope=LEAVE', '/admin/leave-balances',
+      '/admin/payroll/handoffs', '/payroll/handoffs',
       '/admin/access', '/admin/accounts', '/admin/common-codes', '/admin/request-forms', '/admin/approval-routes', '/admin/approval-route-assignments', '/admin/networks', '/admin/audit',
     ]);
-    expect(new Set(links(allRoles).map(item => item.id)).size).toBe(41);
+    expect(new Set(links(allRoles).map(item => item.id)).size).toBe(43);
     expect(getNavigationContext('org/request-forms', '/admin/request-forms')?.breadcrumbs.at(-1)?.label).toBe('신청서코드 관리');
     expect(getNavigationContext('org/personnel-home', '/admin/employees')?.href).toBe('/admin/employees');
     expect(getNavigationContext('org/employees', '/admin/employees/bulk-edit')?.href).toBe('/admin/employees/bulk-edit');
@@ -40,6 +41,17 @@ describe('업무 메뉴 계약', () => {
   it('대표와 결재 담당의 독립 역할을 기존 서버 권한대로 유지한다', () => {
     expect(links(['COMPANY_REPRESENTATIVE']).map(item => item.href)).toEqual(['/company/organizations', '/company/attendance', '/company/requests?scope=CORRECTION', '/company/requests?scope=LEAVE']);
     expect(links(['APPROVER']).map(item => item.href)).toEqual(['/approvals', '/approvals/completed']);
+  });
+
+  it('근태 담당과 급여 담당이 각각의 인계 경로를 보고 공개 데모에서는 둘 다 숨긴다', () => {
+    expect(links(['PAYROLL_REVIEWER']).map(item => item.href)).toEqual(['/payroll/handoffs']);
+    expect(links(['ATTENDANCE_ADMIN']).map(item => item.href).filter(href => href.includes('/payroll/'))).toEqual(['/admin/payroll/handoffs']);
+    expect(getWorkspaceRoles(['PAYROLL_REVIEWER'])).toEqual([{ value: 'PAYROLL_REVIEWER', label: '급여 담당' }]);
+    expect(getNavigation(allRoles, undefined, true).some(group => group.id === 'payroll')).toBe(false);
+    expect(getNavigationContext('payroll/admin-handoffs', '/admin/payroll/handoffs', { workspacePublicDemo: true })).toBeUndefined();
+    expect(getNavigationContext('payroll/admin-handoffs', '/admin/payroll/handoffs')?.href).toBe('/admin/payroll/handoffs');
+    expect(getNavigationContext('payroll/handoff-detail', '/payroll/handoffs/h-1')?.breadcrumbs.at(-2))
+      .toEqual({ label: '급여 인계함', href: '/payroll/handoffs' });
   });
 
   it.each([

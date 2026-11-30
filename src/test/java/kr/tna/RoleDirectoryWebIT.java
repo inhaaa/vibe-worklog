@@ -79,7 +79,10 @@ class RoleDirectoryWebIT {
                 .andExpect(ReactPageAssertions.data("/roleDirectory/members/0/employeeId", manager.employee().toString()))
                 .andReturn();
         var roles = ReactPageAssertions.envelope(defaultResult).at("/data/roleDirectory/roles");
-        assertEquals(4, roles.size());
+        assertEquals(5, roles.size());
+        var payrollRole = findRole(roles, "PAYROLL_REVIEWER");
+        assertEquals("급여 담당", payrollRole.get("label").asText());
+        assertTrue(payrollRole.get("editable").asBoolean());
         var employeeRole = findRole(roles, "EMPLOYEE");
         assertFalse(employeeRole.get("editable").asBoolean());
         assertEquals(4, employeeRole.get("memberCount").asInt());

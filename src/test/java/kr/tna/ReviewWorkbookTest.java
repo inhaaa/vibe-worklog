@@ -2,6 +2,7 @@ package kr.tna;
 
 import static org.junit.jupiter.api.Assertions.*;
 import java.io.ByteArrayInputStream;
+import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -16,6 +17,22 @@ class ReviewWorkbookTest {
         var sheet = entries(ReviewWorkbook.create(List.of(List.<Object>of(0.5)))).get("xl/worksheets/sheet1.xml");
         assertTrue(sheet.contains("<v>0.5</v>"));
         assertTrue(sheet.contains("t=\"n\""));
+    }
+
+    @Test void listsAndLinksEveryWorksheetAndKeepsExactDecimalCells() throws Exception {
+        var sheets = List.of(new ReviewWorkbook.Sheet("인계 정보", List.of(List.<Object>of("2024-03"))),
+                new ReviewWorkbook.Sheet("월 마감 근태", List.of(List.<Object>of(8.0))),
+                new ReviewWorkbook.Sheet("퇴사 정산", List.of(List.<Object>of(new BigDecimal("1.5"), "=합성"))));
+        var workbook = entries(ReviewWorkbook.createSheets(sheets));
+        for (int index = 1; index <= sheets.size(); index++) {
+            assertTrue(workbook.get("[Content_Types].xml").contains("/xl/worksheets/sheet" + index + ".xml"));
+            assertTrue(workbook.get("xl/workbook.xml").contains("sheetId=\"" + index + "\" r:id=\"rId" + index + "\""));
+            assertTrue(workbook.get("xl/_rels/workbook.xml.rels").contains("worksheets/sheet" + index + ".xml"));
+        }
+        String exit = workbook.get("xl/worksheets/sheet3.xml");
+        assertTrue(exit.contains("t=\"n\"><v>1.5</v>"));
+        assertTrue(exit.contains("t=\"inlineStr\""));
+        assertFalse(exit.contains("<f>"));
     }
 
     @Test void producesAnOpenXmlWorkbookWhoseUntrustedStringsAreAlwaysText() throws Exception {

@@ -717,6 +717,12 @@ function AccessPage({ model: m }: { model: AccessModel }) {
                   value="COMPANY_REPRESENTATIVE"
                   checked={m.rolesForm.roles?.includes('COMPANY_REPRESENTATIVE') ?? false}
                 />
+                {!m.workspacePublicDemo && <Check
+                  name="roles"
+                  label="급여 담당 (PAYROLL_REVIEWER)"
+                  value="PAYROLL_REVIEWER"
+                  checked={m.rolesForm.roles?.includes('PAYROLL_REVIEWER') ?? false}
+                />}
               </FormRow>
               <p className="hint">
                 마지막 유효 담당자는 다른 담당자를 연결하기 전 회수할 수 없습니다.

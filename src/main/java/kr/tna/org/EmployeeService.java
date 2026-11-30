@@ -197,6 +197,15 @@ public final class EmployeeService {
             return;
         }
         if (before.joinedOn().equals(joined) && Objects.equals(before.leftOn(), left)) return;
+        if (!Objects.equals(before.leftOn(), left)) {
+            LocalDate beforeMonth = before.leftOn() == null ? null : before.leftOn().withDayOfMonth(1);
+            LocalDate afterMonth = left == null ? null : left.withDayOfMonth(1);
+            LocalDate published = mapper.publishedPayrollMonth(tenant, beforeMonth, afterMonth);
+            if (published != null) {
+                throw OrgException.conflict(YearMonth.from(published)
+                        + " 급여 인계가 발행되었습니다. 월 마감을 재개한 뒤 마지막 재직일을 변경해 주세요.");
+            }
+        }
         LocalDate excluded = mapper.firstNewlyExcludedFollowUp(tenant, before, joined, left);
         if (excluded != null) {
             throw OrgException.conflict(excluded + " 근무일의 퇴근 보완 요청을 먼저 처리한 뒤 재직 기간을 변경해 주세요.");

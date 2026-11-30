@@ -11,7 +11,7 @@ const pages: ProxyOptions = {
     const pathname = request.url?.split('?')[0] ?? '';
     if (
       request.method === 'GET' &&
-      !/^\/admin\/reports\/exports\/[^/]+\/download$/.test(pathname) &&
+      !/^\/(?:admin\/reports\/exports\/[^/]+\/download|payroll\/handoffs\/[^/]+\/export)$/.test(pathname) &&
       accept.includes('text/html') &&
       !accept.includes('application/vnd.worklog.page+json')
     )
@@ -27,7 +27,7 @@ export default defineConfig(({ command }) => ({
     port: 5173,
     strictPort: true,
     proxy: {
-      '^/(?:$|\\?|(?:login|logout|demo|password-reset|invite|operator|me|admin|company|approvals|requests|worktime|error)(?:/|\\?|$))':
+      '^/(?:$|\\?|(?:login|logout|demo|password-reset|invite|operator|me|admin|company|approvals|requests|worktime|payroll|error)(?:/|\\?|$))':
         pages,
       '^/app\\.css(?:\\?|$)': { target: backend },
     },

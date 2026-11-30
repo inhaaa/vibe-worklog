@@ -44,6 +44,8 @@ public class SecurityConfiguration {
         http.authenticationManager(new ProviderManager(provider))
                 .authorizeHttpRequests(authorize -> {
                     if (localDemo.publicDemo()) {
+                        authorize.requestMatchers("/admin/payroll/**", "/payroll/**",
+                                "/admin/access/roles/PAYROLL_REVIEWER/**").denyAll();
                         authorize.requestMatchers(HttpMethod.POST, "/admin/employees/onboarding",
                                 "/admin/employees/onboarding/**", "/admin/employees/import/save", "/admin/holidays/save", "/admin/accounts/create", "/admin/accounts/reset", "/admin/employees/exports", "/admin/employees/*/account-reset",
                                 "/admin/employees/*/personnel/tabs/*/export",
@@ -66,6 +68,8 @@ public class SecurityConfiguration {
                         .requestMatchers(HttpMethod.POST, "/invite/accept", "/invite/*/accept", "/password-reset/request",
                                 "/password-reset/complete", "/first-login").permitAll()
                         .requestMatchers("/operator/**", "/actuator/**").denyAll()
+                        .requestMatchers("/admin/payroll/handoffs", "/admin/payroll/handoffs/**").hasRole("ATTENDANCE_ADMIN")
+                        .requestMatchers("/payroll/handoffs", "/payroll/handoffs/**").hasRole("PAYROLL_REVIEWER")
                         .requestMatchers(HttpMethod.POST, "/admin/access/roles/*/members/bulk", "/admin/attendance/follow-ups",
                                 "/admin/calculations/month-end", "/admin/calculations/month-end/preview",
                                 "/admin/attendance/month-close", "/admin/attendance/month-close/check").hasRole("ATTENDANCE_ADMIN")

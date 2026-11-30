@@ -90,6 +90,52 @@ class RoleManagementPublicIT {
     }
 
     @Test
+    void publicProfileHidesPayrollAndBlocksRoleChangesForANonSharedAccount() throws Exception {
+        var db = demoDatabase();
+        var admin = identity(db, UUID.randomUUID(), "급여 공개 검증 담당자", Set.of("EMPLOYEE", "ATTENDANCE_ADMIN"));
+        var employee = identity(db, UUID.randomUUID(), "급여 공개 검증 일반 사원", Set.of("EMPLOYEE"));
+        mvc.perform(get("/admin/access").with(as(admin)).accept("application/vnd.worklog.page+json"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.workspacePublicDemo").value(true))
+                .andExpect(jsonPath("$.data.roleDirectory.roles[?(@.code == 'PAYROLL_REVIEWER')]").isEmpty());
+        mvc.perform(get("/admin/access").with(as(admin)).param("role", "PAYROLL_REVIEWER"))
+                .andExpect(status().isForbidden());
+        mvc.perform(get("/admin/access/roles/PAYROLL_REVIEWER/candidates").with(as(admin)))
+                .andExpect(status().isForbidden());
+        mvc.perform(post("/admin/employees/{id}/roles", employee.employeeId()).with(as(admin)).with(csrf())
+                        .param("roles", "EMPLOYEE", "PAYROLL_REVIEWER").param("expectedVersion", "0")
+                        .param("reason", "공개 급여 권한 차단").param("commandId", UUID.randomUUID().toString()))
+                .andExpect(status().isForbidden());
+        mvc.perform(post("/admin/access/roles/PAYROLL_REVIEWER/members/bulk").with(as(admin)).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content("""
+                                {"commandId":"%s","reason":"공개 급여 권한 차단","rows":[
+                                  {"clientRowId":"%s","employeeId":"%s","expectedVersion":0,"operation":"GRANT"}]}
+                                """.formatted(UUID.randomUUID(), UUID.randomUUID(), employee.employeeId())))
+                .andExpect(status().isForbidden());
+        mvc.perform(post("/admin/employees/{id}/roles", employee.employeeId()).with(as(admin)).with(csrf())
+                        .param("roles", "EMPLOYEE", "APPROVER").param("expectedVersion", "0")
+                        .param("reason", "공개 일반 권한 유지").param("commandId", UUID.randomUUID().toString()))
+                .andExpect(status().isSeeOther());
+        assertEquals(0, db.queryForObject("SELECT count(*) FROM tna.role_grant WHERE tenant_id=? AND account_id=? AND role='PAYROLL_REVIEWER'",
+                Integer.class, TENANT, employee.accountId()));
+    }
+
+    @Test
+    void publicProfileBlocksBothPayrollWorkspacesEvenWithTheRequiredRoles() throws Exception {
+        var db = demoDatabase();
+        var admin = identity(db, UUID.randomUUID(), "공개 인계 검증 담당자", Set.of("EMPLOYEE", "ATTENDANCE_ADMIN"));
+        var reviewer = identity(db, UUID.randomUUID(), "공개 인계 검증 급여 담당", Set.of("EMPLOYEE", "PAYROLL_REVIEWER"));
+        UUID handoff = UUID.randomUUID();
+        mvc.perform(get("/admin/payroll/handoffs").with(as(admin))).andExpect(status().isForbidden());
+        mvc.perform(post("/admin/payroll/handoffs").with(as(admin)).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content("{}")).andExpect(status().isForbidden());
+        mvc.perform(get("/payroll/handoffs").with(as(reviewer))).andExpect(status().isForbidden());
+        mvc.perform(get("/payroll/handoffs/{id}", handoff).with(as(reviewer))).andExpect(status().isForbidden());
+        mvc.perform(get("/payroll/handoffs/{id}/export", handoff).with(as(reviewer))).andExpect(status().isForbidden());
+        mvc.perform(post("/payroll/handoffs/{id}/ack", handoff).with(as(reviewer)).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content("{}")).andExpect(status().isForbidden());
+    }
+
+    @Test
     void individualFormAndMembershipSheetCannotCommitTheSameStaleVersion() throws Exception {
         var db = demoDatabase();
         var admin = identity(db, UUID.randomUUID(), "권한 경합 담당자", Set.of("EMPLOYEE", "ATTENDANCE_ADMIN"));

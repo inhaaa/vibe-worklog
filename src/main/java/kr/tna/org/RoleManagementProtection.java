@@ -20,6 +20,14 @@ final class RoleManagementProtection {
         return publicDemo && LocalDemoLogin.TENANT_ID.equals(tenantId) ? LocalDemoLogin.SHARED_EMPLOYEE_IDS : Set.of();
     }
 
+    boolean permitsRole(String role) {
+        return !publicDemo || !AccountService.PAYROLL_REVIEWER.equals(role);
+    }
+
+    void requireRole(String role) {
+        if (!permitsRole(role)) throw OrgException.forbidden();
+    }
+
     void requireMutable(UUID tenantId, UUID employeeId) {
         if (protectedEmployeeIds(tenantId).contains(employeeId)) {
             throw new OrgException(403, "공유 데모 계정의 권한은 변경할 수 없습니다.");

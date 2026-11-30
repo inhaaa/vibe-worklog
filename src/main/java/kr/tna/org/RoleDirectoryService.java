@@ -36,6 +36,7 @@ public final class RoleDirectoryService {
             Map<String, Long> counts = mapper.roleCounts(tenant).stream()
                     .collect(Collectors.toMap(RoleDirectoryMapper.RoleCount::role, RoleDirectoryMapper.RoleCount::memberCount));
             var roles = Arrays.stream(Role.values())
+                    .filter(item -> protection.permitsRole(item.name()))
                     .map(item -> new RoleEntry(item.name(), item.label, item.editable, counts.getOrDefault(item.name(), 0L)))
                     .toList();
             long total = query.isEmpty() ? counts.getOrDefault(role.name(), 0L)
@@ -80,6 +81,7 @@ public final class RoleDirectoryService {
     }
 
     private Role parseRole(String code) {
+        protection.requireRole(code);
         for (Role role : Role.values()) {
             if (role.name().equals(code)) return role;
         }
@@ -96,7 +98,7 @@ public final class RoleDirectoryService {
 
     private enum Role {
         EMPLOYEE("공통", false), ATTENDANCE_ADMIN("담당자", true),
-        COMPANY_REPRESENTATIVE("대표", true), APPROVER("결재 담당", true);
+        COMPANY_REPRESENTATIVE("대표", true), APPROVER("결재 담당", true), PAYROLL_REVIEWER("급여 담당", true);
 
         final String label;
         final boolean editable;

@@ -81,6 +81,12 @@ const navigation: NavigationGroup[] = [
       item('leave-balances', '연차 관리', '/admin/leave-balances', admin, 'request/balances', 'request/ledger', 'request/attributions', 'request/annual-cycle', 'request/employment-leave'),
     ] },
   ] },
+  { id: 'payroll', label: '급여', children: [
+    { id: 'payroll-handoff', label: '급여 인계', children: [
+      item('admin-payroll-handoffs', '급여 인계 관리', '/admin/payroll/handoffs', admin, 'payroll/admin-handoffs'),
+      item('payroll-handoffs', '급여 인계함', '/payroll/handoffs', ['PAYROLL_REVIEWER'], 'payroll/handoffs', 'payroll/handoff-detail'),
+    ] },
+  ] },
   { id: 'settings', label: '시스템 설정', children: [
     { id: 'access', label: '계정·공통코드', children: [
       item('account-access', '권한 관리', '/admin/access', admin, 'org/access-list', 'org/access'),
@@ -102,6 +108,7 @@ const navigation: NavigationGroup[] = [
 const workspaceRoles = [
   { value: 'EMPLOYEE', label: '직원' }, { value: 'ATTENDANCE_ADMIN', label: '담당자' },
   { value: 'APPROVER', label: '승인자' }, { value: 'COMPANY_REPRESENTATIVE', label: '대표' },
+  { value: 'PAYROLL_REVIEWER', label: '급여 담당' },
 ];
 export const getWorkspaceRoles = (roles: readonly string[]) => workspaceRoles.filter(role => roles.includes(role.value));
 export const selectWorkspaceRole = (roles: readonly string[], selected?: string) =>
@@ -109,9 +116,11 @@ export const selectWorkspaceRole = (roles: readonly string[], selected?: string)
 export const getWorkspaceMenuRoles = (roles: readonly string[], selected?: string) =>
   roles.filter(role => role === 'EMPLOYEE' || role === selectWorkspaceRole(roles, selected));
 
-export function getNavigation(roles: readonly string[], selectedRole?: string): NavigationGroup[] {
+const navigationGroups = (publicDemo: boolean) => publicDemo ? navigation.filter(group => group.id !== 'payroll') : navigation;
+
+export function getNavigation(roles: readonly string[], selectedRole?: string, publicDemo = false): NavigationGroup[] {
   const visibleRoles = selectedRole === undefined ? roles : getWorkspaceMenuRoles(roles, selectedRole);
-  return navigation.map(group => ({ ...group, children: group.children
+  return navigationGroups(publicDemo).map(group => ({ ...group, children: group.children
     .map(section => ({ ...section, children: section.children.filter(child => child.roles.some(role => visibleRoles.includes(role))) }))
     .filter(section => section.children.length > 0) }))
     .filter(group => group.children.length > 0);
@@ -125,6 +134,7 @@ const detailTitles: Record<string, string> = {
   'request/annual-cycle': '연차 부여·이월·소멸', 'request/personal-ledger': '내 연차 원장',
   'request/employment-leave': '입사·퇴사 연차 정산',
   'worktime/result': '계산 근거', 'worktime/audit-detail': '감사 상세',
+  'payroll/handoff-detail': '급여 인계 상세',
 };
 const legacyRequests = {
   '/admin/requests': { label: '고객사 신청 현황', roles: admin },
@@ -137,11 +147,12 @@ function requestHref(path: string, scope: unknown): string {
 export function getNavigationContext(page: string, location: string, data: Record<string, unknown> = {}): NavigationContext | undefined {
   const { pathname, searchParams } = new URL(location, 'https://worklog.invalid');
   let href: string | undefined;
+  const publicDemo = data.workspacePublicDemo === true;
   const roles = (data.workspacePrincipal as { roles?: string[] } | undefined)?.roles;
   const requestedSource = typeof data.navigationFrom === 'string' ? data.navigationFrom : '';
   const legacySource = legacyRequests[requestedSource as keyof typeof legacyRequests];
   const source = !roles || (legacySource && legacySource.roles.some(role => roles.includes(role))) ||
-    getNavigation(roles).some(group => group.children.some(section => section.children.some(leaf => leaf.href === requestedSource)))
+    getNavigation(roles, undefined, publicDemo).some(group => group.children.some(section => section.children.some(leaf => leaf.href === requestedSource)))
     ? requestedSource : '';
   if (page === 'request/detail') {
     const request = data.request as { targetEmployeeId?: string; status?: string; kind?: string } | undefined;
@@ -177,7 +188,7 @@ export function getNavigationContext(page: string, location: string, data: Recor
     breadcrumbs: [{ label: '근태 운영' }, { label: '회사 현황' }, { label: legacy.label, href: detailTitle ? href : undefined },
       ...(detailTitle ? [{ label: detailTitle }] : [])],
   };
-  for (const group of navigation) for (const section of group.children) for (const leaf of section.children) {
+  for (const group of navigationGroups(publicDemo)) for (const section of group.children) for (const leaf of section.children) {
     if (href ? leaf.href !== href : !leaf.pages.includes(page)) continue;
     return { groupId: group.id, sectionId: section.id, itemId: leaf.id, href: leaf.href, detailTitle,
       breadcrumbs: [{ label: group.label }, { label: section.label }, { label: leaf.label, href: detailTitle ? leaf.href : undefined }, ...(detailTitle ? [{ label: detailTitle }] : [])] };

@@ -53,11 +53,11 @@ Excel은 위 세 시트로 만든다. 인계 화면에는 현재 수신 상태·
 
 | 저장 단위 | 필드와 제약 |
 | --- | --- |
-| `tna.payroll_handoff` | `tenant_id, id, month_start, revision, closure_version, published_by, published_at`. PK `(tenant_id, id)`. 회사·월·인계 버전과 회사·월·마감 버전 각각 유일. `(tenant_id, month_start, closure_version)`는 기존 마감 이력 복합 키, `(tenant_id, published_by)`는 계정을 참조한다. 응답의 마감 ID는 해당 원본에서 읽는다. |
+| `tna.payroll_handoff` | `tenant_id, id, month_start, revision, closure_version, published_by, publisher_name, published_at`. PK `(tenant_id, id)`. 회사·월·인계 버전과 회사·월·마감 버전 각각 유일. `(tenant_id, month_start, closure_version)`는 기존 마감 이력 복합 키, `(tenant_id, published_by)`는 계정을 참조한다. 응답의 마감 ID는 해당 원본에서 읽는다. |
 | `tna.payroll_handoff_exit` | `tenant_id, handoff_id, employee_id, settlement_id, left_on`. 인계본에서 사원당 한 행. 인계본 및 확정 영수증을 테넌트 포함 복합 FK로 참조한다. 영수증 FK에 사원 ID와 마지막 재직일을 포함한다. |
-| `tna.payroll_handoff_ack` | `tenant_id, handoff_id, received_by, received_at`. PK `(tenant_id, handoff_id)`로 버전별 수신 한 건을 보장한다. 수신 계정과 인계본은 테넌트 포함 복합 FK로 참조한다. |
+| `tna.payroll_handoff_ack` | `tenant_id, handoff_id, received_by, receiver_name, received_at`. PK `(tenant_id, handoff_id)`로 버전별 수신 한 건을 보장한다. 수신 계정과 인계본은 테넌트 포함 복합 FK로 참조한다. |
 
-세 저장 단위는 추가 이력으로 관리한다. 확정 원본에 대한 참조를 보관하고, 화면과 파일은 같은 원본 필드를 사용한다. 마감 ID와 퇴사 영수증 ID로 고정된 수량을 읽으며 현재 원장을 실시간으로 다시 계산하지 않는다. 테이블과 역할 제약 변경은 후속 Flyway에 담는다. 업무 DB 역할에는 세 테이블의 필요한 SELECT·INSERT만 부여한다. 인증된 사원에서 테넌트를 정하고 모든 SQL에 테넌트 조건, 복합 FK, FORCE RLS를 적용한다.
+세 저장 단위는 추가 이력으로 관리한다. 확정 원본 참조와 발행·수신 당시의 표시 이름을 보관한다. 화면과 파일은 같은 원본 필드를 사용한다. 마감 ID와 퇴사 영수증 ID로 고정된 수량을 읽으며 현재 원장을 실시간으로 다시 계산하지 않는다. 테이블과 역할 제약 변경은 후속 Flyway에 담는다. 업무 DB 역할에는 세 테이블의 필요한 SELECT·INSERT만 부여한다. 인증된 사원에서 테넌트를 정하고 모든 SQL에 테넌트 조건, 복합 FK, FORCE RLS를 적용한다.
 
 | 경로 | 계약 |
 | --- | --- |
@@ -69,7 +69,7 @@ Excel은 위 세 시트로 만든다. 인계 화면에는 현재 수신 상태·
 
 급여 경로에는 별도 역할 검사와 출력 모델을 둔다. 현재 계정 확인 로직을 재사용해 공유 잠금 읽기 시작과 반환 직전에 세션 버전·급여 역할을 확인한다. 파일 인코딩을 마치고 읽기 트랜잭션을 종료한 뒤 감사 명령의 독점 잠금에서 유효성을 재검사한다. 파일 생성과 전달 사이에 재개, 새 발행, 권한 회수가 발생하면 반환을 막는다. 명령에서 급여 역할을 사용할 수 있는 범위는 수신·다운로드 감사로 제한한다.
 
-발행·수신은 기존 회사 단위 독점 잠금과 CSRF를 적용한다. 잠금 안에서 현재 권한과 원본 버전을 확인한 다음 명령 이력을 검사한다. 동일 수행자가 동일 명령을 재시도하면 최초 결과를 반환하며, 입력이나 수행자가 바뀐 같은 명령에는 409를 반환한다. 수신 성공 기록과 감사는 같은 트랜잭션에 저장한다. 이미 수신 기록이 있는 유효 인계본에는 현재 상태를 반환하고 수신 성공 기록과 감사를 추가하지 않는다.
+발행·수신은 기존 회사 단위 독점 잠금과 CSRF를 적용한다. 잠금 안에서 현재 권한과 원본 버전을 확인한 다음 명령 이력을 검사한다. 동일 수행자가 동일 명령을 재시도하면 최초 결과를 반환하며, 입력이나 수행자가 바뀐 같은 명령에는 409를 반환한다. 수신 성공 기록과 감사는 같은 트랜잭션에 저장한다. 다른 요청으로 이미 수신된 유효 인계본에는 최초 수신 기록을 돌려준다. 이때 요청 ID와 대상은 조회 이력으로 기록해 재사용을 검증하며, 수신 성공은 최초 한 건으로 집계한다.
 
 권한 부족은 403, 다른 회사와 존재하지 않는 인계 ID는 동일한 404, 최신 마감이나 인계 버전이 바뀐 요청은 409로 처리한다. 발행·다운로드·수신 감사에는 수행 계정, 시각, 월, 인계 ID·버전과 마감 ID를 기록한다. 발행본이 있는 월을 재개하면 기존 재개 감사의 변경 전 상태에 해당 인계 ID·버전과 이전 마감 ID를 남긴다. 감사에는 업무 식별자와 상태만 담는다. [테넌트 트랜잭션](../../../src/main/java/kr/tna/common/tenant/TenantTransactions.java) · [명령과 감사](../../../src/main/java/kr/tna/common/tenant/BusinessCommands.java) · [기존 Excel 반환 검증](../../../src/main/java/kr/tna/worktime/MonthCloseExportService.java)
 

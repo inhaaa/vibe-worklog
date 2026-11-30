@@ -15,7 +15,8 @@ import static kr.tna.org.OrgCommands.*;
 
 @Service
 public final class AccountService {
-    static final Set<String> SUPPORTED_ROLES = Set.of("EMPLOYEE", "APPROVER", "ATTENDANCE_ADMIN", "COMPANY_REPRESENTATIVE");
+    static final String PAYROLL_REVIEWER = "PAYROLL_REVIEWER";
+    static final Set<String> SUPPORTED_ROLES = Set.of("EMPLOYEE", "APPROVER", "ATTENDANCE_ADMIN", "COMPANY_REPRESENTATIVE", PAYROLL_REVIEWER);
     private final AccountAdminMapper mapper;
     private final EmployeeAdminMapper employees;
     private final OrgCommands commands;
@@ -90,6 +91,8 @@ public final class AccountService {
             throw OrgException.invalid("직원 역할을 유지하고 지원하는 역할만 선택해 주세요.");
         }
         Set<String> selected = Set.copyOf(form.roles());
+        boolean publicDemo = identityGuard.publicDemo();
+        if (publicDemo && selected.contains(PAYROLL_REVIEWER)) throw OrgException.forbidden();
         String reason = requiredText(form.reason(), 500, "역할 변경 사유");
         String action = "ACCOUNT_ROLES_CHANGE";
         return commands.execute(actor, form.commandId(), action, "EMPLOYEE",
@@ -105,8 +108,11 @@ public final class AccountService {
                             && !employees.hasOtherPermanentAdmin(actor.tenantId(), employeeId, commands.today())) {
                         throw OrgException.invalid("다른 재직 중인 활성 담당자를 지정한 뒤 역할을 회수해 주세요.");
                     }
-                    if (!before.roles().equals(selected)) {
-                        for (String role : SUPPORTED_ROLES) mapper.setRole(actor.tenantId(), before.id(), role, selected.contains(role));
+                    var changedRoles = SUPPORTED_ROLES.stream()
+                            .filter(role -> !publicDemo || !PAYROLL_REVIEWER.equals(role))
+                            .filter(role -> before.roles().contains(role) != selected.contains(role)).toList();
+                    if (!changedRoles.isEmpty()) {
+                        for (String role : changedRoles) mapper.setRole(actor.tenantId(), before.id(), role, selected.contains(role));
                         changed(mapper.revokeSessions(actor.tenantId(), before.id()));
                     }
                     changed(employees.advanceVersion(actor.tenantId(), employeeId, employee.version(), actor.accountId()));

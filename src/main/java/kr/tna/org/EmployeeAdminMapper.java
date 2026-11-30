@@ -190,6 +190,16 @@ public interface EmployeeAdminMapper extends ClosedAttendanceMonths {
     int revokeSessions(@Param("tenantId") UUID tenantId, @Param("employeeId") UUID employeeId);
 
     @Select("""
+            SELECT h.month_start FROM tna.payroll_handoff h
+            WHERE h.tenant_id=#{tenantId} AND h.month_start IN (CAST(#{beforeMonth} AS date),CAST(#{afterMonth} AS date))
+              AND h.closure_version=(SELECT max(c.version) FROM tna.attendance_month_closure c
+                  WHERE c.tenant_id=h.tenant_id AND c.month_start=h.month_start)
+            ORDER BY h.month_start LIMIT 1
+            """)
+    LocalDate publishedPayrollMonth(@Param("tenantId") UUID tenantId, @Param("beforeMonth") LocalDate beforeMonth,
+            @Param("afterMonth") LocalDate afterMonth);
+
+    @Select("""
             SELECT EXISTS (
                 SELECT 1 FROM tna.employee e
                 JOIN tna.tenant_account a ON a.tenant_id=e.tenant_id AND a.employee_id=e.id
