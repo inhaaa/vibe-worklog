@@ -164,7 +164,7 @@ class DailyAttendanceBatchIT {
 
     // LOCK_KEY는 DB 전체에 하나라서 같은 DB로 이 시험을 동시에 두 번 돌리면 서로 간섭한다.
     @Test void anotherRunHoldingTheLockSkipsThisRun() throws Exception {
-        try (var holder = DatabaseFixture.start().adminDataSource().getConnection();
+        try (var holder = DatabaseFixture.start().unpooledAdminDataSource().getConnection();
              var lock = holder.prepareStatement("SELECT pg_advisory_lock(?)")) {
             lock.setLong(1, DailyAttendanceBatch.LOCK_KEY);
             lock.execute();

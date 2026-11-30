@@ -44,7 +44,8 @@ public final class DatabaseFixture {
 
     private static DatabaseFixture instance;
     private final String jdbcUrl;
-    private final DataSource admin;
+    private final DriverManagerDataSource unpooledAdmin;
+    private final HikariDataSource admin;
     private final DataSource migration;
     private final DataSource authentication;
     private final HikariDataSource application;
@@ -72,7 +73,7 @@ public final class DatabaseFixture {
         }
         validateLocalTestUrl(suppliedUrl);
         jdbcUrl = suppliedUrl;
-        admin = dataSource(adminUser, adminPassword);
+        unpooledAdmin = new DriverManagerDataSource(jdbcUrl, adminUser, adminPassword);
         prepareRoles();
         migration = dataSource(MIGRATION_USER, MIGRATION_PASSWORD);
         authentication = dataSource(AUTH_USER, AUTH_PASSWORD);
@@ -85,9 +86,16 @@ public final class DatabaseFixture {
         pool.setMinimumIdle(0);
         pool.setPoolName("tenant-isolation-test");
         application = new HikariDataSource(pool);
+        HikariConfig adminPool = new HikariConfig();
+        adminPool.setDataSource(unpooledAdmin);
+        adminPool.setMaximumPoolSize(4);
+        adminPool.setMinimumIdle(0);
+        adminPool.setPoolName("fixture-admin-test");
+        admin = new HikariDataSource(adminPool);
         ownedContainer = container;
         Runtime.getRuntime().addShutdownHook(new Thread(() -> {
             application.close();
+            admin.close();
             if (ownedContainer != null) {
                 ownedContainer.stop();
             }
@@ -137,6 +145,11 @@ public final class DatabaseFixture {
         return admin;
     }
 
+    /** A physical connection for test code that changes session state or connects to another fixture database. */
+    public DriverManagerDataSource unpooledAdminDataSource() {
+        return unpooledAdmin;
+    }
+
     public DataSource migrationDataSource() {
         return migration;
     }
@@ -176,7 +189,7 @@ public final class DatabaseFixture {
     }
 
     private void prepareRoles() throws SQLException {
-        try (Connection connection = admin.getConnection(); Statement statement = connection.createStatement()) {
+        try (Connection connection = unpooledAdmin.getConnection(); Statement statement = connection.createStatement()) {
             statement.execute("REVOKE ALL ON SCHEMA public FROM PUBLIC");
             statement.execute("REVOKE ALL ON DATABASE " + DATABASE_NAME + " FROM PUBLIC");
             createRole(connection, MIGRATION_USER, MIGRATION_PASSWORD);

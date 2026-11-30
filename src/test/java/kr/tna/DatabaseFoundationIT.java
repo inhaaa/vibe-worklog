@@ -24,6 +24,13 @@ class DatabaseFoundationIT {
     }
 
     @Test
+    void syntheticAdminSetupReusesTheDatabaseConnection() {
+        var admin = new JdbcTemplate(database.adminDataSource());
+        int backend = admin.queryForObject("SELECT pg_backend_pid()", Integer.class);
+        assertEquals(backend, admin.queryForObject("SELECT pg_backend_pid()", Integer.class));
+    }
+
+    @Test
     void identityTablesAreProtectedByRls() {
         JdbcTemplate admin = new JdbcTemplate(database.adminDataSource());
         assertEquals(18, admin.queryForObject("SHOW server_version_num", Integer.class) / 10000);
@@ -43,7 +50,8 @@ class DatabaseFoundationIT {
                 "employment_rule_assessment", "holiday", "holiday_year", "leave_bucket", "leave_bucket_attribution",
                 "leave_exit_settlement", "leave_ledger", "leave_monthly_review", "leave_request_day",
                 "notification", "org_audit_event", "organization", "organization_head_assignment",
-                "overtime_request_detail", "report_snapshot", "request_approval_step", "request_effect", "request_form", "request_form_version", "role_grant", "schedule_assignment",
+                "overtime_request_detail", "payroll_handoff", "payroll_handoff_ack", "payroll_handoff_exit", "report_snapshot",
+                "request_approval_step", "request_effect", "request_form", "request_form_version", "role_grant", "schedule_assignment",
                 "schedule_break", "schedule_day", "schedule_template", "schedule_version",
                 "tenant_account", "work_confirmation", "work_group", "work_group_day", "work_policy_version",
                 "work_time_code", "work_time_code_break", "work_time_code_version"), protectedTables);

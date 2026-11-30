@@ -33,6 +33,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @SpringBootTest
@@ -122,6 +123,32 @@ class PayrollEmploymentBoundaryIT {
         assertEquals(0, decemberPreview.required("exitReady").asInt());
         assertEquals(originalExit, db.queryForObject("SELECT left_on FROM tna.leave_exit_settlement WHERE tenant_id=? AND id=?",
                 LocalDate.class, tenant, settlement));
+    }
+
+    @Test
+    void anExitMovingToNextMonthInvalidatesTheFirstPublishPreviewForTheSameClosure() throws Exception {
+        var admin = seedAdmin("합성 발행 전 퇴사자 변경 회사");
+        UUID tenant = admin.tenantId();
+        LocalDate joined = MONTH.atDay(1), originalExit = MONTH.atEndOfMonth(), nextExit = originalExit.plusDays(1);
+        UUID employee = seedEmployee(tenant, EMPLOYEE_NO, EMPLOYEE_NAME, joined, originalExit);
+        seedRestDays(admin, employee, joined, nextExit);
+        close(admin, MONTH, "CLOSE", 0, UUID.randomUUID());
+        seedExit(admin, employee, EMPLOYEE_NAME, joined, originalExit);
+        var initial = preview(admin, MONTH);
+        String token = initial.required("previewToken").asString();
+        assertEquals(1, initial.required("exitReady").asInt());
+
+        employees.update(admin, employee, new EmployeeForm(EMPLOYEE_NO, EMPLOYEE_NAME, joined, nextExit, true, 0L,
+                "합성 퇴사일 변경", UUID.randomUUID()));
+        var updated = preview(admin, MONTH);
+        assertEquals(1, updated.required("closureVersion").asInt());
+        assertEquals(0, updated.required("exitExpected").asInt());
+        assertNotEquals(token, updated.required("previewToken").asString());
+        mvc.perform(publishRequest(admin, MONTH, 1, token)).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value("마감 또는 퇴사 정산 자료가 바뀌었습니다. 준비 상태를 다시 확인해 주세요."));
+        assertEquals(0, db.queryForObject("SELECT count(*) FROM tna.payroll_handoff WHERE tenant_id=?",
+                Integer.class, tenant));
+        assertEquals(1, publish(admin, MONTH, 1, 0).required("revision").asInt());
     }
 
     @Test

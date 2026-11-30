@@ -6,6 +6,7 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import java.time.Clock;
+import java.time.DayOfWeek;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -111,16 +112,19 @@ class ApprovalRecalculationIT {
     }
 
     @Test void onlyFlaggedDaysInsideTheRequestRangeAreRecalculated() throws Exception {
-        LocalDate older = past.minusDays(3);
-        db.update("INSERT INTO tna.day_input_revision(tenant_id,employee_id,work_date,input_revision,review_revision,recalculation_required) VALUES (?,?,?,0,1,true)",
-                tenant, employee.employeeId(), older);
+        LocalDate outside = past.getDayOfWeek() == DayOfWeek.MONDAY ? past.plusDays(1) : past.minusDays(1);
+        int previousResults = results(outside);
+        assertTrue(previousResults > 0, "같은 주의 초기 집계 결과가 있어야 합니다.");
+        assertEquals(1, db.update("""
+                UPDATE tna.day_input_revision SET review_revision=review_revision+1, recalculation_required=true
+                WHERE tenant_id=? AND employee_id=? AND work_date=?
+                """, tenant, employee.employeeId(), outside));
 
         submitCorrection();
 
         assertNull(latest().get("absence"), "신청일은 다시 계산됩니다.");
-        assertEquals(0, db.queryForObject("SELECT count(*) FROM tna.day_result WHERE tenant_id=? AND employee_id=? AND work_date=?",
-                Integer.class, tenant, employee.employeeId(), older), "신청 기간 밖의 재집계 필요 날짜는 계산하지 않습니다.");
-        assertTrue(flagged(older));
+        assertEquals(previousResults, results(outside), "같은 주라도 신청 기간 밖의 날짜는 다시 계산하지 않습니다.");
+        assertTrue(flagged(outside));
     }
 
     private boolean flagged(LocalDate date) {
@@ -191,8 +195,12 @@ class ApprovalRecalculationIT {
     }
 
     private int results() {
+        return results(past);
+    }
+
+    private int results(LocalDate date) {
         return db.queryForObject("SELECT count(*) FROM tna.day_result WHERE tenant_id=? AND employee_id=? AND work_date=?",
-                Integer.class, tenant, employee.employeeId(), past);
+                Integer.class, tenant, employee.employeeId(), date);
     }
 
     private Map<String, Object> latest() {

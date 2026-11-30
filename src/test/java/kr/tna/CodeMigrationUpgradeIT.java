@@ -21,7 +21,7 @@ class CodeMigrationUpgradeIT {
         assertTrue(database.matches("tna_codes_upgrade_[0-9a-f]{32}"));
         String url=fixture.jdbcUrl().replace("/"+DatabaseFixture.DATABASE_NAME,"/"+database);
         assertNotEquals(url,fixture.jdbcUrl());
-        var original=(DriverManagerDataSource)fixture.adminDataSource();
+        var original=fixture.unpooledAdminDataSource();
         var adminSource=new DriverManagerDataSource(url,original.getUsername(),original.getPassword());
         var migrationSource=new DriverManagerDataSource(url,DatabaseFixture.MIGRATION_USER,DatabaseFixture.MIGRATION_PASSWORD);
         cluster.execute("CREATE DATABASE "+database);
@@ -210,7 +210,7 @@ class CodeMigrationUpgradeIT {
         String database = "tna_daily_upgrade_" + UUID.randomUUID().toString().replace("-", "");
         String url = fixture.jdbcUrl().replace("/" + DatabaseFixture.DATABASE_NAME, "/" + database);
         assertNotEquals(url, fixture.jdbcUrl());
-        var original = (DriverManagerDataSource) fixture.adminDataSource();
+        var original = fixture.unpooledAdminDataSource();
         var adminSource = new DriverManagerDataSource(url, original.getUsername(), original.getPassword());
         var migrationSource = new DriverManagerDataSource(url, DatabaseFixture.MIGRATION_USER, DatabaseFixture.MIGRATION_PASSWORD);
         cluster.execute("CREATE DATABASE " + database);
@@ -265,7 +265,7 @@ class CodeMigrationUpgradeIT {
         var fixture = DatabaseFixture.start(); var cluster = new JdbcTemplate(fixture.adminDataSource());
         String database = "tna_v46_upgrade_" + UUID.randomUUID().toString().replace("-", "");
         String url = fixture.jdbcUrl().replace("/" + DatabaseFixture.DATABASE_NAME, "/" + database);
-        var original = (DriverManagerDataSource) fixture.adminDataSource();
+        var original = fixture.unpooledAdminDataSource();
         var adminSource = new DriverManagerDataSource(url, original.getUsername(), original.getPassword());
         var migrationSource = new DriverManagerDataSource(url, DatabaseFixture.MIGRATION_USER, DatabaseFixture.MIGRATION_PASSWORD);
         cluster.execute("CREATE DATABASE " + database);
@@ -326,7 +326,7 @@ class CodeMigrationUpgradeIT {
         var fixture = DatabaseFixture.start(); var cluster = new JdbcTemplate(fixture.adminDataSource());
         String database = "tna_v48_upgrade_" + UUID.randomUUID().toString().replace("-", "");
         String url = fixture.jdbcUrl().replace("/" + DatabaseFixture.DATABASE_NAME, "/" + database);
-        var original = (DriverManagerDataSource) fixture.adminDataSource();
+        var original = fixture.unpooledAdminDataSource();
         var adminSource = new DriverManagerDataSource(url, original.getUsername(), original.getPassword());
         var migrationSource = new DriverManagerDataSource(url, DatabaseFixture.MIGRATION_USER, DatabaseFixture.MIGRATION_PASSWORD);
         cluster.execute("CREATE DATABASE " + database);

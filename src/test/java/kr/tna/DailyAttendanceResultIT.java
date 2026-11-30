@@ -105,12 +105,17 @@ class DailyAttendanceResultIT {
     }
 
     @Test void reviewWorkbookAppendsLatenessEarlyLeaveAndAbsenceColumns() throws Exception {
+        LocalDate saturday = MONDAY.plusDays(5);
+        assertEquals(1, db.update("""
+                UPDATE tna.calendar_day SET kind='NON_WORKDAY'
+                WHERE tenant_id=? AND version_id=? AND work_date=?
+                """, tenant, calendar, saturday));
         record(MONDAY, 8, 7, 17, 0);
         var before = clocks.day(employee, MONDAY);
         clocks.confirm(employee, new ConfirmationForm(MONDAY, 2L, 0L, true, true, before.sourceFingerprint(), UUID.randomUUID()));
         worktime.recalculate(manager, employee.employeeId(), MONDAY, TUESDAY, UUID.randomUUID(), "합성 재집계");
 
-        UUID snapshot = worktime.prepareExport(manager, employee.employeeId(), MONDAY, MONDAY.plusDays(5), UUID.randomUUID(), "합성 판정 열");
+        UUID snapshot = worktime.prepareExport(manager, employee.employeeId(), MONDAY, saturday, UUID.randomUUID(), "합성 판정 열");
         String sheet = null;
         try (var zip = new java.util.zip.ZipInputStream(new java.io.ByteArrayInputStream(worktime.download(manager, snapshot)), java.nio.charset.StandardCharsets.UTF_8)) {
             for (var e = zip.getNextEntry(); e != null; e = zip.getNextEntry())
@@ -131,7 +136,7 @@ class DailyAttendanceResultIT {
         assertEquals(List.of("7", "0", ""), lastThree(rows, MONDAY));
         assertEquals(List.of("", "", "결근"), lastThree(rows, TUESDAY));
         // 토요일(비근로일)은 현재 결과가 있어도 판정하지 않으므로 미확정이다. 날짜가 지나도 결과가 같다.
-        assertEquals(List.of("미확정", "미확정", "미확정"), lastThree(rows, MONDAY.plusDays(5)));
+        assertEquals(List.of("미확정", "미확정", "미확정"), lastThree(rows, saturday));
     }
 
     private static List<String> lastThree(List<List<String>> rows, LocalDate date) {

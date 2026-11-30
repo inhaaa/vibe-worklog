@@ -218,21 +218,25 @@ class LeaveWorkflowIT {
         monthlyAccrual.post(manager,new kr.tna.request.EmploymentAccrualData.PostForm(employee.employeeId(),initial.accrualOn(),
                 "FULL","확인한 월별 출근부",initial.token(),UUID.randomUUID()));
         UUID bucket = annualCycles.ledger(employee,null).entries().getFirst().bucketId();
-        var monday = today.plusDays(1).with(java.time.temporal.TemporalAdjusters.nextOrSame(java.time.DayOfWeek.MONDAY));
-        var days = new LeaveForm(bucket,monday,monday.plusDays(1),null,"월별 연차 이틀",UUID.randomUUID());
+        LocalDate firstUse = today.withDayOfMonth(today.lengthOfMonth());
+        LocalDate lastUse = firstUse.plusDays(1);
+        if (lastUse.isAfter(today.plusDays(30))) {
+            CalendarSeed.period(db,manager,lastUse,lastUse,"합성 월 경계 자료","");
+        }
+        var days = new LeaveForm(bucket,firstUse,lastUse,null,"월별 연차 이틀",UUID.randomUUID());
         assertStatus(422,()->workflow.previewLeave(employee,days));
         assertStatus(422,()->workflow.submitLeave(employee,days));
         workflow.adjust(manager,bucket,new AdjustmentForm(1,today,0L,"합성 기초 자료","초기 추가 잔여",UUID.randomUUID()));
         UUID request = workflow.submitLeave(employee,days);
         workflow.adjust(manager,bucket,new AdjustmentForm(-1,today,1L,"합성 재검토","초기 추가분 정정",UUID.randomUUID()));
-        LocalDate later = monday.plusMonths(1).plusDays(1);
+        LocalDate nextAccrualOn = lastUse.withDayOfMonth(1).plusMonths(1);
         var zone = ZoneId.of("Asia/Seoul");
-        var clock = Clock.fixed(later.atTime(9,0).atZone(zone).toInstant(),zone);
+        var clock = Clock.fixed(nextAccrualOn.atTime(9,0).atZone(zone).toInstant(),zone);
         var administration = new OrgCommands(tenantTransactions,appSource,clock);
         var after = new kr.tna.request.EmploymentAccrualService(monthlyMapper,workflowEmployees,worktime,annualCycleMapper,
                 workflowMapper,attributionMapper,administration);
         var next = after.preview(manager,employee.employeeId()).periods().stream()
-                .filter(p -> p.accrualOn().isAfter(monday.plusDays(1))).findFirst().orElseThrow();
+                .filter(p -> p.accrualOn().equals(nextAccrualOn)).findFirst().orElseThrow();
         after.post(manager,new kr.tna.request.EmploymentAccrualData.PostForm(employee.employeeId(),next.accrualOn(),
                 "FULL","다음 달의 출근부",next.token(),UUID.randomUUID()));
         assertEquals(2,balance(bucket));

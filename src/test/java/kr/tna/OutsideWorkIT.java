@@ -16,6 +16,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 import kr.tna.clock.ClockService;
 import kr.tna.common.auth.TnaPrincipal;
@@ -110,6 +113,46 @@ class OutsideWorkIT {
         assertEquals("같은 기간에 대기 또는 승인된 사외 근무가 있습니다.", message(() -> submit("REMOTE", today.plusDays(5), today.plusDays(5))));
         assertEquals(1, db.queryForObject("SELECT count(*) FROM tna.notification WHERE tenant_id=? AND recipient_employee_id=? AND kind='APPROVAL_REQUESTED'",
                 Integer.class, tenant, approver.employeeId()));
+    }
+
+    @Test void concurrentOverlappingSubmissionsCreateOneRequestAndOneNotification() throws Exception {
+        LocalDate overlap = today.plusDays(2);
+        String route = route("OUTSIDE_WORK");
+        var ready = new CountDownLatch(2);
+        var start = new CountDownLatch(1);
+        try (var threads = Executors.newVirtualThreadPerTaskExecutor()) {
+            var a = threads.submit(() -> submitOutsideAfter(ready, start, "FIELD", overlap.minusDays(1), overlap, route));
+            var b = threads.submit(() -> submitOutsideAfter(ready, start, "REMOTE", overlap, overlap.plusDays(1), route));
+            try {
+                assertTrue(ready.await(10, TimeUnit.SECONDS));
+                start.countDown();
+                assertEquals(List.of(200, 409), List.of(a.get(30, TimeUnit.SECONDS), b.get(30, TimeUnit.SECONDS))
+                        .stream().sorted().toList());
+            } finally {
+                start.countDown();
+                a.cancel(true);
+                b.cancel(true);
+            }
+        }
+        assertEquals(1, db.queryForObject("""
+                SELECT count(*) FROM tna.approval_request WHERE tenant_id=? AND kind='OUTSIDE_WORK' AND status='PENDING'
+                """, Integer.class, tenant));
+        assertEquals(1, db.queryForObject("""
+                SELECT count(*) FROM tna.notification WHERE tenant_id=? AND recipient_employee_id=? AND kind='APPROVAL_REQUESTED'
+                """, Integer.class, tenant, approver.employeeId()));
+    }
+
+    private int submitOutsideAfter(CountDownLatch ready, CountDownLatch start, String kind, LocalDate from, LocalDate to,
+            String route) throws Exception {
+        ready.countDown();
+        assertTrue(start.await(10, TimeUnit.SECONDS));
+        var result = mvc.perform(post("/me/outside-work/submit").with(as(employee)).with(csrf())
+                .contentType("application/json").content(json(kind, from, to, route)));
+        int response = result.andReturn().getResponse().getStatus();
+        if (response == 409) {
+            result.andExpect(jsonPath("$.message").value("같은 기간에 대기 또는 승인된 사외 근무가 있습니다."));
+        }
+        return response;
     }
 
     @Test void fullDayLeaveBlocksButHalfDayLeaveAllowsOutsideWork() {

@@ -395,7 +395,7 @@ async function run(browser, device) {
     });
     await check('휴일 관리 저장과 출퇴근 허용망 저장', async () => {
       // Public holidays are not imported: today stays a WORKDAY whatever the date; saving reflects the whole year.
-      await setupLink('/admin/holidays?year=' + date.slice(0, 4));
+      await setupLink('/admin/holidays');
       await fill(adminPage, '#holiday-reason', why);
       await click(adminPage, '.wl-form-actions button', '저장');
       await visible(adminPage, '[role=status]', '저장했습니다.');
@@ -451,27 +451,41 @@ async function run(browser, device) {
       await visible(adminPage, '.ag-cell', '생년월일은 입사일 이전이어야 합니다.');
       // Re-pasting the corrected text replaces the rows; this avoids driving a second AG Grid cell editor.
       await paste(tsv('19900512'));
-      await validate();
+      const [previewResponse] = await Promise.all([
+        adminPage.waitForResponse(r => new URL(r.url()).pathname === '/admin/employees/import/preview'
+          && r.request().method() === 'POST'),
+        validate(),
+      ]);
       await visible(adminPage, '[role=status]', '모든 행 정상');
-      const numbers = await adminPage.waitForFunction(() => {
-        const rows = Array.from(document.querySelectorAll('.ag-center-cols-container .ag-row'))
-          .sort((a, b) => a.getAttribute('row-index') - b.getAttribute('row-index'));
-        const found = rows.map(r => r.querySelector('[col-id="status"]')?.innerText.match(/정상 · 사번 (\S+)/)?.[1]);
-        return found.length === 2 && found.every(Boolean) && found;
-      });
-      (await numbers.jsonValue()).forEach((n, i) => { imported[i].number = n; });
+      assert.equal(previewResponse.status(), 200);
+      const preview = await previewResponse.json();
+      assert.equal(preview.valid, true);
+      const numbers = preview.rows.map(row => row.employeeNo);
+      assert.equal(numbers.length, imported.length, '정상 미리보기의 자동 사번 개수');
+      assert.ok(numbers.every(Boolean) && new Set(numbers).size === imported.length, '정상 미리보기의 자동 사번');
+      await adminPage.$eval('.ag-body-horizontal-scroll-viewport', el => { el.scrollLeft = el.scrollWidth; });
+      for (const number of numbers) {
+        await visible(adminPage, '.ag-cell[col-id="status"]', '정상 · 사번 ' + number);
+      }
       await fill(adminPage, '#import-reason', why);
-      await click(adminPage, 'button', '저장');
+      const [savedResponse] = await Promise.all([
+        adminPage.waitForResponse(r => new URL(r.url()).pathname === '/admin/employees/import/save'
+          && r.request().method() === 'POST'),
+        click(adminPage, 'button', '저장'),
+      ]);
       await visible(adminPage, '[role=status]', '등록 2명 · 계정 2개');
+      assert.equal(savedResponse.status(), 200);
+      assert.deepEqual((await savedResponse.json()).employeeNos, numbers);
+      numbers.forEach((number, i) => { imported[i].number = number; });
       await screen(adminPage, 'employee-import');
       // 사용자 관리: filter by 최초 접속 대기 and the second imported number.
       await open(adminPage, '/admin/accounts');
       await selectOption(adminPage, '#account-status', '최초 접속 대기');
-      await fill(adminPage, '#account-q', imported[1].number);
+      await fill(adminPage, '#account-q', numbers[1]);
       await Promise.all([adminPage.waitForNavigation({ waitUntil: 'domcontentloaded' }),
         adminPage.$eval('form[action="/admin/accounts"]', f => f.requestSubmit())]);
       await adminPage.waitForFunction(n => Array.from(document.querySelectorAll('tbody tr')).some(r =>
-        r.innerText.includes(n) && r.innerText.includes('최초 접속 대기')), {}, imported[1].number);
+        r.innerText.includes(n) && r.innerText.includes('최초 접속 대기')), {}, numbers[1]);
     });
     await check('결재선 설정과 신청서 연결·직원별 미리보기', async () => {
       stage = '결재선 시트 등록';

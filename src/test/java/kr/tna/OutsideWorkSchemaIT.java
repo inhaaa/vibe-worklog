@@ -24,7 +24,8 @@ class OutsideWorkSchemaIT {
 
     /** 결재선·근태 유형 FK는 이 시험과 무관하므로 이 연결에서만 건너뛰고 검사 조건과 유일 색인만 본다. */
     private int request(UUID id, String kind, String outsideKind, String from, String to, UUID original) {
-        return db.execute((java.sql.Connection c) -> {
+        var isolated = new JdbcTemplate(DatabaseFixture.start().unpooledAdminDataSource());
+        return isolated.execute((java.sql.Connection c) -> {
             try (var st = c.createStatement()) { st.execute("SET session_replication_role = replica"); }
             try (var ps = c.prepareStatement("""
                     INSERT INTO tna.approval_request(tenant_id,id,target_employee_id,author_account_id,kind,status,current_approver_id,

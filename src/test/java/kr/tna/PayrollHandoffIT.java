@@ -42,6 +42,8 @@ import kr.tna.request.LeaveWorkflowService;
 import kr.tna.request.RequestData.BucketForm;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -249,14 +251,24 @@ class PayrollHandoffIT {
         assertEquals(0L, auditCount(EXPORT));
     }
 
-    @Test
-    void exportDoesNotReturnTheEncodedFileWhenReopenCommitsBeforeTheFinalCheck() throws Exception {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void exportDoesNotReturnTheEncodedFileAfterReopenOrReplacement(boolean publishReplacement) throws Exception {
         String id = publish(1).required("id").asString();
         var reviewer = payrollAccount(publisher.tenantId(), "다운로드 중 마감 재개");
 
         var download = whileCommandPaused(reviewer, EXPORT, PauseAt.BEFORE_CHECK,
                 () -> mvc.perform(get(INBOX + "/" + id + "/export").with(as(reviewer))),
-                () -> { close("REOPEN", 1); return null; });
+                () -> {
+                    close("REOPEN", 1);
+                    if (publishReplacement) {
+                        close("CLOSE", 2);
+                        var replacement = publish(3);
+                        assertEquals(2, replacement.required("revision").asInt());
+                        assertNotEquals(id, replacement.required("id").asString());
+                    }
+                    return null;
+                });
 
         download.andExpect(status().isConflict()).andExpect(header().doesNotExist("Content-Disposition"))
                 .andExpect(content().contentTypeCompatibleWith("application/json")).andExpect(jsonPath("$.message").isNotEmpty());

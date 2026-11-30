@@ -95,8 +95,9 @@ async function confirmMonth(admin, i, selected, worker) {
   for (const date = new Date(p.start + 'T00:00:00Z'); date.toISOString().slice(0, 10) <= p.end; date.setUTCDate(date.getUTCDate() + 1)) {
     if (![0, 6].includes(date.getUTCDay())) weekdays.push(date.toISOString().slice(0, 10));
   }
-  const missing = weekdays.includes('2026-06-01') ? 1 : 0;
-  assert.deepEqual([scheduled, attended, leave, unresolved], [weekdays.length, weekdays.length - missing, 0, missing],
+  // The reviewed workday without clock records counts as a confirmed absence.
+  const absent = weekdays.includes('2026-06-01') ? 1 : 0;
+  assert.deepEqual([scheduled, attended, leave, unresolved], [weekdays.length, weekdays.length - absent, 0, 0],
     p.date + ' 소정근로·출근·승인휴가·미확정 일수를 가상 회사 일정과 대조');
   await tap(admin, button(n + '개월차 검토'));
   await admin.select(named('combobox', '개근 판단'), p.decision);

@@ -331,7 +331,8 @@ class MonthCloseExportIT {
     /** 승인된 유효 연장 신청 한 건. 이 검증과 무관한 참조 키는 이 연결에서만 건너뛴다. */
     private void approvedOvertime(TnaPrincipal person, UUID employee, LocalDate day) {
         UUID request = UUID.randomUUID();
-        db.execute((java.sql.Connection c) -> {
+        var isolated = new JdbcTemplate(DatabaseFixture.start().unpooledAdminDataSource());
+        isolated.execute((java.sql.Connection c) -> {
             try (var st = c.createStatement()) { st.execute("SET session_replication_role = replica"); }
             try (var ps = c.prepareStatement("""
                     INSERT INTO tna.approval_request(tenant_id,id,target_employee_id,author_account_id,kind,status,current_approver_id,approver_assignment_id,approver_assignment_version,reason,
