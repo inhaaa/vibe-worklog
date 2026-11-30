@@ -1,8 +1,11 @@
 package kr.tna;
 
 import java.io.ByteArrayInputStream;
+import java.math.BigDecimal;
+import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
@@ -12,8 +15,14 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.zip.ZipInputStream;
 import javax.xml.parsers.DocumentBuilderFactory;
+import kr.tna.clock.ClockService;
 import kr.tna.common.auth.TnaPrincipal;
 import kr.tna.common.tenant.TenantTransactions;
+import kr.tna.common.web.ReactPageViewResolver;
+import kr.tna.request.LeaveAttributionData.Form;
+import kr.tna.request.LeaveAttributionService;
+import kr.tna.request.LeaveWorkflowService;
+import kr.tna.request.RequestData.BucketForm;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -41,10 +50,15 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @AutoConfigureMockMvc
 class MonthCloseExportIT {
     private static final String PATH = "/admin/attendance/month-close";
+    private static final String EMPLOYMENT_LEAVE = "/admin/leave-balances/employment";
     private static final LocalDate FIRST = LocalDate.of(2024, 3, 1);
     private static final String MONTH = "2024-03";
     private static final JsonMapper JSON = JsonMapper.builder().build();
     @Autowired MockMvc mvc;
+    @Autowired ClockService clocks;
+    @Autowired TenantTransactions tenantTransactions;
+    @Autowired LeaveWorkflowService leave;
+    @Autowired LeaveAttributionService attribution;
     private JdbcTemplate db;
 
     @DynamicPropertySource
@@ -56,6 +70,106 @@ class MonthCloseExportIT {
         properties.add("tna.auth.url", fixture::jdbcUrl);
         properties.add("tna.auth.username", () -> DatabaseFixture.AUTH_USER);
         properties.add("tna.auth.password", () -> DatabaseFixture.AUTH_PASSWORD);
+    }
+
+    @Test
+    void aSeparateAuthorizedReviewerCanReconcileTheClosedWorkbookAndExitReceiptForTheSameEmployee() throws Exception {
+        db = new JdbcTemplate(DatabaseFixture.start().adminDataSource());
+        var author = company();
+        UUID tenant = author.tenantId();
+        var recipient = account(tenant, Set.of("EMPLOYEE", "ATTENDANCE_ADMIN"));
+        var lastDay = FIRST.plusDays(1);
+        String employeeNo = "PAY-101";
+        UUID worker = employee(tenant, employeeNo, "합성 퇴사 사원", FIRST, lastDay);
+        restDays(author, worker);
+        confirmWorkedDay(author, worker);
+        mvc.perform(post("/admin/calculations").with(as(author)).with(csrf())
+                .param("employeeId", worker.toString()).param("from", FIRST.toString()).param("to", lastDay.toString())
+                .param("commandId", UUID.randomUUID().toString()).param("reason", "합성 근태 산정"))
+                .andExpect(status().isSeeOther());
+        close(author, "CLOSE", 0);
+
+        String source = "합성 기초 이전 원장";
+        String reason = "합성 마지막 재직일 원장 대조";
+        UUID bucket = leave.openBucket(author, new BucketForm(worker, FIRST, FIRST, null, new BigDecimal("1.5"),
+                source, "합성 기초 이관", UUID.randomUUID()));
+        attribution.save(author, bucket, new Form(0L, "CONFIRMED", FIRST.getYear(), true, source, "합성 귀속 확인", UUID.randomUUID()));
+        var preview = exitReceipt(author, worker);
+        assertTrue(preview.required("canPost").asBoolean(), preview.toString());
+        var posted = mvc.perform(post(EMPLOYMENT_LEAVE + "/settle").with(as(author)).with(csrf())
+                .contentType("application/json").content(JSON.writeValueAsString(Map.of(
+                        "employeeId", worker, "token", preview.required("token").asString(), "reason", reason,
+                        "commandId", UUID.randomUUID(), "priorHistoryConfirmed", false))))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray();
+
+        for (var role : List.of(Set.of("EMPLOYEE"), Set.of("EMPLOYEE", "COMPANY_REPRESENTATIVE"))) {
+            var unauthorized = account(tenant, role);
+            mvc.perform(export(unauthorized, 1, "COMPANY", null)).andExpect(status().isForbidden());
+            mvc.perform(get(EMPLOYMENT_LEAVE).param("employeeId", worker.toString()).with(as(unauthorized)))
+                    .andExpect(status().isForbidden());
+        }
+        var otherCompany = company();
+        mvc.perform(get(EMPLOYMENT_LEAVE).param("employeeId", worker.toString())
+                .accept(ReactPageViewResolver.MEDIA_TYPE).with(as(otherCompany))).andExpect(status().isNotFound());
+        mvc.perform(export(otherCompany, 1, "COMPANY", null)).andExpect(status().isConflict());
+
+        assertEquals(MONTH, optionBody(recipient, 1).required("month").asString());
+        var sheet = worksheet(download(recipient, 1, "COMPANY", null));
+        var row = sheet.stream().filter(cells -> !cells.isEmpty() && cells.getFirst().equals(employeeNo)).findFirst().orElseThrow();
+        assertEquals(withZeroPayroll(List.of(employeeNo, "합성 퇴사 사원", "", "소속 미등록", "2", "1", "8.0", "0.0", "0.0")), row);
+        var receipt = exitReceipt(recipient, worker);
+        assertEquals(row.getFirst(), receipt.required("employeeNo").asString());
+        assertEquals(row.get(1), receipt.required("employeeName").asString());
+        assertEquals(lastDay.toString(), receipt.required("leftOn").asString());
+        assertEquals(JSON.readTree(posted).required("id").asString(), receipt.required("settlementId").asString());
+        assertEquals(1.5, receipt.required("settlementDays").asDouble());
+        assertEquals(source, receipt.at("/rows/0/sourceReference").asString());
+        assertEquals(reason, receipt.required("reason").asString());
+        assertFalse(receipt.required("canPost").asBoolean());
+
+        UUID closure = db.queryForObject("""
+                SELECT id FROM tna.attendance_month_closure WHERE tenant_id=? AND month_start=? AND version=1
+                """, UUID.class, tenant, FIRST);
+        assertEquals(List.of("COMPANY"), downloadScopes(recipient, closure));
+    }
+
+    private JsonNode exitReceipt(TnaPrincipal actor, UUID employee) throws Exception {
+        var page = mvc.perform(get(EMPLOYMENT_LEAVE).param("employeeId", employee.toString())
+                .accept(ReactPageViewResolver.MEDIA_TYPE).with(as(actor))).andExpect(status().isOk()).andReturn();
+        return ReactPageAssertions.envelope(page).required("data").required("exit");
+    }
+
+    private void confirmWorkedDay(TnaPrincipal actor, UUID worker) {
+        UUID tenant = actor.tenantId(), network = UUID.randomUUID();
+        var zone = ZoneId.of("Asia/Seoul");
+        db.update("""
+                UPDATE tna.schedule_day d SET workday=true,start_time=TIME '09:00',end_time=TIME '18:00'
+                FROM tna.schedule_assignment a WHERE d.tenant_id=a.tenant_id AND d.version_id=a.schedule_version_id
+                  AND a.tenant_id=? AND a.employee_id=? AND d.weekday=?
+                """, tenant, worker, FIRST.getDayOfWeek().getValue());
+        db.update("""
+                INSERT INTO tna.schedule_break(tenant_id,version_id,weekday,sequence,start_time,end_time)
+                SELECT tenant_id,schedule_version_id,?,1,TIME '12:00',TIME '13:00'
+                FROM tna.schedule_assignment WHERE tenant_id=? AND employee_id=?
+                """, FIRST.getDayOfWeek().getValue(), tenant, worker);
+        db.update("UPDATE tna.calendar_day SET kind='WORKDAY' WHERE tenant_id=? AND work_date=?", tenant, FIRST);
+        db.update("""
+                INSERT INTO tna.allowed_network(tenant_id,id,label,network,valid_from,reason,created_by)
+                VALUES (?,?,'합성 사무실','127.0.0.1/32'::cidr,?,'합성 근태 원천',?)
+                """, tenant, network, Timestamp.from(FIRST.atStartOfDay(zone).toInstant()), actor.accountId());
+        for (var punch : Map.of("IN", 9, "OUT", 18).entrySet()) {
+            var at = Timestamp.from(FIRST.atTime(punch.getValue(), 0).atZone(zone).toInstant());
+            db.update("""
+                    INSERT INTO tna.attendance_event(tenant_id,id,employee_id,event_kind,occurred_at,received_at,
+                      client_command_id,source,validated_ip,network_id,assigned_work_date)
+                    VALUES (?,gen_random_uuid(),?,?,?,?,gen_random_uuid(),'IP','127.0.0.1'::inet,?,?)
+                    """, tenant, worker, punch.getKey(), at, at, network, FIRST);
+        }
+        db.update("""
+                INSERT INTO tna.day_input_revision(tenant_id,employee_id,work_date,input_revision,review_revision)
+                VALUES (?,?,?,2,0)
+                """, tenant, worker, FIRST);
+        assertTrue(tenantTransactions.execute(tenant, () -> clocks.autoConfirm(tenant, worker, FIRST, null)));
     }
 
     @Test
