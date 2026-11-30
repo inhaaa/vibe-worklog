@@ -9,7 +9,8 @@
 - `payroll/handoffs`의 `payrollList`는 `month, status, page, hasNext, rows`이다. `payroll/handoff-detail`의 `payrollDetail`에는 `companyName, handoff, canAcknowledge, attendance, exits`가 있다.
 - 공통 인계 요약은 `id, month, revision, closureId, closureVersion, closedAt, publishedBy, publisherName, publishedAt, employeeCount, exitCount, status, receipt`이다. 상태는 `WAITING, RECEIVED, STALE, SUPERSEDED`다. 수신 기록은 `receivedBy, receiverName, receivedAt, revision`이다.
 - 근태 행은 월 마감 행의 사원 식별자·당시 사번/성명/소속·급여 수량을 제공한다. 퇴사 행은 `employeeId, employeeNo, employeeName, leftOn, settlementId, settledAt, settlementDays, buckets`를 제공한다. 묶음의 필드는 `entitlementYear, usableFrom, usableTo, openingDays, grantDays, carryDays, usedDays, restoredDays, adjustmentDays, expireDays, balanceDays, settlementDays`다.
-- GET 경로는 설계안과 같다. 화면은 Accept `application/vnd.worklog.page+json`으로도 읽을 수 있다. POST는 `application/json`을 사용한다. 발행 성공 응답은 `id, month, revision, closureId, closureVersion`, 수신 성공 응답은 공통 수신 기록이다. 실패 응답에는 `message`를 포함한다.
+- GET 경로는 설계안과 같다. 화면은 Accept `application/vnd.worklog.page+json`으로도 읽을 수 있다. POST는 `application/json`을 사용한다. 발행 성공 응답은 `id, month, revision, closureId, closureVersion`, 수신 성공 응답은 공통 수신 기록이다.
+- 발행·수신·합본 Excel API의 업무 오류는 `application/json`의 최상위 `message`로 안내한다. 보안 필터가 권한이나 CSRF 검사에서 반환하는 403에도 같은 형식과 `Cache-Control: no-store`를 적용한다. 목록·상세·준비 화면은 기존 WorkLog 페이지 응답 형식을 사용한다.
 
 ## 작업 단위
 

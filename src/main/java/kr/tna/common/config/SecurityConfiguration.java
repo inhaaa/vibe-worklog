@@ -1,7 +1,9 @@
 package kr.tna.common.config;
 
 import jakarta.servlet.http.HttpServletResponse;
+import java.nio.charset.StandardCharsets;
 import java.time.Clock;
+import java.util.Map;
 import kr.tna.common.auth.AuthStore;
 import kr.tna.common.auth.CompanyAuthenticationDetails;
 import kr.tna.common.auth.CompanyAuthenticationProvider;
@@ -13,6 +15,7 @@ import kr.tna.common.web.ReactPageResponse;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.MediaType;
 import org.springframework.security.authentication.AuthenticationServiceException;
 import org.springframework.security.authentication.ProviderManager;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -20,7 +23,10 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.context.SecurityContextHolderFilter;
+import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
+import org.springframework.security.web.util.matcher.OrRequestMatcher;
 import org.springframework.security.web.util.matcher.RegexRequestMatcher;
+import tools.jackson.databind.json.JsonMapper;
 
 @Configuration(proxyBeanMethods = false)
 public class SecurityConfiguration {
@@ -29,7 +35,13 @@ public class SecurityConfiguration {
 
     @Bean
     SecurityFilterChain securityFilterChain(HttpSecurity http, CompanyAuthenticationProvider provider,
-                                          AuthStore authStore, Clock clock, LocalDemoLogin localDemo) throws Exception {
+                                          AuthStore authStore, Clock clock, LocalDemoLogin localDemo,
+                                          JsonMapper json) throws Exception {
+        var paths = PathPatternRequestMatcher.withDefaults();
+        var payrollApi = new OrRequestMatcher(
+                paths.matcher(HttpMethod.POST, "/admin/payroll/handoffs"),
+                paths.matcher(HttpMethod.POST, "/payroll/handoffs/{id}/ack"),
+                paths.matcher(HttpMethod.GET, "/payroll/handoffs/{id}/export"));
         AuthenticationEntryPoint entryPoint = (request, response, exception) -> {
             response.setHeader("Cache-Control", "no-store");
             if (ReactPageResponse.problem(request, response, 401, "로그인이 필요합니다. 다시 로그인해 주세요.")) return;
@@ -150,11 +162,14 @@ public class SecurityConfiguration {
                 .requestCache(cache -> cache.disable())
                 .exceptionHandling(exceptions -> exceptions.authenticationEntryPoint(entryPoint)
                         .accessDeniedHandler((request, response, exception) -> {
-                            if (ReactPageResponse.problem(request, response, 403, "요청을 처리할 권한이 없습니다. 화면을 새로 고침한 뒤 다시 시도해 주세요.")) return;
+                            String message = "요청을 처리할 권한이 없습니다. 화면을 새로 고침한 뒤 다시 시도해 주세요.";
+                            boolean payrollRequest = payrollApi.matches(request);
+                            if (!payrollRequest && ReactPageResponse.problem(request, response, 403, message)) return;
                             response.setStatus(HttpServletResponse.SC_FORBIDDEN);
                             response.setHeader("Cache-Control", "no-store");
-                            response.setContentType("text/plain;charset=UTF-8");
-                            response.getWriter().write("요청을 처리할 권한이 없습니다. 화면을 새로 고침한 뒤 다시 시도해 주세요.");
+                            response.setCharacterEncoding(StandardCharsets.UTF_8.name());
+                            response.setContentType(payrollRequest ? MediaType.APPLICATION_JSON_VALUE : MediaType.TEXT_PLAIN_VALUE);
+                            response.getWriter().write(payrollRequest ? json.writeValueAsString(Map.of("message", message)) : message);
                         }))
                 .headers(headers -> headers.contentSecurityPolicy(csp -> csp.policyDirectives(
                         "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; "

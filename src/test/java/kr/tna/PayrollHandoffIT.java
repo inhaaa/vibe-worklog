@@ -2,6 +2,11 @@ package kr.tna;
 
 import static kr.tna.MonthCloseExportIT.as;
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -19,6 +24,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -27,6 +33,7 @@ import javax.xml.parsers.DocumentBuilderFactory;
 import kr.tna.clock.ClockService;
 import kr.tna.common.auth.PasswordPolicy;
 import kr.tna.common.auth.TnaPrincipal;
+import kr.tna.common.tenant.BusinessCommands;
 import kr.tna.common.tenant.TenantTransactions;
 import kr.tna.common.web.ReactPageViewResolver;
 import kr.tna.request.LeaveAttributionData.Form;
@@ -42,9 +49,11 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.w3c.dom.Element;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -64,6 +73,8 @@ class PayrollHandoffIT {
     private static final String EMPLOYEE_NO = "PAY-101";
     private static final String SOURCE_REFERENCE = "급여 전달 금지 합성 원장 근거";
     private static final String EXIT_REASON = "급여 전달 금지 합성 확정 사유";
+    private static final String ACK = "PAYROLL_HANDOFF_ACK";
+    private static final String EXPORT = "PAYROLL_HANDOFF_EXPORT";
     private static final String PASSWORD = "Synthetic payroll password 56!";
     private static final String HASH = PasswordPolicy.passwordEncoder().encode(PASSWORD);
     private static final JsonMapper JSON = JsonMapper.builder().build();
@@ -73,6 +84,7 @@ class PayrollHandoffIT {
     @Autowired TenantTransactions tenantTransactions;
     @Autowired LeaveWorkflowService leave;
     @Autowired LeaveAttributionService attribution;
+    @MockitoSpyBean BusinessCommands businessCommands;
     private JdbcTemplate db;
     private TnaPrincipal publisher;
     private UUID worker;
@@ -136,10 +148,7 @@ class PayrollHandoffIT {
 
         MockHttpSession oldSession = login(reviewer);
         detail(mvc.perform(page(INBOX + "/" + id).session(oldSession))).required("handoff");
-        mvc.perform(command("/admin/access/roles/PAYROLL_REVIEWER/members/bulk", Map.of(
-                "commandId", UUID.randomUUID(), "reason", "합성 급여 권한 회수", "rows", List.of(Map.of(
-                        "clientRowId", UUID.randomUUID(), "employeeId", reviewer.employeeId(), "expectedVersion", 0,
-                        "operation", "REVOKE")))).with(as(publisher))).andExpect(status().isOk());
+        revokePayrollRole(reviewer);
         mvc.perform(page(INBOX + "/" + id).session(oldSession)).andExpect(status().isUnauthorized());
         assertTrue(oldSession.isInvalid());
         MockHttpSession relogin = login(reviewer);
@@ -223,6 +232,127 @@ class PayrollHandoffIT {
                 SELECT count(*) FROM tna.org_audit_event WHERE tenant_id=? AND command_id IN (?,?)
                 AND action='PAYROLL_HANDOFF_ACK' AND target_kind='PAYROLL_HANDOFF' AND target_id=?
                 """, Long.class, publisher.tenantId(), firstCommand, nextCommand, UUID.fromString(id)));
+    }
+
+    @Test
+    void exportDoesNotReturnTheEncodedFileWhenRevocationCommitsBeforeTheFinalCheck() throws Exception {
+        String id = publish(1).required("id").asString();
+        var reviewer = payrollAccount(publisher.tenantId(), "다운로드 중 권한 회수");
+        MockHttpSession session = login(reviewer);
+
+        var download = whileCommandPaused(reviewer, EXPORT, PauseAt.BEFORE_CHECK,
+                () -> mvc.perform(get(INBOX + "/" + id + "/export").session(session)),
+                () -> { revokePayrollRole(reviewer); return null; });
+
+        download.andExpect(status().isForbidden()).andExpect(header().doesNotExist("Content-Disposition"))
+                .andExpect(content().contentTypeCompatibleWith("application/json")).andExpect(jsonPath("$.message").isNotEmpty());
+        assertEquals(0L, auditCount(EXPORT));
+    }
+
+    @Test
+    void exportDoesNotReturnTheEncodedFileWhenReopenCommitsBeforeTheFinalCheck() throws Exception {
+        String id = publish(1).required("id").asString();
+        var reviewer = payrollAccount(publisher.tenantId(), "다운로드 중 마감 재개");
+
+        var download = whileCommandPaused(reviewer, EXPORT, PauseAt.BEFORE_CHECK,
+                () -> mvc.perform(get(INBOX + "/" + id + "/export").with(as(reviewer))),
+                () -> { close("REOPEN", 1); return null; });
+
+        download.andExpect(status().isConflict()).andExpect(header().doesNotExist("Content-Disposition"))
+                .andExpect(content().contentTypeCompatibleWith("application/json")).andExpect(jsonPath("$.message").isNotEmpty());
+        assertEquals(0L, auditCount(EXPORT));
+    }
+
+    @Test
+    void acknowledgeDoesNotPersistWhenReopenCommitsBeforeTheLockedCheck() throws Exception {
+        String id = publish(1).required("id").asString();
+        var reviewer = payrollAccount(publisher.tenantId(), "마감 재개와 수신 경쟁");
+
+        var response = whileCommandPaused(reviewer, ACK, PauseAt.BEFORE_CHECK,
+                () -> acknowledge(reviewer, id, 1, UUID.randomUUID()),
+                () -> { close("REOPEN", 1); return null; });
+
+        response.andExpect(status().isConflict()).andExpect(jsonPath("$.message").isNotEmpty());
+        assertEquals(0L, acknowledgmentCount(id));
+        assertEquals(0L, auditCount(ACK));
+    }
+
+    @Test
+    void reopenPreservesAnAcknowledgmentCommittedBeforeTheResponseRecheck() throws Exception {
+        String id = publish(1).required("id").asString();
+        var reviewer = payrollAccount(publisher.tenantId(), "재개보다 먼저 완료한 수신자");
+
+        var response = whileCommandPaused(reviewer, ACK, PauseAt.AFTER_COMMIT,
+                () -> acknowledge(reviewer, id, 1, UUID.randomUUID()), () -> {
+                    assertEquals(1L, acknowledgmentCount(id));
+                    assertEquals(1L, auditCount(ACK));
+                    close("REOPEN", 1);
+                    return null;
+                });
+
+        response.andExpect(status().isConflict());
+        assertEquals(1L, acknowledgmentCount(id));
+        assertEquals(1L, auditCount(ACK));
+        var previous = detail(mvc.perform(page(INBOX + "/" + id).with(as(reviewer))));
+        assertEquals("STALE", previous.at("/handoff/status").asString());
+        assertEquals(reviewer.accountId().toString(), previous.at("/handoff/receipt/receivedBy").asString());
+        assertEquals(1, previous.at("/handoff/receipt/revision").asInt());
+    }
+
+    private enum PauseAt { BEFORE_CHECK, AFTER_COMMIT }
+
+    private ResultActions whileCommandPaused(TnaPrincipal actor, String action, PauseAt point,
+            Callable<ResultActions> request, Callable<Void> competingRequest) throws Exception {
+        var paused = new CountDownLatch(1);
+        var proceed = new CountDownLatch(1);
+        // The spreadsheet is already encoded at EXPORT entry. Only pause the call; its authorization and SQL still run.
+        doAnswer(invocation -> {
+            Object result = point == PauseAt.AFTER_COMMIT ? invocation.callRealMethod() : null;
+            assertFalse(TransactionSynchronizationManager.isActualTransactionActive(), "잠금 경합을 만들기 전에 트랜잭션이 끝나야 합니다.");
+            paused.countDown();
+            assertTrue(proceed.await(30, TimeUnit.SECONDS), "경쟁하는 요청의 완료 신호가 없습니다.");
+            return point == PauseAt.BEFORE_CHECK ? invocation.callRealMethod() : result;
+        }).when(businessCommands).executeChecked(argThat(principal -> principal != null
+                        && actor.tenantId().equals(principal.tenantId()) && actor.accountId().equals(principal.accountId())),
+                any(UUID.class), eq(action), eq("PAYROLL_HANDOFF"), anyString(), anyString(), eq("PAYROLL_REVIEWER"),
+                any(), any(), any());
+
+        try (var threads = Executors.newVirtualThreadPerTaskExecutor()) {
+            var original = threads.submit(request);
+            try {
+                try {
+                    assertTrue(paused.await(10, TimeUnit.SECONDS), "급여 명령이 검증 지점에 도달하지 않았습니다.");
+                    var competitor = threads.submit(competingRequest);
+                    try {
+                        competitor.get(20, TimeUnit.SECONDS);
+                    } finally {
+                        competitor.cancel(true);
+                    }
+                } finally {
+                    proceed.countDown();
+                }
+                return original.get(20, TimeUnit.SECONDS);
+            } finally {
+                original.cancel(true);
+            }
+        }
+    }
+
+    private long acknowledgmentCount(String id) {
+        return db.queryForObject("SELECT count(*) FROM tna.payroll_handoff_ack WHERE tenant_id=? AND handoff_id=?",
+                Long.class, publisher.tenantId(), UUID.fromString(id));
+    }
+
+    private long auditCount(String action) {
+        return db.queryForObject("SELECT count(*) FROM tna.org_audit_event WHERE tenant_id=? AND action=?",
+                Long.class, publisher.tenantId(), action);
+    }
+
+    private void revokePayrollRole(TnaPrincipal reviewer) throws Exception {
+        mvc.perform(command("/admin/access/roles/PAYROLL_REVIEWER/members/bulk", Map.of(
+                "commandId", UUID.randomUUID(), "reason", "합성 급여 권한 회수", "rows", List.of(Map.of(
+                        "clientRowId", UUID.randomUUID(), "employeeId", reviewer.employeeId(), "expectedVersion", 0,
+                        "operation", "REVOKE")))).with(as(publisher))).andExpect(status().isOk());
     }
 
     @Test
