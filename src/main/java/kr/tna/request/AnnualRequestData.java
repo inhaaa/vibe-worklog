@@ -1,5 +1,6 @@
 package kr.tna.request;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
@@ -30,7 +31,8 @@ public final class AnnualRequestData {
     public record TypeSummary(UUID typeId,String code,String name,String kind,long requestCount,long pendingCount,
             long approvedCount,long rejectedCount,long withdrawnCount,double usedDays,double plannedDays,double pendingDays) { }
     public record BucketYear(UUID bucketId,Integer entitlementYear,String classificationStatus,String basis,
-            LocalDate usableFrom,LocalDate usableTo,double balanceDays,double availableDays,java.math.BigDecimal openingAdjustmentDays,String availability) { }
+            LocalDate usableFrom,LocalDate usableTo,double balanceDays,double availableDays,BigDecimal openingAdjustmentDays,String availability,
+            BigDecimal accruedDays,BigDecimal carriedDays,BigDecimal usedDays) { }
     public record Annual(int year,LocalDate today,Instant asOf,UUID typeId,String status,int page,boolean hasNext,
             int authoredPage,boolean authoredHasNext,String coverage,double usedDays,double plannedDays,double pendingDays,
             double currentAvailableDays,java.math.BigDecimal registeredDays,Double attributedBalanceDays,int unknownBucketCount,

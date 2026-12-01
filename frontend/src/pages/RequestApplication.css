@@ -1,3 +1,28 @@
+.t-application-leave {
+  margin: 0 0 16px;
+  padding: 14px 16px;
+  background: var(--g0);
+  border: 1px solid var(--g200);
+  border-radius: var(--r-pop);
+}
+.t-application-leave h2 { margin: 0 0 10px; font-size: 15px; }
+.t-application-leave dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 112px), 1fr));
+  gap: 10px 16px;
+  margin: 0;
+}
+.t-application-leave dl + dl { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--g200); }
+.t-application-leave dt, .t-application-leave p { color: var(--g700); font-size: 12px; }
+.t-application-leave dd {
+  margin: 3px 0 0;
+  color: var(--g900);
+  font-size: 14px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.t-application-leave .t-application-leave-remaining dd { color: var(--ev-leave-ink); }
+.t-application-leave p { margin: 8px 0 0; }
 .t-application-cards {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));

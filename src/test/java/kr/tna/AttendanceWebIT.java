@@ -51,8 +51,8 @@ class AttendanceWebIT {
                         .param("from", "2026-01-01").param("to", "2026-01-03")
                         .param("employeeId", DatabaseFixture.EMPLOYEE_B.toString()).param("tenantId", DatabaseFixture.TENANT_B.toString()))
                 .andExpect(status().isOk()).andExpect(ReactPageAssertions.data("/attendancePeriod/from", "2026-01-01"))
-                .andExpect(ReactPageAssertions.data("/attendancePeriod/rows/0/workDate", "2026-01-03"))
-                .andExpect(ReactPageAssertions.data("/attendancePeriod/rows/2/workDate", "2026-01-01"))
+                .andExpect(ReactPageAssertions.data("/attendancePeriod/rows/0/workDate", "2026-01-01"))
+                .andExpect(ReactPageAssertions.data("/attendancePeriod/rows/2/workDate", "2026-01-03"))
                 .andExpect(model().attributeDoesNotExist("inCommand", "outCommand", "confirmationForm"))
                 .andExpect(result -> {
                     var data = ReactPageAssertions.envelope(result).at("/data/attendancePeriod");

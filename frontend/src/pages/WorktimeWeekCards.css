@@ -6,21 +6,28 @@
 
 #tna-app .t-worktime-week {
   min-width: 0;
-  padding: 12px;
+  overflow: hidden;
   border: 1px solid var(--g200);
   border-radius: var(--r-pop);
   background: var(--g0);
   font-variant-numeric: tabular-nums;
 }
 
-#tna-app .t-worktime-week h3 { margin: 0 0 8px; color: var(--g900); font-size: 14px; font-weight: 700; }
-#tna-app .t-worktime-week dl { display: grid; gap: 4px; margin: 0; font-size: 13px; }
+#tna-app .t-worktime-week h3 {
+  margin: 0;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--g200);
+  background: var(--g50);
+  color: var(--g900);
+  font-size: 14px;
+  font-weight: 700;
+}
+#tna-app .t-worktime-week dl { display: grid; gap: 4px; margin: 0; padding: 8px 12px 12px; font-size: 13px; }
 #tna-app .t-worktime-week dl > div { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 8px; min-height: 23px; }
 #tna-app .t-worktime-week dt { color: var(--g700); }
 #tna-app .t-worktime-week dd { margin: 0; color: var(--g900); font-weight: 600; }
 #tna-app .t-worktime-week .t-worktime-week-total { align-items: baseline; padding-bottom: 6px; border-bottom: 1px solid var(--g150); }
 #tna-app .t-worktime-week-total dd { color: var(--brand-ink); font-size: 22px; font-weight: 700; line-height: 1.25; }
 #tna-app .t-worktime-week dd[data-tone] { padding: 1px 6px; border-radius: var(--r-ctl); font-weight: 700; }
-#tna-app .t-worktime-week dd[data-tone="check"] { background: var(--warn-bg); color: var(--warn); }
 #tna-app .t-worktime-week dd[data-tone="paid"] { background: var(--ok-bg); color: var(--ok); }
 #tna-app .t-worktime-week dd[data-tone="excess"] { background: var(--danger-bg); color: var(--g800); }

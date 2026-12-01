@@ -1,11 +1,56 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, expect, it } from 'vitest';
+import { App } from '../App';
+import type { AttendancePeriod } from './AttendancePeriodPage';
 import { WorkflowPages } from './WorkflowPages';
 
 afterEach(cleanup);
 
 const csrf = { token: 'csrf', parameterName: '_csrf', headerName: 'X-CSRF-TOKEN' };
+
+it('기간 조회 주소의 화면·브라우저·업무 탭 제목은 출퇴근 기록이다', () => {
+  history.replaceState(null, '', '/me/attendance?view=period&from=2026-11-01&to=2026-11-17');
+  try {
+    render(<App initial={{ page: 'clock/period', csrf, data: {
+      workspacePrincipal: { roles: ['EMPLOYEE'] },
+      attendancePeriod: { today: '2026-11-17', from: '2026-11-01', to: '2026-11-17', missingOnly: false, rows: [] },
+    } }} />);
+    expect(screen.getByRole('heading', { level: 1, name: '출퇴근 기록' })).toBeTruthy();
+    expect(document.title).toBe('출퇴근 기록 · WorkLog');
+    expect(within(screen.getByRole('navigation', { name: '열린 업무 탭' })).getByRole('link', { name: '출퇴근 기록 탭' })).toBeTruthy();
+  } finally {
+    history.replaceState(null, '', '/');
+  }
+});
+
+it('예정 일정과 기록 상태에 각각 업무 의미를 유지하는 배지를 표시한다', () => {
+  type Row = AttendancePeriod['rows'][number];
+  const examples = [
+    { day: '2026-11-14', schedule: 'WORKDAY', scheduleText: '09:00 ~ 18:00', kind: 'work', status: 'INVALID', statusText: '확인 필요', statusClass: 't-tag amber' },
+    { day: '2026-11-15', schedule: 'HOLIDAY', scheduleText: '휴일', kind: 'off', status: 'NONE', statusText: '기록 없음', statusClass: 't-tag' },
+    { day: '2026-11-16', schedule: 'APPROVED_LEAVE', scheduleText: '승인 휴가', kind: 'leave', status: 'NONE', statusText: '기록 없음', statusClass: 't-tag' },
+    { day: '2026-11-17', schedule: 'CALENDAR_UNKNOWN', scheduleText: '캘린더 미확인', kind: 'unknown', status: 'NONE', statusText: '기록 없음', statusClass: 't-tag' },
+    { day: '2026-11-18', schedule: 'WORKDAY', scheduleText: '09:00 ~ 18:00', kind: 'work', status: 'PRESENT', statusText: '출퇴근 기록 있음', statusClass: 't-tag green' },
+    { day: '2026-11-19', schedule: 'WORKDAY', scheduleText: '09:00 ~ 18:00', kind: 'work', status: 'MISSING', statusText: '출퇴근 누락', statusClass: 't-tag amber' },
+    { day: '2026-11-20', schedule: 'WORKDAY', scheduleText: '09:00 ~ 18:00', kind: 'work', status: 'IN_PROGRESS', statusText: '근무 중', statusClass: 't-tag blue' },
+  ] as const;
+  const rows: Row[] = examples.map(example => ({
+    workDate: example.day, scheduleKind: example.schedule, startTime: '09:00', endTime: '18:00',
+    inAt: null, outAt: null, recordStatus: example.status, corrected: example.status === 'PRESENT', pendingCorrection: example.status === 'INVALID',
+    workStatus: 'ABSENT', actualWorkMillis: null, correctionSuggested: false,
+  }));
+  render(<WorkflowPages page="clock/period" csrf={csrf} reload={() => {}} data={{ attendancePeriod: {
+    today: '2026-11-20', from: '2026-11-14', to: '2026-11-20', missingOnly: false, rows,
+  } }} />);
+  for (const example of examples) {
+    const row = within(screen.getByRole('rowheader', { name: example.day }).closest('tr')!);
+    expect(row.getByText(example.scheduleText).getAttribute('data-schedule-kind')).toBe(example.kind);
+    expect(row.getByText(example.statusText).className).toBe(example.statusClass);
+  }
+  expect(screen.getByText('정정 반영').className).toBe('t-tag blue');
+  expect(screen.getByText('정정 대기').className).toBe('t-tag amber');
+});
 
 it('선택근무의 기간 목록에서 선택 가능 시간과 실제 기록을 구분한다', () => {
   render(<WorkflowPages page="clock/period" csrf={csrf} reload={() => {}} data={{ attendancePeriod: {

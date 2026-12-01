@@ -221,14 +221,16 @@ a.t-attendance-request-option:is(:hover, :focus-visible) { background: var(--g50
 .t-annual-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0; margin: 12px 0; overflow: hidden; border: 1px solid var(--g200); border-radius: var(--r-pop); }
 .t-annual-metrics > .t-card { margin: 0; padding: 14px 16px; border: 0; border-left: 1px solid var(--g200); border-radius: 0; background: var(--g0); box-shadow: none; }
 .t-annual-metrics > .t-card:first-child { border-left: 0; }
-.t-annual-metrics h2 { margin: 0; color: var(--g600); font: 600 12.5px/1.4 var(--font-ui); }
+.t-annual-metrics h2 { display: flex; align-items: center; width: fit-content; min-height: 22px; margin: 0; color: var(--g700); font: 600 12.5px/1.4 var(--font-ui); }
 .t-annual-metrics strong { display: block; margin: 4px 0 2px; color: var(--g900); font: 700 22px/1.25 var(--font-ui); letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
-.t-annual-metrics > [data-balance-metric] { background: var(--balance-surface); }
-.t-annual-metrics > [data-balance-metric] :is(h2, strong) { color: var(--balance-ink); }
-.t-annual-metrics > [data-balance-metric="available"] { --balance-surface: var(--ev-leave); --balance-ink: var(--ev-leave-ink); }
-.t-annual-metrics > [data-balance-metric="used"] { --balance-surface: var(--g100); --balance-ink: var(--g800); }
-.t-annual-metrics > [data-balance-metric="planned"] { --balance-surface: var(--ev-work); --balance-ink: var(--ev-work-ink); }
-.t-annual-metrics > [data-balance-metric="pending"] { --balance-surface: var(--ev-wait); --balance-ink: var(--ev-wait-ink); }
+.t-annual-metrics > [data-balance-metric="available"] { background: var(--brand-tint); }
+.t-annual-metrics > [data-balance-metric="available"] strong { color: var(--brand-ink); }
+.t-annual-metrics :is([data-balance-metric="planned"], [data-balance-metric="pending"]) h2 {
+  padding-inline: 6px;
+  border-radius: var(--r-ctl);
+}
+.t-annual-metrics [data-balance-metric="planned"] h2 { color: var(--ev-work-ink); background: var(--ev-work); }
+.t-annual-metrics [data-balance-metric="pending"] h2 { color: var(--ev-wait-ink); background: var(--ev-wait); }
 .t-annual-page .wl-section h2 { margin: 0; color: var(--g900); font: 700 15px/1.4 var(--font-ui); letter-spacing: -.02em; }
 .t-annual-page .wl-section > .t-muted { margin: 2px 0 10px; color: var(--g600); font-size: 12.5px; }
 .t-request-list-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 8px 16px; margin: 0 0 10px; }

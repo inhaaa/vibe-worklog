@@ -638,13 +638,21 @@ describe('WorkflowPages', () => {
     const card = within(within(weekly).getByRole('heading', { name: '2026-10-26 ~ 2026-11-01' }).closest('article')!);
     expect(card.getByText('8:05:10')).toBeTruthy();
     expect(card.getByText('6:00:00').getAttribute('data-tone')).toBe('paid');
-    expect(card.getByText('2일').getAttribute('data-tone')).toBe('check');
+    expect(card.queryByText('확인 전')).toBeNull();
     expect(card.getByText('-').hasAttribute('data-tone')).toBe(false);
     const completeCard = within(within(weekly).getByRole('heading', { name: '2026-10-19 ~ 2026-10-25' }).closest('article')!);
     expect(completeCard.getByText('2:00:00').getAttribute('data-tone')).toBe('excess');
-    expect(completeCard.getByText('0일').hasAttribute('data-tone')).toBe(false);
     expect(completeCard.getByText('0:00:00').hasAttribute('data-tone')).toBe(false);
-    expect(weekly.compareDocumentPosition(personal.getByRole('grid', { name: '일별 근로시간' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const personalSummary = within(personal.getByLabelText('월 요약'));
+    expect(personalSummary.queryByText('확인 전')).toBeNull();
+    expect(personalSummary.getByText('8:05:10')).toBeTruthy();
+    expect(personalSummary.getByText('6:00:00')).toBeTruthy();
+    const personalDays = personal.getByRole('grid', { name: '일별 근로시간' });
+    expect(weekly.compareDocumentPosition(personalDays) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(personalDays.querySelector('[row-id="2026-10-27"]')).toBeNull();
+    expect(personalDays.querySelector('[row-id="2026-10-28"] [col-id="actualWorkMillis"]')?.textContent).toBe('-');
+    expect(personalDays.querySelector('[row-id="2026-10-28"] [col-id="paidLeaveMillis"]')?.textContent).toBe('2:00:00');
+    expect(within(personalDays).queryByRole('link', { name: '2026-10-28' })).toBeNull();
     expect(personal.queryByRole('grid', { name: '주간 근로시간' })).toBeNull();
     expect(personal.container.querySelector('form[action="/admin/calculations"]')).toBeNull();
   });
@@ -712,7 +720,7 @@ describe('WorkflowPages', () => {
     expect(view.getByText('요청 계정 ID').nextElementSibling?.textContent).toBe('시스템');
   });
 
-  it('재직 기간 밖 날짜는 값 칸을 비워 둔다', async () => {
+  it('본인 일별 근로시간은 재직 기간 밖 날짜를 생략한다', async () => {
     const days = [
       { id: null, workDate: '2026-10-19', current: false, pending: false, approvedLeaveDays: 0, employed: false, result },
       { id: 'result-2', workDate: '2026-10-20', current: true, pending: false, approvedLeaveDays: 0, employed: true,
@@ -723,19 +731,30 @@ describe('WorkflowPages', () => {
       overview: { month: '2026-10', days, weeks: [], summary: period } });
     const grid = view.getByRole('grid', { name: '일별 근로시간' });
     const cell = (row: string, col: string) => grid.querySelector(`[row-id="${row}"] [col-id="${col}"]`)?.textContent;
-    expect(cell('2026-10-19', 'workDate')).toBe('2026-10-19');
-    for (const col of ['actualWorkMillis', 'confirmedBreakMillis', 'over8hMillis', 'approvedLeaveDays']) expect(cell('2026-10-19', col)).toBe('');
+    expect(grid.querySelector('[row-id="2026-10-19"]')).toBeNull();
     expect(cell('2026-10-20', 'actualWorkMillis')).toBe('8:00:00');
     expect(cell('2026-10-20', 'approvedLeaveDays')).toBe('-');
   });
-  it('확인 전이 아닌 미반영 날짜의 실근로는 -로 남는다', async () => {
+  it('전부 미확정인 기간을 0시간으로 표시하지 않고 승인 유급휴가만 있는 주를 유지한다', async () => {
     const days = [{ id: null, workDate: '2026-10-20', current: false, pending: false, approvedLeaveDays: 0, employed: true, result }];
-    const period = { current: true, pendingDays: 0, result: { confirmedWorkMillis: 0, unconfirmedDays: 0, over40hMillis: null, reasons: [] } };
+    const period = { from: '2026-10-01', to: '2026-11-01', current: false, pendingDays: 1,
+      result: { confirmedWorkMillis: 0, unconfirmedDays: 31, over40hMillis: null, reasons: [], paidLeaveMillis: 10_800_000 } };
+    const emptyWeek = { ...period, from: '2026-10-19', to: '2026-10-26', result: { ...period.result, unconfirmedDays: 7, paidLeaveMillis: 0 } };
+    const paidWeek = { ...period, from: '2026-10-26', to: '2026-11-02', result: { ...period.result, unconfirmedDays: 7 } };
+    const confirmedZero = { ...period, from: '2026-10-12', to: '2026-10-19', result: { ...period.result, unconfirmedDays: 6, paidLeaveMillis: 0 } };
     const view = await render('worktime/month', { admin: false, employeeId: employee.id, employees: [],
-      overview: { month: '2026-10', days, weeks: [], summary: period } });
-    const cell = view.getByRole('grid', { name: '일별 근로시간' }).querySelector('[row-id="2026-10-20"] [col-id="actualWorkMillis"]');
-    expect(cell?.textContent).toBe('-');
-    expect(cell?.querySelector('.w-sheet-pending')).toBeNull();
+      overview: { month: '2026-10', days, weeks: [confirmedZero, emptyWeek, paidWeek], summary: period } });
+    const summary = within(view.getByLabelText('월 요약'));
+    expect(summary.getByText('실근로 합계').nextElementSibling?.textContent).toBe('-');
+    expect(summary.getByText('유급휴가 인정시간').nextElementSibling?.textContent).toBe('3:00:00');
+    const weeks = within(view.getByRole('region', { name: '주간 근로시간' }));
+    expect(weeks.queryByRole('heading', { name: '2026-10-19 ~ 2026-10-25' })).toBeNull();
+    const withLeave = within(weeks.getByRole('heading', { name: '2026-10-26 ~ 2026-11-01' }).closest('article')!);
+    expect(withLeave.getByText('실근로').nextElementSibling?.textContent).toBe('-');
+    expect(withLeave.getByText('유급휴가 인정시간').nextElementSibling?.textContent).toBe('3:00:00');
+    const withZero = within(weeks.getByRole('heading', { name: '2026-10-12 ~ 2026-10-18' }).closest('article')!);
+    expect(withZero.getByText('실근로').nextElementSibling?.textContent).toBe('0:00:00');
+    expect(view.getByRole('grid', { name: '일별 근로시간' }).querySelector('[row-id="2026-10-20"]')).toBeNull();
   });
 
   it('일별 실근로는 표시 문자열이 아닌 밀리초 값으로 정렬한다', async () => {
@@ -747,12 +766,12 @@ describe('WorkflowPages', () => {
     const view = await render('worktime/month', { admin: false, employeeId: employee.id, employees: [],
       overview: { month: '2026-10', days, weeks: [], summary: period } });
     const grid = view.getByRole('grid', { name: '일별 근로시간' });
-    expect(grid.querySelector('[row-id="2026-10-20"] [col-id="actualWorkMillis"]')?.textContent).toBe('-');
+    expect(grid.querySelector('[row-id="2026-10-20"]')).toBeNull();
     expect(grid.querySelector('[row-id="2026-10-21"] [col-id="actualWorkMillis"]')?.textContent).toBe('0:00:00');
     expect(view.getByLabelText('월 요약').querySelector('[data-tone]')).toBeNull();
     fireEvent.click(within(grid).getByRole('columnheader', { name: /실근로/ }).querySelector('.ag-header-cell-label')!);
-    await waitFor(() => expect(grid.querySelector('[row-id="2026-10-23"]')?.getAttribute('row-index')).toBe('2'));
-    expect(grid.querySelector('[row-id="2026-10-22"]')?.getAttribute('row-index')).toBe('3');
+    await waitFor(() => expect(grid.querySelector('[row-id="2026-10-23"]')?.getAttribute('row-index')).toBe('1'));
+    expect(grid.querySelector('[row-id="2026-10-22"]')?.getAttribute('row-index')).toBe('2');
   });
   it('정책 검토는 두 별도 계약과 unchecked 마커를 보존한다', async () => {
     const view = await render('worktime/policies', {

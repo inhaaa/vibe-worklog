@@ -28,6 +28,10 @@
   .wl-querybar.attendance-period-filter { align-items: stretch; }
 }
 
+.attendance-period .t-tag[data-schedule-kind="work"] { background: var(--ev-work); color: var(--ev-work-ink); }
+.attendance-period .t-tag[data-schedule-kind="off"] { background: var(--ev-off); color: var(--ev-off-ink); }
+.attendance-period .t-tag[data-schedule-kind="leave"] { background: var(--ev-leave); color: var(--ev-leave-ink); }
+
 .attendance-period-status > * + * {
   margin-inline-start: .5rem;
 }

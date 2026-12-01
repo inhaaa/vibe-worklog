@@ -487,9 +487,30 @@ function Annual({ model: m, submitting }: { model: AnnualModel; submitting: bool
     {open&&m.compose&&<RequestComposer initial={m.compose} model={m} submitting={submitting} onClose={()=>setOpen(false)}/>}
   </section>;
 }
+function ApplicationLeaveSummary({ buckets }: { buckets: AnnualView['attributionBuckets'] }) {
+  const title = useId();
+  const hasMissingDays = buckets.some(bucket => bucket.accruedDays == null || bucket.carriedDays == null || bucket.usedDays == null);
+  const days = (value?: number | null) => value == null ? '—' : `${value}일`;
+  return <section className="t-application-leave" aria-labelledby={title}>
+    <h2 id={title}>연차 현황</h2>
+    {buckets.length === 0 && <p>표시할 연차 내역이 없습니다.</p>}
+    {buckets.map(bucket => <dl key={bucket.bucketId}>
+      <div><dt>기준 연도</dt><dd>{bucket.classificationStatus === 'CONFIRMED' && bucket.entitlementYear != null ? `${bucket.entitlementYear}년` : '미확인'}</dd></div>
+      <div><dt>사용 기준 시작일</dt><dd><time dateTime={bucket.usableFrom}>{fmtDate(bucket.usableFrom)}</time></dd></div>
+      <div><dt>사용 기준 종료일</dt><dd>{bucket.usableTo ? <time dateTime={bucket.usableTo}>{fmtDate(bucket.usableTo)}</time> : '종료 없음'}</dd></div>
+      <div><dt>발생 일수</dt><dd>{days(bucket.accruedDays)}</dd></div>
+      <div><dt>이월 일수</dt><dd>{days(bucket.carriedDays)}</dd></div>
+      <div><dt>사용 일수</dt><dd>{days(bucket.usedDays)}</dd></div>
+      <div className="t-application-leave-remaining"><dt>현재 잔여 일수</dt><dd>{days(bucket.balanceDays)}</dd></div>
+    </dl>)}
+    {hasMissingDays && <p>—는 등록된 내역에서 확인할 수 없는 일수입니다.</p>}
+  </section>;
+}
+
 function RequestApplication({ annual, choice }: { annual: AnnualView; choice?: ApplicationKind }) {
   return <section className="t-annual-page">
     <PageHeader title={requestApplicationTitle} actions={<a className="t-btn" href={url('/me/requests',{submittedYear:annual.year})}>내 신청 이력</a>}/>
+    {(!choice || choice === 'LEAVE_DAY') && <ApplicationLeaveSummary buckets={annual.attributionBuckets}/>}
     <ApplicationCards current={choice} year={annual.year}/>
     {choice&&<section className="wl-section" aria-labelledby="application-history">
       <header className="wl-section-head t-application-history-head">
@@ -504,7 +525,6 @@ function RequestApplication({ annual, choice }: { annual: AnnualView; choice?: A
       <RequestTable rows={annual.requests} label={`${applicationNames[choice]} 신청 이력 표`} year={annual.year} canResubmit={annual.canResubmitRequestIds ?? []}/>
       <Pages annual={annual} applicationKind={choice}/>
     </section>}
-    {(!choice || choice === 'LEAVE_DAY') && <AnnualLeaveBalance annual={annual}/>}
   </section>;
 }
 

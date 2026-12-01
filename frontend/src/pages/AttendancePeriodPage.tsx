@@ -5,23 +5,32 @@ import type { WorkMode } from './selectiveSchedule';
 import './AttendancePeriodPage.css';
 
 const attendance = '/me/attendance';
-const scheduleLabels = {
-  WORKDAY: '근무일', HOLIDAY: '휴일', NON_WORKDAY: '비근무일', NO_SCHEDULE: '근무 일정 미배정',
-  CALENDAR_UNKNOWN: '캘린더 미확인', APPROVED_LEAVE: '승인 휴가', OUTSIDE_EMPLOYMENT: '재직 기간 외',
+const scheduleBadges = {
+  WORKDAY: { label: '근무일', kind: 'work' },
+  HOLIDAY: { label: '휴일', kind: 'off' },
+  NON_WORKDAY: { label: '비근무일', kind: 'off' },
+  NO_SCHEDULE: { label: '근무 일정 미배정', kind: 'unknown' },
+  CALENDAR_UNKNOWN: { label: '캘린더 미확인', kind: 'unknown' },
+  APPROVED_LEAVE: { label: '승인 휴가', kind: 'leave' },
+  OUTSIDE_EMPLOYMENT: { label: '재직 기간 외', kind: 'unknown' },
 };
-const recordLabels = {
-  NONE: '기록 없음', PRESENT: '출퇴근 기록 있음', IN_PROGRESS: '근무 중', MISSING: '출퇴근 누락', INVALID: '확인 필요',
+const recordBadges = {
+  NONE: { label: '기록 없음', className: 't-tag' },
+  PRESENT: { label: '출퇴근 기록 있음', className: 't-tag green' },
+  IN_PROGRESS: { label: '근무 중', className: 't-tag blue' },
+  MISSING: { label: '출퇴근 누락', className: 't-tag amber' },
+  INVALID: { label: '확인 필요', className: 't-tag amber' },
 };
 
 interface Row {
   workDate: string;
-  scheduleKind: keyof typeof scheduleLabels;
+  scheduleKind: keyof typeof scheduleBadges;
   workMode?: WorkMode | null;
   startTime: string | null;
   endTime: string | null;
   inAt: string | null;
   outAt: string | null;
-  recordStatus: keyof typeof recordLabels;
+  recordStatus: keyof typeof recordBadges;
   corrected: boolean;
   pendingCorrection: boolean;
   workStatus: 'AVAILABLE' | 'PENDING' | 'STALE' | 'ABSENT';
@@ -103,7 +112,7 @@ export function AttendancePeriodPage({ model, error, showHeader = true }: {
 }) {
   const { today, from, to, missingOnly, rows } = model;
   return <section className="attendance-period">
-    {showHeader && <PageHeader title="출퇴근 기간 조회" actions={<a className="t-btn" href={attendance}>오늘 기록</a>} />}
+    {showHeader && <PageHeader title="출퇴근 기록" actions={<a className="t-btn" href={attendance}>오늘 기록</a>} />}
     <AttendancePeriodFilter key={`${from}/${to}/${missingOnly}`} model={model} error={error} />
     {error ? <p id="attendance-period-error" className="notice" role="alert">{error}</p>
       : rows.length === 0 ? <p role="status">{missingOnly ? '선택한 기간에 출퇴근 누락이 없습니다.' : '선택한 기간에 출퇴근 기록이 없습니다.'}</p>
@@ -114,12 +123,16 @@ export function AttendancePeriodPage({ model, error, showHeader = true }: {
             <th scope="col" role="columnheader">실근로</th><th scope="col" role="columnheader">근태</th></tr></thead>
           <tbody role="rowgroup">{rows.map(row => <tr key={row.workDate} role="row">
             <th scope="row" role="rowheader"><a href={`${attendance}?date=${row.workDate}`}>{row.workDate}</a></th>
-            <td role="cell" data-label="예정">{row.scheduleKind === 'WORKDAY' && row.startTime && row.endTime
-              ? (row.workMode === 'SELECTIVE' ? '선택 가능 ' : '') + fmtTime(row.startTime) + ' ~ ' + fmtTime(row.endTime) : scheduleLabels[row.scheduleKind]}</td>
+            <td role="cell" data-label="예정"><span className="t-tag" data-schedule-kind={scheduleBadges[row.scheduleKind].kind}>
+              {row.scheduleKind === 'WORKDAY' && row.startTime && row.endTime
+                ? (row.workMode === 'SELECTIVE' ? '선택 가능 ' : '') + fmtTime(row.startTime) + ' ~ ' + fmtTime(row.endTime)
+                : scheduleBadges[row.scheduleKind].label}
+            </span></td>
             <td role="cell" data-label="출근">{clock(row.inAt)}</td>
             <td role="cell" data-label="퇴근">{clock(row.outAt)}</td>
-            <td role="cell" data-label="상태" className="attendance-period-status"><span>{row.workDate > today ? '-' : recordLabels[row.recordStatus]}</span>
-              {row.corrected && <span>정정 반영</span>}{row.pendingCorrection && <span>정정 대기</span>}
+            <td role="cell" data-label="상태" className="attendance-period-status">
+              {row.workDate > today ? '-' : <span className={recordBadges[row.recordStatus].className}>{recordBadges[row.recordStatus].label}</span>}
+              {row.corrected && <span className="t-tag blue">정정 반영</span>}{row.pendingCorrection && <span className="t-tag amber">정정 대기</span>}
               {row.correctionSuggested && <a href={`/me/requests/correction?date=${row.workDate}`} aria-label={`${row.workDate} 정정 신청`}>정정 신청</a>}</td>
             <td role="cell" data-label="실근로">{row.workStatus === 'PENDING' ? '확인 전'
               : row.workStatus === 'STALE' ? '- (재집계 필요)' : duration(row.actualWorkMillis)}</td>

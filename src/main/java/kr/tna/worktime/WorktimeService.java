@@ -119,7 +119,7 @@ public final class WorktimeService {
             var stored = latestDays(tenant, employee, range.from(), range.to());
             var closedMonths = Set.copyOf(mapper.closedMonths(tenant, range.from(), range.to()));
             var rows = new ArrayList<AttendanceHistory.Row>();
-            for (LocalDate date = range.to(); !date.isBefore(range.from()); date = date.minusDays(1)) {
+            for (LocalDate date = range.from(); !date.isAfter(range.to()); date = date.plusDays(1)) {
                 var in = input(tenant, employee, date);
                 var day = in.clock();
                 var saved = stored.get(date);

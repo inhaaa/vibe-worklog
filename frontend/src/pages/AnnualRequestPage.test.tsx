@@ -35,7 +35,9 @@ describe('연도별 본인 현황과 모달 신청',()=>{
   }
   expect(cards.getByRole('link',{name:'출퇴근 정정'}).textContent).toContain('출퇴근 누락·시각 정정');
   expect(cards.getAllByRole('link').every(card=>card.hasAttribute('data-application-kind'))).toBe(true);
-  expect(view.getByRole('table',{name:'연차 잔여 내역'})).toBeTruthy();
+  const balance=view.getByRole('region',{name:'연차 현황'});
+  expect(within(balance).getByText('표시할 연차 내역이 없습니다.')).toBeTruthy();
+  expect(balance.compareDocumentPosition(cards.getByRole('link',{name:'휴가'})) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(view.queryByRole('table',{name:/신청 이력/})).toBeNull();
   expect(view.queryByRole('link',{name:/신청서 작성/})).toBeNull();
  });
@@ -43,6 +45,7 @@ describe('연도별 본인 현황과 모달 신청',()=>{
   const initial=envelope({requests:[{...request,kind:'OUTSIDE_WORK',outsideWorkKind:'FIELD'}]});
   const view=render(<AnnualRequestPage {...initial} data={{...initial.data,applicationHub:true,applicationKind:'OUTSIDE_WORK'}} reload={()=>{}}/>);
   expect(view.getByRole('link',{name:'사외 근무'}).getAttribute('aria-current')).toBe('page');
+  expect(view.queryByRole('region',{name:'연차 현황'})).toBeNull();
   const write=view.getByRole('link',{name:'사외 근무 신청서 작성'});
   expect(write.getAttribute('href')).toContain('/me/outside-work');
   expect(write.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
@@ -548,24 +551,26 @@ describe('연도별 본인 현황과 모달 신청',()=>{
   expect(view.queryByText('대리 대상')).toBeNull();
   expect(view.getByRole('navigation',{name:'내 신청 페이지'}).querySelector('a')?.getAttribute('href')).toContain('status=PENDING');
  });
- it('신청 화면과 이력은 같은 연차 잔여 표를 보여 주고 일부 귀속 자료를 수치로 추정하지 않는다',()=>{
-  const initial=envelope({registeredDays:7.5,attributedBalanceDays:3.5,unknownBucketCount:1,attributionPartial:true,attributionBuckets:[
-   {bucketId:'known',classificationStatus:'CONFIRMED',entitlementYear:2026,usableFrom:'2026-01-01',usableTo:'2026-12-31',balanceDays:3.5,availableDays:3.5,availability:'CURRENT',basis:'합성 근거'},
-   {bucketId:'unknown',classificationStatus:'UNCLASSIFIED',entitlementYear:null,usableFrom:'2026-01-01',usableTo:null,balanceDays:2,availableDays:0,availability:'NOT_STARTED',basis:null},
+ it('휴가 신청 상단은 기준 연도와 기간별 원장 수치를 표시하고 미확인 일수를 구분한다',()=>{
+  const initial=envelope({year:2025,registeredDays:7.5,attributedBalanceDays:3.5,unknownBucketCount:1,attributionPartial:true,attributionBuckets:[
+   {bucketId:'known',classificationStatus:'CONFIRMED',entitlementYear:2025,usableFrom:'2026-01-01',usableTo:'2026-12-31',balanceDays:3.5,availableDays:3.5,availability:'CURRENT',basis:'합성 근거',accruedDays:8.5,carriedDays:0,usedDays:2},
+   {bucketId:'unknown',classificationStatus:'UNCLASSIFIED',entitlementYear:null,usableFrom:'2026-02-01',usableTo:null,balanceDays:2,availableDays:0,availability:'NOT_STARTED',basis:null,accruedDays:null,carriedDays:null,usedDays:null},
   ]});
-  const history=render(<AnnualRequestPage {...initial} reload={()=>{}}/>);
-  const historyTable=history.getByRole('table',{name:'연차 잔여 내역'}).textContent;
-  expect(history.queryByText('7.5일 (일부)')).toBeNull();
-  expect(history.queryByText('3.5일 (일부)')).toBeNull();
-  history.unmount();
   const apply=render(<AnnualRequestPage {...initial} data={{...initial.data,applicationHub:true,applicationKind:'LEAVE_DAY'}} reload={()=>{}}/>);
-  const balance=apply.getByRole('table',{name:'연차 잔여 내역'});
-  const write=apply.getByRole('link',{name:'휴가 신청서 작성'});
-  expect(write.compareDocumentPosition(balance) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  expect(balance.textContent).toBe(historyTable);
-  expect(within(balance).getByText('적용 연도 미확인')).toBeTruthy();
-  expect(within(balance).getAllByText('3.5일')).toHaveLength(2);
-  expect(balance.querySelector('input,button,select')).toBeNull();
+  const balance=apply.getByRole('region',{name:'연차 현황'});
+  const types=apply.getByRole('navigation',{name:'신청 유형'});
+  expect(balance.compareDocumentPosition(types) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  const lists=[...balance.querySelectorAll('dl')];
+  const fields=(list:HTMLDListElement)=>[...list.querySelectorAll('dt')].map(label=>[label.textContent,label.nextElementSibling?.textContent]);
+  expect(fields(lists[0])).toEqual([
+   ['기준 연도','2025년'],['사용 기준 시작일','2026-01-01'],['사용 기준 종료일','2026-12-31'],
+   ['발생 일수','8.5일'],['이월 일수','0일'],['사용 일수','2일'],['현재 잔여 일수','3.5일'],
+  ]);
+  expect(fields(lists[1])).toEqual([
+   ['기준 연도','미확인'],['사용 기준 시작일','2026-02-01'],['사용 기준 종료일','종료 없음'],
+   ['발생 일수','—'],['이월 일수','—'],['사용 일수','—'],['현재 잔여 일수','2일'],
+  ]);
+  expect(within(balance).getByText(/확인할 수 없는 일수/)).toBeTruthy();
  });
  it('대리 작성 이력은 직원과 담당자 모두에게 표시하지 않는다',()=>{
   const employeeOnly=render(<App initial={envelope({authoredRequests:[]})}/>);

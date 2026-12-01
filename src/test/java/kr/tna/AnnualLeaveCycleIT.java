@@ -131,7 +131,15 @@ class AnnualLeaveCycleIT {
         assertEquals(3, balance(existingBucket));
         var target = ledger.entries().stream().filter(e -> "GRANT".equals(e.entryKind())).findFirst().orElseThrow().bucketId();
         assertEquals(18.5, balance(target));
-        days("18.5", annual.view(worker, new Filter(year,null,"",0,0),null,null).annual().registeredDays());
+        var summary = annual.view(worker, new Filter(year,null,"",0,0),null,null).annual();
+        days("18.5", summary.registeredDays());
+        var balance = summary.attributionBuckets().stream().filter(b -> b.bucketId().equals(target)).findFirst().orElseThrow();
+        assertEquals(year, balance.entitlementYear());
+        assertEquals(start, balance.usableFrom());
+        assertEquals(start.plusYears(1).minusDays(1), balance.usableTo());
+        days("15", balance.accruedDays());
+        days("3.5", balance.carriedDays());
+        days("0", balance.usedDays());
         status(409, () -> attributions.save(admin, target, attribution(1, year-1)));
         status(409, () -> attributions.save(admin, one, attribution(1, year)));
         assertTrue(cycles.ledger(worker, year-1).entries().stream().anyMatch(e -> e.bucketId().equals(one) && e.entryKind().equals("CARRY_OUT")));

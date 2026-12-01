@@ -3,6 +3,7 @@ package kr.tna.clock;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
+import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
@@ -10,12 +11,17 @@ import java.time.ZoneId;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Supplier;
 import kr.tna.common.auth.TnaPrincipal;
+import kr.tna.common.tenant.BusinessCommands;
+import kr.tna.org.EmployeeAdminMapper;
 import kr.tna.worktime.SelectiveSettlementReturn;
 import kr.tna.org.OrgCommands;
 import kr.tna.org.OrgException;
+import kr.tna.org.OrgData.Employee;
 import kr.tna.schedule.ScheduleData;
 import kr.tna.worktime.WorktimeCalculator.Attendance;
+import kr.tna.worktime.WorktimeMapper;
 import kr.tna.worktime.WorktimeService;
 import org.junit.jupiter.api.Test;
 
@@ -49,6 +55,25 @@ class AttendanceHistoryTest {
         assertEquals(end, period.to());
         assertFalse(result.getModel().containsKey("inCommand"));
         verify(worktime).attendanceHistory(actor, new AttendanceHistory.Range(TODAY, start, end));
+    }
+
+    @Test void attendancePeriodIsReturnedInAscendingWorkDateOrder() {
+        var actor = new TnaPrincipal(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), 1, Set.of("EMPLOYEE"), Instant.EPOCH);
+        var commands = mock(BusinessCommands.class);
+        var employees = mock(EmployeeAdminMapper.class);
+        var clocks = mock(ClockService.class);
+        var worktime = new WorktimeService(mock(WorktimeMapper.class), employees, clocks, commands, null, null,
+                Clock.fixed(TODAY.atStartOfDay(SEOUL).toInstant(), SEOUL), null);
+        when(commands.read(eq(actor), any())).thenAnswer(call -> call.<Supplier<?>>getArgument(1).get());
+        when(employees.get(actor.tenantId(), actor.employeeId()))
+                .thenReturn(new Employee(actor.employeeId(), "E001", "합성 직원", TODAY.minusYears(1), null, true, 0));
+        when(clocks.snapshot(eq(actor.tenantId()), eq(actor.employeeId()), any(LocalDate.class)))
+                .thenAnswer(call -> new ClockData.DaySnapshot(actor.employeeId(), call.getArgument(2), List.of(),
+                        null, null, null, "UNCONFIRMED", 0, 0, null, "fixture", List.of()));
+        var from = TODAY.minusDays(2);
+        var dates = worktime.attendanceHistory(actor, new AttendanceHistory.Range(TODAY, from, TODAY)).stream()
+                .map(AttendanceHistory.Row::workDate).toList();
+        assertEquals(List.of(from, TODAY.minusDays(1), TODAY), dates);
     }
 
     @Test void recordsDistinguishMissingFromOngoingInvalidAndExcludedDates() {

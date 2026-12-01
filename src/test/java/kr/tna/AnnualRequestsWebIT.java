@@ -139,9 +139,13 @@ class AnnualRequestsWebIT {
                 VALUES (?,?,?,?,'ADJUSTMENT',-0.5,?,'대조 원장','반일 조정',?)
                 """,tenant,UUID.randomUUID(),bucket,worker.employeeId(),today,admin.accountId());
         attribution(1,"CONFIRMED",today.getYear());
-        var annual=annual(get("/me/requests"),worker);
+        var annual=annual(get("/me/requests/apply"),worker);
         assertEquals(19.5,annual.path("registeredDays").asDouble());
-        assertEquals(19.5,annual.at("/attributionBuckets/0/openingAdjustmentDays").asDouble());
+        var balance=annual.at("/attributionBuckets/0");
+        assertEquals(19.5,balance.path("openingAdjustmentDays").asDouble());
+        assertTrue(balance.has("accruedDays") && balance.path("accruedDays").isNull());
+        assertTrue(balance.has("carriedDays") && balance.path("carriedDays").isNull());
+        assertTrue(balance.has("usedDays") && balance.path("usedDays").isNull());
         assertEquals(19.5,annual.path("attributedBalanceDays").asDouble());
     }
     @Test void historicalSelectionDoesNotTurnCurrentBalanceIntoYearEndBalanceAndLeapDayIsIncluded() throws Exception {
