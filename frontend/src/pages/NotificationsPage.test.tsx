@@ -35,11 +35,13 @@ it('알림 열을 신청일자부터 배치하고 신청 내용은 상세에서�
   expect(cell('n2', 'submittedDate')?.textContent).toBe('-');
 });
 
-it('신청일자 제목은 왼쪽, 날짜 값은 가운데 정렬한다', async () => {
+it('신청일자 제목과 날짜 값을 왼쪽에 정렬한다', async () => {
   render(<NotificationsPage rows={rows} />);
   const date = await screen.findByText('2026-11-24');
   expect(screen.getByRole('columnheader', { name: '신청일자' }).classList.contains('w-sheet-left')).toBe(true);
-  expect(date.closest('[role="gridcell"]')?.classList.contains('w-sheet-center')).toBe(true);
+  const cell = date.closest('[role="gridcell"]');
+  expect(cell?.classList.contains('w-sheet-left')).toBe(true);
+  expect(cell?.classList.contains('w-sheet-center')).toBe(false);
 });
 
 it('구분 열은 결재 요청 배지와 필터를 작은 기본 폭에 표시한다', async () => {

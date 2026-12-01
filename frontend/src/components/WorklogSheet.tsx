@@ -26,6 +26,7 @@ const DATE_LIKE = /^(\d{4}-\d{2}(-\d{2})?|\d{1,2}:\d{2})(\D|$)/;
 function alignment<T>(colDef: ColDef<T>, value: unknown, text: string, field?: SheetEditorField, params?: CellClassParams<T>): Alignment {
   const cellClass = typeof colDef.cellClass === 'function' ? (params ? colDef.cellClass(params) : undefined) : colDef.cellClass;
   const classes = Array.isArray(cellClass) ? cellClass : cellClass?.split(/\s+/) ?? [];
+  if (classes.includes('w-sheet-left')) return 'w-sheet-left';
   const types = Array.isArray(colDef.type) ? colDef.type : [colDef.type];
   if (typeof value === 'number' || field?.type === 'number' || classes.includes('w-sheet-number') || types.includes('numericColumn')) return 'w-sheet-number';
   const shown = text.trim();

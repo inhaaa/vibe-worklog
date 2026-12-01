@@ -30,7 +30,7 @@ export function NotificationsPage({ rows, unreadCount = 0 }: { rows: Notificatio
         scope="all"
         emptyMessage="받은 알림이 없습니다."
         columns={[
-          { colId: 'submittedDate', headerName: '신청일자', headerClass: 'w-sheet-left', valueGetter: ({ data }) => data?.submittedDate ?? '-', minWidth: 116 },
+          { colId: 'submittedDate', headerName: '신청일자', cellClass: 'w-sheet-left', valueGetter: ({ data }) => data?.submittedDate ?? '-', minWidth: 116 },
           { colId: 'formName', headerName: '신청서', valueGetter: ({ data }) => data?.formName ?? '-', minWidth: 152 },
           { colId: 'requesterName', headerName: '신청자', valueGetter: ({ data }) => data?.requesterName, minWidth: 110 },
           sheetColumn<NotificationRow>({ colId: 'details', headerName: '상세', width: 72, minWidth: 72, flex: 0, sortable: false, filter: false },
