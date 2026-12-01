@@ -1,4 +1,4 @@
-import { createContext, useContext, useId } from 'react';
+import { createContext, useContext, useId, useRef } from 'react';
 import type {
   FormHTMLAttributes,
   InputHTMLAttributes,
@@ -12,11 +12,35 @@ export const CsrfContext = createContext<CsrfToken>({
   parameterName: '_csrf',
   headerName: 'X-CSRF-TOKEN',
 });
-export function Form({ method = 'post', children, ...props }: FormHTMLAttributes<HTMLFormElement>) {
+interface FormProps extends FormHTMLAttributes<HTMLFormElement> {
+  autoQueryDates?: boolean;
+}
+
+export function Form({ method = 'post', children, onChange, autoQueryDates = true, ...props }: FormProps) {
   const csrf = useContext(CsrfContext);
+  const query = method.toLowerCase() === 'get';
+  const dateChange = useRef(0);
+  const change: FormHTMLAttributes<HTMLFormElement>['onChange'] = event => {
+    onChange?.(event);
+    const form = event.currentTarget;
+    const field = event.target;
+    if (event.defaultPrevented || !(field instanceof HTMLInputElement) || !field.name ||
+      (field.type !== 'date' && field.type !== 'month')) return;
+
+    const pending = ++dateChange.current;
+    queueMicrotask(() => {
+      if (pending !== dateChange.current || !form.isConnected || field.form !== form ||
+        !field.value || field.matches(':disabled') || !form.checkValidity()) return;
+      const from = form.elements.namedItem('from');
+      const to = form.elements.namedItem('to');
+      if (from instanceof HTMLInputElement && to instanceof HTMLInputElement && from.type === 'date' && to.type === 'date' &&
+        from.valueAsNumber > to.valueAsNumber) return;
+      form.requestSubmit();
+    });
+  };
   return (
-    <form method={method} {...props}>
-      {method.toLowerCase() !== 'get' && csrf.token && (
+    <form method={method} {...props} onChange={query && autoQueryDates ? change : onChange}>
+      {!query && csrf.token && (
         <input type="hidden" name={csrf.parameterName} value={csrf.token} />
       )}
       {children}

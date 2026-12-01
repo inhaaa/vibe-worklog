@@ -3,8 +3,10 @@ package kr.tna.request;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.UUID;
 import java.util.function.Supplier;
 import kr.tna.clock.ClockService;
@@ -52,6 +54,12 @@ public final class AnnualRequestService {
             var confirmed=buckets.stream().filter(b->"CONFIRMED".equals(b.classificationStatus())&&Integer.valueOf(year).equals(b.entitlementYear())).toList();
             int unknown=(int)buckets.stream().filter(b->!"CONFIRMED".equals(b.classificationStatus())).count();
             var visible=buckets.stream().filter(b->!"CONFIRMED".equals(b.classificationStatus())||Integer.valueOf(year).equals(b.entitlementYear())).toList();
+            var entitlementYears = new TreeSet<Integer>(Comparator.reverseOrder());
+            entitlementYears.add(today.getYear());
+            if (today.getYear() > 1900) entitlementYears.add(today.getYear() - 1);
+            entitlementYears.add(year);
+            buckets.stream().filter(b -> "CONFIRMED".equals(b.classificationStatus()))
+                    .map(BucketYear::entitlementYear).forEach(entitlementYears::add);
             Integer outside=null;
             if(createdId!=null){var created=workflowMapper.findRequest(actor.tenantId(),createdId);if(created==null||!created.targetEmployeeId().equals(actor.employeeId()))throw OrgException.notFound();
                 if(created.fromDate().getYear()!=year)outside=created.fromDate().getYear();else if(created.toDate().getYear()!=year)outside=created.toDate().getYear();}
@@ -65,7 +73,8 @@ public final class AnnualRequestService {
                     page(found).stream().filter(r->r.targetEmployeeId().equals(actor.employeeId())&&r.authorAccountId().equals(actor.accountId())
                             &&Set.of("REJECTED","WITHDRAWN").contains(r.status())&&Set.of("LEAVE_DAY","ATTENDANCE_CORRECTION").contains(r.kind())).map(RequestView::id).toList(),
                     formCode,draft==null&&applicationKind.isEmpty()?mapper.forms(actor.tenantId(),actor.employeeId(),actor.accountId(),from,to,filter.bySubmission()):List.of(),
-                    filter.bySubmission(),draft==null&&applicationKind.isEmpty()?mapper.submittedYears(actor.tenantId(),actor.employeeId(),actor.accountId()):List.of());
+                    filter.bySubmission(),draft==null&&applicationKind.isEmpty()?mapper.submittedYears(actor.tenantId(),actor.employeeId(),actor.accountId()):List.of(),
+                    List.copyOf(entitlementYears));
             Compose compose=draft==null?null:compose(actor,year,today,draft);
             var legacyForm=compose==null?new LeaveForm(null,today.plusDays(1),today.plusDays(1),null,"",UUID.randomUUID()):compose.leaveForm();
             return new View(annual,compose,flow.buckets(actor,actor.employeeId()),legacyForm);

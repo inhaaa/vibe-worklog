@@ -18,6 +18,19 @@ function envelope(current: ComposeView | null = null, changes: Partial<AnnualMod
 function correctionPreview(approvalResult = approval) {
   return envelope({ ...compose, kind:'ATTENDANCE_CORRECTION', correctionForm:{...correction,reason:'합성 정정'}, preview:{quantityDays:null,availableDays:9,selectedBucketAvailableDays:null,policy:null,approval:approvalResult,eligible:true,message:'미리보기 완료'} });
 }
+const correctionApplicationUrl = `/me/requests/apply?kind=ATTENDANCE_CORRECTION&date=${correction.workDate}&year=2026`;
+const selectedCorrectionUrl = '/me/requests/apply?kind=ATTENDANCE_CORRECTION&year=2026';
+const attendanceUrl = '/me/attendance?view=period&from=2026-11-04&to=2026-11-05';
+function correctionApplication(): PageEnvelope {
+  const result = envelope({ ...compose, kind:'ATTENDANCE_CORRECTION' });
+  return { ...result, data: { ...result.data, applicationHub:true, applicationKind:'ATTENDANCE_CORRECTION' } };
+}
+function attendance(): PageEnvelope {
+  return { page:'clock/period', csrf, data:{ ...shared, attendancePeriod:{
+    today:'2026-11-05', from:'2026-11-04', to:'2026-11-05', missingOnly:false,
+    rows:[{ workDate:correction.workDate, scheduleKind:'WORKDAY', recordStatus:'MISSING', workStatus:'ABSENT', correctionSuggested:true }],
+  } } };
+}
 function response(data: PageEnvelope, path: string, status = 200) {
   const result = new Response(JSON.stringify(data), { status, headers:{'Content-Type':'application/vnd.worklog.page+json'} });
   Object.defineProperty(result, 'url', { value:new URL(path, location.href).href });
@@ -53,6 +66,37 @@ async function open(fetcher: ReturnType<typeof vi.fn<typeof fetch>>) {
   return { dialog:await screen.findByRole('dialog',{name:'근태 신청'}), search, trigger };
 }
 describe('신청 공통 모달 통합', () => {
+  it('누락 배지로 이동하면 정정 유형이 선택되고 그 날짜를 열며 뒤로 가면 출퇴근 기간을 복원한다', async () => {
+    history.replaceState(null, '', attendanceUrl);
+    vi.stubGlobal('fetch', vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(response(correctionApplication(), correctionApplicationUrl))
+      .mockResolvedValueOnce(response(attendance(), attendanceUrl)));
+    render(<App initial={attendance()} />);
+    fireEvent.click(screen.getByText('출퇴근 누락'));
+    const dialog = await screen.findByRole('dialog', { name:'근태 신청' });
+    const form = within(dialog).getByRole<HTMLFormElement>('form', { name:'신청서' });
+    expect(new FormData(form).get('workDate')).toBe(correction.workDate);
+    expect(screen.getByRole('link', { name:'출퇴근 정정' }).getAttribute('aria-current')).toBe('page');
+    expect(location.pathname + location.search).toBe(correctionApplicationUrl);
+    act(() => history.back());
+    await screen.findByRole('heading', { name:'출퇴근 기록', level:1 });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(location.pathname + location.search).toBe(attendanceUrl);
+  });
+
+  it('날짜가 있는 신청 URL을 바로 열고 닫으면 선택된 신청 화면에 머문다', () => {
+    history.replaceState({ worklogPosition:3 }, '', correctionApplicationUrl);
+    render(<App initial={correctionApplication()} />);
+    const dialog = screen.getByRole('dialog', { name:'근태 신청' });
+    const form = within(dialog).getByRole<HTMLFormElement>('form', { name:'신청서' });
+    expect(new FormData(form).get('workDate')).toBe(correction.workDate);
+    fireEvent.click(within(dialog).getByRole('button', { name:'닫기' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByRole('link', { name:'출퇴근 정정' }).getAttribute('aria-current')).toBe('page');
+    expect(location.pathname + location.search).toBe(selectedCorrectionUrl);
+    expect(history.state.worklogPosition).toBe(3);
+  });
+
   it('홈에서 연 신청 모달을 자정 이후 닫으면 이력을 복원한 뒤 홈을 갱신한다', async () => {
     history.replaceState(null, '', '/me/home?clockError=409');
     vi.setSystemTime(new Date('2026-11-04T14:59:59Z'));

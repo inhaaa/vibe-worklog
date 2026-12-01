@@ -55,7 +55,19 @@ function isTaskUrl(url: URL) {
     || /^\/worktime\/results\/[^/]+$/.test(url.pathname);
 }
 
-interface BackgroundPage { envelope: PageEnvelope; url: string; revision: number; position: number }
+interface BackgroundPage { envelope: PageEnvelope; url: string; revision: number; position: number; replaceOnClose?: boolean }
+
+function correctionApplicationBackground(envelope: PageEnvelope, url: URL) {
+  if (url.pathname !== '/me/requests/apply' || !url.searchParams.has('date') ||
+      envelope.page !== 'request/mine' || envelope.data.applicationHub !== true ||
+      envelope.data.applicationKind !== 'ATTENDANCE_CORRECTION' || !envelope.data.compose) return null;
+  const applicationUrl = new URL(url.href);
+  applicationUrl.searchParams.delete('date');
+  return {
+    envelope: { ...envelope, data: { ...envelope.data, compose: null } },
+    url: applicationUrl.href, replaceOnClose: true,
+  };
+}
 
 function shouldRefreshBackground(saved: BackgroundPage, detail: PageEnvelope) {
   // 결재 상세를 열면 그 신청 알림이 읽음 처리되므로 닫을 때 알림 목록을 다시 불러온다.
@@ -363,12 +375,16 @@ function Content(props: PageProps) {
 }
 
 export function App({ initial }: { initial: PageEnvelope }) {
+  const historyPosition = useRef<number>(Number.isInteger(history.state?.worklogPosition) ? history.state.worklogPosition : 0);
   const [envelope, setEnvelope] = useState<PageEnvelope>(() => ['request/detail', 'worktime/result'].includes(initial.page) && typeof history.state?.worklogNavigationFrom === 'string'
     ? { ...initial, data: { ...initial.data, navigationFrom: history.state.worklogNavigationFrom } } : initial);
   const [revision, setRevision] = useState(0);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
-  const [background, setBackground] = useState<BackgroundPage | null>(null);
+  const [background, setBackground] = useState<BackgroundPage | null>(() => {
+    const linkedApplication = correctionApplicationBackground(initial, new URL(location.href));
+    return linkedApplication && { ...linkedApplication, revision: 0, position: historyPosition.current };
+  });
   const [modalWorking, setModalWorking] = useState(false);
   const backgroundRef = useRef(background);
   backgroundRef.current = background;
@@ -383,7 +399,6 @@ export function App({ initial }: { initial: PageEnvelope }) {
   const navigationFrom = useRef<string | undefined>(undefined);
   const activeUrl = new URL(currentUrl.current);
   navigationFrom.current = getNavigationContext(envelope.page, activeUrl.pathname + activeUrl.search, envelope.data)?.href;
-  const historyPosition = useRef<number>(Number.isInteger(history.state?.worklogPosition) ? history.state.worklogPosition : 0);
   const restoringHistory = useRef(false);
   const historyState = (position: number, source?: string) => ({ ...(history.state && typeof history.state === 'object' ? history.state : {}), worklogPosition: position, worklogNavigationFrom: source ?? null });
   const workspace = !publicPages.has(envelope.page);
@@ -397,7 +412,11 @@ export function App({ initial }: { initial: PageEnvelope }) {
     ++serial.current;
     pending.current?.abort();
     currentUrl.current = saved.url;
-    historyPosition.current = saved.position;
+    if (saved.replaceOnClose && location.href !== saved.url) {
+      history.replaceState({ ...history.state, worklogNavigationFrom: null }, '', saved.url);
+    } else {
+      historyPosition.current = saved.position;
+    }
     skipPageFocus.current = saved.envelope;
     setEnvelope(saved.envelope);
     setRevision(saved.revision);
@@ -461,8 +480,9 @@ export function App({ initial }: { initial: PageEnvelope }) {
           throw new PageRequestError(400, '이동할 주소를 확인할 수 없습니다.');
         const activeBackground = backgroundRef.current;
         const isPost = options.method?.toUpperCase() === 'POST';
+        const linkedApplication = isPost ? null : correctionApplicationBackground(result.envelope, destination);
         const task = !result.envelope.data.settlementReturn && !publicPages.has(result.envelope.page) &&
-          (isTaskUrl(destination) || (destination.pathname === '/me/requests/new' && Boolean(result.envelope.data.compose)) ||
+          (Boolean(linkedApplication) || isTaskUrl(destination) || (destination.pathname === '/me/requests/new' && Boolean(result.envelope.data.compose)) ||
             Boolean(activeBackground && formError));
         if (activeBackground && isPost && !formError && !publicPages.has(result.envelope.page)) {
           // 저장된 값은 배경 목록에도 반영하고, 갱신 중 권한 회수 역시 검사한다.
@@ -488,10 +508,10 @@ export function App({ initial }: { initial: PageEnvelope }) {
           setNotice(refreshFailed ? '저장은 완료했습니다. 목록 새로고침에 실패했으니 닫은 뒤 다시 조회해 주세요.' : '저장했습니다. 최신 내용을 반영했습니다.');
           if (!task) {
             restoreBackground();
-            history.back();
+            if (!activeBackground.replaceOnClose) history.back();
             return;
           }
-        } else if (!activeBackground && task && !isPost && openAsTask && historyMode !== 'none' && !currentPage.current.envelope.data.compose &&
+        } else if (!linkedApplication && !activeBackground && task && !isPost && openAsTask && historyMode !== 'none' && !currentPage.current.envelope.data.compose &&
           !publicPages.has(currentPage.current.envelope.page) &&
           (currentPage.current.envelope.page !== result.envelope.page || Boolean(result.envelope.data.compose))) {
           const saved = { ...currentPage.current, url: currentUrl.current, position: historyPosition.current };
@@ -512,6 +532,11 @@ export function App({ initial }: { initial: PageEnvelope }) {
           history.pushState(historyState(historyPosition.current, detailSource), '', destination.href);
         } else if (historyMode === 'replace') history.replaceState(historyState(historyPosition.current, detailSource), '', destination.href);
         else if (historyMode === 'none' && Number.isInteger(history.state?.worklogPosition)) historyPosition.current = history.state.worklogPosition;
+        if (linkedApplication) {
+          const saved = { ...linkedApplication, revision: currentPage.current.revision + 1, position: historyPosition.current };
+          backgroundRef.current = saved;
+          setBackground(saved);
+        }
         currentUrl.current = destination.href;
         setEnvelope(detailSource ? { ...result.envelope, data: { ...result.envelope.data, navigationFrom: detailSource } } : result.envelope);
         const refreshingHome = historyMode === 'replace' && currentPage.current.envelope.page === 'workspace/home'

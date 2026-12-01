@@ -188,13 +188,16 @@ describe('내 정보·권한 목록·회사 현황', () => {
     const view = await show('company/attendance', { companyAttendance: {
       ...attendance, q: '', employeeId: second.id, selectedEmployee: second, employees: [employee, second],
     } });
-    fireEvent.change(view.getByLabelText('기준 월 (서울)'), { target: { value: '2026-11' } });
     const form = view.container.querySelector('form[action="/company/attendance"]') as HTMLFormElement;
-    const submitted = new FormData(form);
-    expect(submitted.get('month')).toBe('2026-11');
-    expect(submitted.get('employeeId')).toBe('e-2');
-    expect(submitted.get('organizationId')).toBe('o-1');
-    expect(submitted.get('q')).toBe('');
+    const submitted: FormData[] = [];
+    form.addEventListener('submit', event => {
+      event.preventDefault();
+      submitted.push(new FormData(form));
+    });
+    fireEvent.change(view.getByLabelText('기준 월 (서울)'), { target: { value: '2026-11' } });
+    await Promise.resolve();
+    expect(submitted.map(data => ['month', 'employeeId', 'organizationId', 'q'].map(key => data.get(key))))
+      .toEqual([['2026-11', 'e-2', 'o-1', '']]);
   });
 
   it('조직을 변경하면 선택 사원을 비워 새 조직의 첫 사원으로 조회한다', async () => {

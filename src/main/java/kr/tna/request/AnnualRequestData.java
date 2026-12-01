@@ -38,7 +38,7 @@ public final class AnnualRequestData {
             double currentAvailableDays,java.math.BigDecimal registeredDays,Double attributedBalanceDays,int unknownBucketCount,
             boolean attributionPartial,List<TypeChoice> types,List<TypeSummary> summaries,List<RequestView> requests,
             List<RequestView> authoredRequests,List<BucketYear> attributionBuckets,UUID createdId,Integer outsideYear,List<UUID> canResubmitRequestIds,
-            String formCode,List<FormChoice> formCodes,boolean bySubmission,List<Integer> submittedYears) { }
+            String formCode,List<FormChoice> formCodes,boolean bySubmission,List<Integer> submittedYears,List<Integer> entitlementYears) { }
     public record Preview(Double quantityDays,double availableDays,Double selectedBucketAvailableDays,
             AttendancePolicy policy,ApprovalPreview approval,boolean eligible,String message) { }
     public record Compose(String mode,String kind,LeaveForm leaveForm,CorrectionForm correctionForm,

@@ -570,7 +570,30 @@ describe('연도별 본인 현황과 모달 신청',()=>{
    ['기준 연도','미확인'],['사용 기준 시작일','2026-02-01'],['사용 기준 종료일','종료 없음'],
    ['발생 일수','—'],['이월 일수','—'],['사용 일수','—'],['현재 잔여 일수','2일'],
   ]);
-  expect(within(balance).getByText(/확인할 수 없는 일수/)).toBeTruthy();
+  expect(within(balance).getAllByTitle('등록 자료 없음')).toHaveLength(3);
+  expect(within(balance).queryByText(/확인할 수 없는 일수/)).toBeNull();
+ });
+ it('연차 조회 연도는 귀속 연도 옵션으로 즉시 조회하고 휴가 유형을 유지한다',async()=>{
+  history.replaceState(null,'','/me/requests/apply?kind=LEAVE_DAY&year=2024&page=2');
+  const initial=envelope({year:2024,hasNext:true,page:2,submittedYears:[2023],entitlementYears:[2026,2025,2024,2021]});
+  const next=envelope({year:2021,entitlementYears:[2026,2025,2021]});
+  const application={applicationHub:true,applicationKind:'LEAVE_DAY'};
+  const fetcher=vi.fn<typeof fetch>().mockResolvedValue(response({...next,data:{...next.data,...application}}));
+  vi.stubGlobal('fetch',fetcher);
+  const view=render(<App initial={{...initial,data:{...initial.data,...application}}}/>);
+  const year=within(view.getByRole('region',{name:'연차 현황'})).getByRole('combobox',{name:'조회 연도'}) as HTMLSelectElement;
+  expect(within(year).getAllByRole('option').map(option=>option.textContent)).toEqual(['2026년','2025년','2024년','2021년']);
+  expect(year.value).toBe('2024');
+  fireEvent.change(year,{target:{value:'2021'}});
+  await waitFor(()=>{
+   const target=new URL(String(fetcher.mock.calls[0][0]),location.href);
+   expect(target.pathname).toBe('/me/requests/apply');
+   expect(target.searchParams.get('year')).toBe('2021');
+   expect(target.searchParams.get('kind')).toBe('LEAVE_DAY');
+   expect(target.searchParams.has('page')).toBe(false);
+  });
+  await waitFor(()=>expect(location.search).toContain('year=2021'));
+  expect(view.getByRole('link',{name:'휴가'}).getAttribute('aria-current')).toBe('page');
  });
  it('대리 작성 이력은 직원과 담당자 모두에게 표시하지 않는다',()=>{
   const employeeOnly=render(<App initial={envelope({authoredRequests:[]})}/>);

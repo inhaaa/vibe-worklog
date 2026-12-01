@@ -653,10 +653,6 @@ function Month({ model: m }: { model: MonthModel }) {
   const actual = (day: DayView) => shown(day, day.result.actualWorkMillis);
   const paidLeave = (day: DayView) => day.approvedPaidLeaveMillis !== undefined
     ? day.approvedPaidLeaveMillis : shown(day, day.result.paidLeaveMillis ?? null);
-  const visibleDays = m.admin ? view.days : view.days.filter(day => !away(day)
-    && (actual(day) != null || day.approvedLeaveDays > 0 || (paidLeave(day) ?? 0) > 0));
-  const weeklyCards = m.admin ? [] : view.weeks.map(week => ({ week, confirmed: confirmedPeriodWork(week) }))
-    .filter(({ week, confirmed }) => confirmed != null || (week.result.paidLeaveMillis ?? 0) > 0);
   const timeColumn = (colId: string, headerName: string, pick: (day: DayView) => number | null, flagPending = false) =>
     sheetColumn<DayView>({ colId, headerName, minWidth: 120, cellClass: 'w-sheet-number', filter: 'agNumberColumnFilter',
       valueGetter: ({ data }) => (data ? pick(data) : null),
@@ -726,20 +722,27 @@ function Month({ model: m }: { model: MonthModel }) {
       </dl>
       {!m.admin && <section className="wl-section" aria-label="주간 근로시간">
         <h2>주간 근로시간</h2>
-        {weeklyCards.length ? <div className="t-worktime-weeks">
-          {weeklyCards.map(({ week, confirmed }) => <article className="t-worktime-week" key={week.from}>
-            <h3>{week.from} ~ {previousDay(week.to)}</h3>
-            <dl>
-              <div className="t-worktime-week-total"><dt>실근로</dt><dd>{duration(confirmed)}</dd></div>
-              <div><dt>유급휴가 인정시간</dt><dd data-tone={(week.result.paidLeaveMillis ?? 0) > 0 ? 'paid' : undefined}>{duration(week.result.paidLeaveMillis)}</dd></div>
-              <div><dt>40시간 초과</dt><dd data-tone={(week.result.over40hMillis ?? 0) > 0 ? 'excess' : undefined}>{duration(week.result.over40hMillis)}</dd></div>
-            </dl>
-          </article>)}
+        {view.weeks.length ? <div className="t-worktime-weeks">
+          {view.weeks.map(week => {
+            const lastDay = previousDay(week.to);
+            return <article className="t-worktime-week" key={week.from}>
+              <header>
+                <h3>{week.from} ~ {lastDay}</h3>
+                {week.from.slice(0, 7) !== view.month && <small>이전 달 포함</small>}
+                {lastDay.slice(0, 7) !== view.month && <small>다음 달 포함</small>}
+              </header>
+              <dl>
+                <div className="t-worktime-week-total"><dt>실근로</dt><dd>{duration(confirmedPeriodWork(week))}</dd></div>
+                <div><dt>유급휴가 인정시간</dt><dd data-tone={(week.result.paidLeaveMillis ?? 0) > 0 ? 'paid' : undefined}>{duration(week.result.paidLeaveMillis)}</dd></div>
+                <div><dt>40시간 초과</dt><dd data-tone={(week.result.over40hMillis ?? 0) > 0 ? 'excess' : undefined}>{duration(week.result.over40hMillis)}</dd></div>
+              </dl>
+            </article>;
+          })}
         </div> : <p className="t-muted">조회된 주간 근로시간이 없습니다.</p>}
       </section>}
       <SelectiveSettlements key={[m.admin, m.employeeId, view.month].join('/')} admin={m.admin} employeeId={m.employeeId} month={view.month} />
       <section className="wl-section">
-        <WorklogSheet label="일별 근로시간" title="일별" rows={visibleDays} columns={columns} getRowId={day => day.workDate} scope="all" />
+        <WorklogSheet label="일별 근로시간" title="일별" rows={view.days} columns={columns} getRowId={day => day.workDate} scope="all" />
       </section>
       {m.admin && <section className="wl-section">
         <WorklogSheet label="주간 근로시간" title="주간" rows={view.weeks} columns={weekColumns} getRowId={week => week.from} scope="all" />

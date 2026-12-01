@@ -121,6 +121,22 @@ class AnnualRequestsWebIT {
         assertTrue(initial.path("applicationHub").asBoolean());
         assertTrue(initial.path("compose").isNull());
     }
+    @Test void correctionApplicationOpensTheRequestedDayInTheSelectedApplication() throws Exception {
+        var day=today.withDayOfYear(1).minusDays(1);
+        var date=day.toString();
+        var application=ReactPageAssertions.envelope(mvc.perform(as(get("/me/requests/apply")
+                .param("kind","ATTENDANCE_CORRECTION").param("date",date).param("year",Integer.toString(day.getYear())),worker))
+                .andExpect(status().isOk()).andReturn()).path("data");
+        assertTrue(application.path("applicationHub").asBoolean());
+        assertEquals("ATTENDANCE_CORRECTION",application.path("applicationKind").asString());
+        assertEquals(day.getYear(),application.at("/annual/year").asInt());
+        assertEquals("ATTENDANCE_CORRECTION",application.at("/compose/kind").asString());
+        assertEquals(date,application.at("/compose/correctionForm/workDate").asString());
+        mvc.perform(as(get("/me/requests/apply").param("kind","LEAVE_DAY").param("date",date),worker))
+                .andExpect(status().isBadRequest());
+        mvc.perform(as(get("/me/requests/apply").param("kind","ATTENDANCE_CORRECTION")
+                        .param("date",today.plusDays(1).toString()),worker)).andExpect(status().isBadRequest());
+    }
     @Test void fiftyRowsHaveASeparateNextPageAndStatisticsUseTheWholeYear() throws Exception {
         for(int i=0;i<51;i++){UUID r=raw("LEAVE_DAY","PENDING",today,today,worker,worker,bucket,null,null);day(r,today,1);}
         var first=annual(get("/me/requests"),worker);var second=annual(get("/me/requests").param("page","1"),worker);
@@ -143,10 +159,39 @@ class AnnualRequestsWebIT {
         assertEquals(19.5,annual.path("registeredDays").asDouble());
         var balance=annual.at("/attributionBuckets/0");
         assertEquals(19.5,balance.path("openingAdjustmentDays").asDouble());
-        assertTrue(balance.has("accruedDays") && balance.path("accruedDays").isNull());
-        assertTrue(balance.has("carriedDays") && balance.path("carriedDays").isNull());
-        assertTrue(balance.has("usedDays") && balance.path("usedDays").isNull());
+        assertEquals(0, balance.path("accruedDays").asDouble(-1));
+        assertEquals(0, balance.path("carriedDays").asDouble(-1));
+        assertEquals(0, balance.path("usedDays").asDouble(-1));
         assertEquals(19.5,annual.path("attributedBalanceDays").asDouble());
+    }
+    @Test void applicationUsesOwnConfirmedEntitlementYearsAlongsideRecentAndSelectedYears() throws Exception {
+        int currentYear = today.getYear();
+        attribution(1,"CONFIRMED",currentYear-3);
+        UUID otherBucket = flow.openBucket(admin,new BucketForm(other.employeeId(),today.minusYears(4),
+                today.minusYears(4),today.plusDays(400),20,"합성 기초","합성 등록",UUID.randomUUID()));
+        db.update("""
+                INSERT INTO tna.leave_bucket_attribution(tenant_id,id,bucket_id,revision,attendance_type_id,classification_status,entitlement_year,basis,reason,created_by)
+                VALUES (?,?,?,1,?,'CONFIRMED',?,'합성 단일연도 근거','합성 분류',?)
+                """,tenant,UUID.randomUUID(),otherBucket,type(),currentYear-4,admin.accountId());
+        UUID emptyBucket = UUID.randomUUID();
+        db.update("""
+                INSERT INTO tna.leave_bucket(tenant_id,id,employee_id,base_date,usable_from,source_reference,created_by)
+                VALUES (?,?,?,?,?,'합성 미등록',?)
+                """,tenant,emptyBucket,worker.employeeId(),today,today,admin.accountId());
+        var annual = annual(get("/me/requests/apply").param("kind","LEAVE_DAY").param("year",String.valueOf(currentYear-2)),worker);
+        var years = annual.path("entitlementYears");
+        assertEquals(4, years.size());
+        assertEquals(currentYear, years.get(0).asInt());
+        assertEquals(currentYear-1, years.get(1).asInt());
+        assertEquals(currentYear-2, years.get(2).asInt());
+        assertEquals(currentYear-3, years.get(3).asInt());
+        assertEquals(1, annual.path("attributionBuckets").size());
+        var balance = annual.at("/attributionBuckets/0");
+        assertEquals(emptyBucket.toString(), balance.path("bucketId").asString());
+        assertEquals("UNCLASSIFIED", balance.path("classificationStatus").asString());
+        assertTrue(balance.path("accruedDays").isNull());
+        assertTrue(balance.path("carriedDays").isNull());
+        assertTrue(balance.path("usedDays").isNull());
     }
     @Test void historicalSelectionDoesNotTurnCurrentBalanceIntoYearEndBalanceAndLeapDayIsIncluded() throws Exception {
         LocalDate leap=LocalDate.of(2024,2,29);UUID r=raw("LEAVE_DAY","APPROVED",leap,leap,worker,worker,bucket,null,"EFFECTIVE");day(r,leap,1);

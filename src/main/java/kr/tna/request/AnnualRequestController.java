@@ -52,12 +52,19 @@ public final class AnnualRequestController {
     }
     @GetMapping("/me/requests/apply")
     ModelAndView apply(@AuthenticationPrincipal TnaPrincipal actor,@RequestParam(required=false) Integer year,
-            @RequestParam(defaultValue="") String kind,@RequestParam(defaultValue="0") int page,HttpServletRequest request){
-        parameters(request,Set.of("year","kind","page"));
-        return apply(actor,year,kind,page);
+            @RequestParam(defaultValue="") String kind,@RequestParam(defaultValue="0") int page,
+            @RequestParam(required=false) @DateTimeFormat(iso=DateTimeFormat.ISO.DATE) LocalDate date,HttpServletRequest request){
+        parameters(request,Set.of("year","kind","page","date"));
+        Draft draft=null;
+        if(date!=null){
+            if(!kind.equals("ATTENDANCE_CORRECTION"))throw malformed();
+            draft=new Draft("MODAL",kind,date,null,null,null,false,false);
+            service.validateNewContext(draft);
+        }
+        return apply(actor,year,kind,page,draft);
     }
-    private ModelAndView apply(TnaPrincipal actor,Integer year,String kind,int page){
-        return model(service.view(actor,new Filter(year,null,"",page,0,"",kind,false),null,null))
+    private ModelAndView apply(TnaPrincipal actor,Integer year,String kind,int page,Draft draft){
+        return model(service.view(actor,new Filter(year,null,"",page,0,"",kind,false),draft,null))
                 .addObject("applicationHub",true).addObject("applicationKind",kind);
     }
     @GetMapping("/me/requests/new")
@@ -67,7 +74,7 @@ public final class AnnualRequestController {
             @RequestParam(defaultValue="LEAVE_DAY") String kind,@RequestParam(required=false) @DateTimeFormat(iso=DateTimeFormat.ISO.DATE) LocalDate date,
             @RequestParam(required=false) UUID predecessorRequestId,HttpServletRequest request){
         parameters(request,union(CONTEXT,Set.of("kind","date","predecessorRequestId")));
-        if(request.getParameter("kind")==null&&date==null&&predecessorRequestId==null)return apply(actor,year,"",page);
+        if(request.getParameter("kind")==null&&date==null&&predecessorRequestId==null)return apply(actor,year,"",page,null);
         var draft=new Draft(mode,kind,date,predecessorRequestId,null,null,false,false);service.validateNewContext(draft);
         return model(service.view(actor,new Filter(year,typeId,status,page,authoredPage),draft,null));
     }

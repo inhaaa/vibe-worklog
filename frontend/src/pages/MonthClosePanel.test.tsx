@@ -78,7 +78,9 @@ it('담당자만 월 상태를 조회하고 상태 조회가 실패해도 기존
   expect(edit().disabled).toBe(false);
   expect(all().disabled).toBe(false);
   expect(send.mock.calls.map(([url]) => url)).toEqual([path + '?month=2026-10', path + '?month=2026-10']);
-  fireEvent.change(screen.getByLabelText('조회 월'), { target: { value: '2026-09' } });
+  const month = screen.getByLabelText('조회 월') as HTMLInputElement;
+  month.form!.addEventListener('submit', event => event.preventDefault());
+  fireEvent.change(month, { target: { value: '2026-09' } });
   expect(button('회사 전체 마감 점검').disabled).toBe(true);
 });
 

@@ -35,3 +35,13 @@
 .attendance-period-status > * + * {
   margin-inline-start: .5rem;
 }
+
+.attendance-period-status > a.t-tag {
+  text-decoration: underline;
+  text-underline-offset: .15em;
+}
+
+.attendance-period-status > a.t-tag:focus-visible {
+  outline: 2px solid var(--t-focus);
+  outline-offset: 2px;
+}

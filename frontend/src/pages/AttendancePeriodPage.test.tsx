@@ -69,7 +69,9 @@ it('보이는 기간과 누락 조건을 URL에 유지하고 날짜 상세와 �
       today: '2026-11-17', from: '2026-10-01', to: '2026-10-31', missingOnly: true,
       rows: [{ workDate: '2026-10-26', scheduleKind: 'WORKDAY', startTime: '09:00:00', endTime: '18:00:00',
         inAt: '2026-10-26T00:00:00.543Z', outAt: null, recordStatus: 'MISSING', corrected: false,
-        pendingCorrection: false, workStatus: 'PENDING', actualWorkMillis: null, correctionSuggested: true }],
+        pendingCorrection: false, workStatus: 'PENDING', actualWorkMillis: null, correctionSuggested: true },
+      { workDate: '2026-10-27', scheduleKind: 'WORKDAY', inAt: null, outAt: null,
+        recordStatus: 'INVALID', workStatus: 'ABSENT', actualWorkMillis: null, correctionSuggested: true }],
     },
   }} />);
 
@@ -81,7 +83,11 @@ it('보이는 기간과 누락 조건을 URL에 유지하고 날짜 상세와 �
   expect((screen.getByLabelText('종료일') as HTMLInputElement).value).toBe('2026-10-31');
   expect((screen.getByRole('checkbox', { name: '출퇴근 누락만' }) as HTMLInputElement).checked).toBe(true);
   expect(screen.getByRole('link', { name: '2026-10-26' }).getAttribute('href')).toBe('/me/attendance?date=2026-10-26');
-  expect(screen.getByRole('link', { name: /정정 신청/ }).getAttribute('href')).toBe('/me/requests/correction?date=2026-10-26');
+  const correctionLink = screen.getByRole('link', { name: /2026-10-26 출퇴근 누락.*정정 신청/ });
+  expect(correctionLink.getAttribute('href')).toBe('/me/requests/apply?kind=ATTENDANCE_CORRECTION&date=2026-10-26&year=2026');
+  expect(correctionLink.textContent).toBe('출퇴근 누락');
+  expect(screen.getByRole('link', { name: /2026-10-27 확인 필요.*정정 신청/ }).textContent).toBe('확인 필요');
+  expect(screen.queryByText('정정 신청')).toBeNull();
   expect(screen.getByText('09:00:00')).toBeTruthy();
   expect(screen.getByText('확인 전')).toBeTruthy();
   expect(screen.queryByRole('button', { name: '출근 기록' })).toBeNull();
@@ -121,18 +127,24 @@ it('빠른 조회는 편집 중인 시작일과 누락 조건을 사용하고 �
   expect(oneMonth.hasAttribute('href')).toBe(false);
 });
 
-it('고른 시작일과 종료일을 수동 GET 조회에 제출한다', () => {
+it('고른 시작일과 종료일이 모두 유효하면 기간을 한 번 자동 조회한다', async () => {
   render(<WorkflowPages page="clock/period" csrf={csrf} reload={() => {}} data={{
     attendancePeriod: { today: '2026-11-17', from: '2026-11-11', to: '2026-11-17', missingOnly: false, rows: [] },
   }} />);
   const start = screen.getByLabelText('시작일');
+  const form = start.closest('form')!;
+  const submitted: FormData[] = [];
+  form.addEventListener('submit', event => {
+    event.preventDefault();
+    submitted.push(new FormData(form));
+  });
   fireEvent.change(start, { target: { value: '2026-12-01' } });
   fireEvent.change(screen.getByLabelText('종료일'), { target: { value: '2026-12-31' } });
-  const form = start.closest('form')!;
+  await Promise.resolve();
   expect(form.getAttribute('action')).toBe('/me/attendance');
   expect(form.method).toBe('get');
   expect(form.checkValidity()).toBe(true);
-  expect(Object.fromEntries(new FormData(form))).toEqual({ view: 'period', from: '2026-12-01', to: '2026-12-31' });
+  expect(submitted.map(data => Object.fromEntries(data))).toEqual([{ view: 'period', from: '2026-12-01', to: '2026-12-31' }]);
 });
 
 it('미래 근무일은 예정 시간만 표시하고 출퇴근 상태를 비워 둔다', () => {

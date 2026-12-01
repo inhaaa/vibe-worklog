@@ -13,15 +13,18 @@
   font-variant-numeric: tabular-nums;
 }
 
-#tna-app .t-worktime-week h3 {
-  margin: 0;
+#tna-app .t-worktime-week > header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2px 8px;
   padding: 8px 12px;
   border-bottom: 1px solid var(--g200);
   background: var(--g50);
-  color: var(--g900);
-  font-size: 14px;
-  font-weight: 700;
 }
+#tna-app .t-worktime-week h3 { margin: 0; color: var(--g900); font-size: 14px; font-weight: 700; }
+#tna-app .t-worktime-week small { color: var(--g700); font-size: 12px; }
 #tna-app .t-worktime-week dl { display: grid; gap: 4px; margin: 0; padding: 8px 12px 12px; font-size: 13px; }
 #tna-app .t-worktime-week dl > div { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 8px; min-height: 23px; }
 #tna-app .t-worktime-week dt { color: var(--g700); }

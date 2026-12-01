@@ -74,6 +74,14 @@ export function AttendanceTag({ label }: { label: string }) {
 
 const clock = (value: string | null) => value ? fmtDateTime(value).slice(11) : '-';
 
+function RecordStatus({ row, today }: { row: AttendancePeriod['rows'][number]; today: string }) {
+  if (row.workDate > today) return '-';
+  const { className, label } = recordBadges[row.recordStatus];
+  if (!row.correctionSuggested) return <span className={className}>{label}</span>;
+  return <a className={className} href={`/me/requests/apply?kind=ATTENDANCE_CORRECTION&date=${row.workDate}&year=${row.workDate.slice(0, 4)}`}
+    aria-label={`${row.workDate} ${label} · 정정 신청`} title="출퇴근 정정 신청">{label}</a>;
+}
+
 export function AttendancePeriodFilter({ model, error }: {
   model: Pick<AttendancePeriod, 'today' | 'from' | 'to' | 'missingOnly'>; error?: string;
 }) {
@@ -131,9 +139,9 @@ export function AttendancePeriodPage({ model, error, showHeader = true }: {
             <td role="cell" data-label="출근">{clock(row.inAt)}</td>
             <td role="cell" data-label="퇴근">{clock(row.outAt)}</td>
             <td role="cell" data-label="상태" className="attendance-period-status">
-              {row.workDate > today ? '-' : <span className={recordBadges[row.recordStatus].className}>{recordBadges[row.recordStatus].label}</span>}
+              <RecordStatus row={row} today={today} />
               {row.corrected && <span className="t-tag blue">정정 반영</span>}{row.pendingCorrection && <span className="t-tag amber">정정 대기</span>}
-              {row.correctionSuggested && <a href={`/me/requests/correction?date=${row.workDate}`} aria-label={`${row.workDate} 정정 신청`}>정정 신청</a>}</td>
+            </td>
             <td role="cell" data-label="실근로">{row.workStatus === 'PENDING' ? '확인 전'
               : row.workStatus === 'STALE' ? '- (재집계 필요)' : duration(row.actualWorkMillis)}</td>
             <td role="cell" data-label="근태">{row.attendanceLabel ? <AttendanceTag label={row.attendanceLabel} /> : '-'}</td>
