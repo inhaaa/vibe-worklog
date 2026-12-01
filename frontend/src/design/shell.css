@@ -144,19 +144,18 @@
 .t-app-shell[data-sidebar-collapsed="true"] .t-sidebar { display: none; }
 .t-app-shell[data-sidebar-collapsed="true"] .t-topbar .t-brand-button { display: inline-flex; align-items: center; gap: 8px; color: var(--g900); font-weight: 800; text-decoration: none; }
 .t-app-shell[data-sidebar-collapsed="true"] .t-topbar .t-brand-sub { display: none; }
-.t-navigation-tools { display: flex; justify-content: flex-end; padding: 0 0 8px; }
+.t-navigation-tools { display: flex; justify-content: flex-end; padding: 0 0 4px; }
 .t-navigation-tools button {
-  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-  min-inline-size: 108px; min-height: 32px; padding: 0 9px;
-  border: 1px solid var(--brand-tint-2); border-radius: var(--r-ctl);
-  background: var(--brand-tint); color: var(--brand-ink); cursor: pointer;
-  font: 600 12.5px/1.2 var(--font-ui); -webkit-tap-highlight-color: transparent;
+  display: inline-grid; place-items: center; width: 40px; height: 40px; padding: 0;
+  border: 0; border-radius: var(--r-pop);
+  background: var(--g50); color: var(--g700); cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
 }
-.t-navigation-tool-icon { width: 17px; height: 17px; flex: none; }
-.t-navigation-tools button:is(:hover, :active) { background: var(--brand-tint-2); }
+.t-navigation-tool-icon { width: 20px; height: 20px; }
+.t-navigation-tools button:is(:hover, :active) { background: var(--brand-tint); color: var(--brand-ink); }
 .t-navigation-tools button:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
 @media (max-width: 960px), (pointer: coarse) {
-  .t-navigation-tools button { min-height: 44px; }
+  .t-navigation-tools button { width: 44px; height: 44px; }
 }
 
 @media (max-width: 960px) {

@@ -33,14 +33,13 @@ export function WorkspaceNavigation({ roles, page, data, pathname = location.pat
   const allOpen = groupIds.every(id => open.includes(id));
   const toolLabel = allOpen ? '모두 접기' : '모두 펼치기';
   const toolIcon = allOpen
-    ? 'M4 6h9M4 12h9M4 18h9M18 19V5m-3 3 3-3 3 3'
-    : 'M4 6h9M4 12h9M4 18h9M18 5v14m-3-3 3 3 3-3';
+    ? 'M4 5h9 M4 12h9 M4 19h9 M16 6l2 2 2-2 M16 18l2-2 2 2'
+    : 'M4 8h9 M4 12h9 M4 16h9 M16 7l2-2 2 2 M16 17l2 2 2-2';
   return (
     <nav className="t-workspace-navigation" aria-label="업무 메뉴">
       {groups.length > 0 && <div className="t-navigation-tools">
-        <button type="button" onClick={() => setOpen(allOpen ? [] : groupIds)}>
+        <button type="button" aria-label={toolLabel} title={toolLabel} onClick={() => setOpen(allOpen ? [] : groupIds)}>
           <NavigationIcon path={toolIcon} className="t-navigation-tool-icon" />
-          {toolLabel}
         </button>
       </div>}
       {groups.map(group => (

@@ -50,11 +50,14 @@ describe('업무 트리', () => {
     const toggles = () => screen.getAllByRole('button').filter(button => button.hasAttribute('aria-expanded'));
     const button = screen.getByRole('button', { name: '모두 펼치기' });
     const expandIcon = button.querySelector('path')?.getAttribute('d');
+    expect(button.textContent?.trim()).toBe('');
+    expect(button.getAttribute('title')).toBe('모두 펼치기');
     expect(screen.queryByRole('button', { name: '모두 접기' })).toBeNull();
     fireEvent.click(button);
     expect(toggles().every(button => button.getAttribute('aria-expanded') === 'true')).toBe(true);
     expect(screen.getByRole('link', { name: '근태 집계·Excel' })).toBeTruthy();
     expect(screen.getByRole('button', { name: '모두 접기' })).toBe(button);
+    expect(button.getAttribute('title')).toBe('모두 접기');
     expect(button.querySelector('path')?.getAttribute('d')).not.toBe(expandIcon);
 
     fireEvent.click(screen.getByRole('button', { name: '근태관리' }));
