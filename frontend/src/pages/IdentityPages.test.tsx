@@ -53,6 +53,9 @@ it('인사정보 7개 탭을 읽기 전용으로 표시하고 키보드로 이�
   expect(view.container.textContent).not.toContain('개인 정보와 입사 정보를 한눈에 확인하세요.');
   expect(view.getByRole('tabpanel').textContent).toContain('인정경력');
   expect(view.getByRole('tabpanel').textContent).toContain('2026-10-01');
+  const groups = within(view.getByRole('tabpanel')).getAllByRole('region');
+  expect(groups.map(group => group.getAttribute('data-info-group'))).toEqual(['identity', 'employment', 'additional']);
+  expect(groups.every(group => group.closest('.t-my-profile'))).toBe(true);
   fireEvent.keyDown(tabs[0], { key: 'ArrowRight' });
   expect(tabs[1].getAttribute('aria-selected')).toBe('true');
   expect(view.getByRole('tabpanel').textContent).toContain('등록된 발령내역이 없습니다.');

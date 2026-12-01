@@ -188,6 +188,17 @@ a.t-attendance-request-option:is(:hover, :focus-visible) { background: var(--g50
 .t-personal-group h3 { display: flex; align-items: center; gap: 6px; margin: 0 0 8px; color: var(--g900); font: 700 13px/1.4 var(--font-ui); }
 .t-personal-group-icon { display: inline-grid; place-items: center; width: auto; height: auto; padding: 0; border: 0; border-radius: 0; background: transparent; color: var(--g600); }
 .t-personal-group-icon svg { width: 15px; height: 15px; }
+.t-my-profile [data-info-group="identity"] { --profile-group-tint: var(--ev-work); --profile-group-ink: var(--ev-work-ink); }
+.t-my-profile [data-info-group="employment"] { --profile-group-tint: var(--ev-leave); --profile-group-ink: var(--ev-leave-ink); }
+.t-my-profile [data-info-group="additional"] { --profile-group-tint: var(--ev-off); --profile-group-ink: var(--ev-off-ink); }
+.t-my-profile :is([data-info-group="identity"], [data-info-group="employment"], [data-info-group="additional"]) h3 {
+  width: fit-content;
+  padding: 3px 8px;
+  border-radius: var(--r-ctl);
+  background: var(--profile-group-tint);
+  color: var(--profile-group-ink);
+}
+.t-my-profile .t-personal-group-icon { color: var(--profile-group-ink, var(--g600)); }
 .t-personal-group .wl-info-grid { padding: 10px 0 0; border-top: 1px solid var(--g200); }
 .wl-info-grid dd[data-empty] { color: var(--g600); font-weight: 500; }
 .t-personal-empty { padding: 24px 12px; border: 0; background: transparent; color: var(--g600); font-size: 13px; text-align: center; }

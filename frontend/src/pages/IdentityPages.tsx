@@ -150,10 +150,10 @@ function ProfilePage({ details, identity }: {
   identity: { employeeName: string; joinedOn: string; birthDate?: string | null };
 }) {
   return (
-    <>
+    <div className="t-my-profile">
       <PageHeader title="내 정보" />
       {details && <PersonalDetailsTabs model={details} identity={identity} />}
-    </>
+    </div>
   );
 }
 function CompanyAttendancePage({ model: m, canViewCheckout }: { model: CompanyAttendance; canViewCheckout: boolean }) {

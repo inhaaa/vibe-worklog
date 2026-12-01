@@ -59,7 +59,7 @@ function Info({ values }: { values: [string, string | number | null | undefined]
 }
 function InfoGroup({ title, icon, values }: { title: string; icon: keyof typeof sheetIcons; values: [string, string | number | null | undefined][] }) {
   const titleId = useId();
-  return <section className="t-personal-group" aria-labelledby={titleId}>
+  return <section className="t-personal-group" data-info-group={icon} aria-labelledby={titleId}>
     <h3 id={titleId}>
       <span className="t-personal-group-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d={sheetIcons[icon]} /></svg></span>
       {title}
