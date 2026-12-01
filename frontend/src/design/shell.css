@@ -148,11 +148,11 @@
 .t-navigation-tools button {
   display: inline-grid; place-items: center; width: 40px; height: 40px; padding: 0;
   border: 0; border-radius: var(--r-pop);
-  background: var(--g50); color: var(--g700); cursor: pointer;
+  background: transparent; color: var(--g700); cursor: pointer;
   -webkit-tap-highlight-color: transparent;
 }
-.t-navigation-tool-icon { width: 16px; height: 16px; }
-.t-navigation-tools button:is(:hover, :active) { background: var(--brand-tint); color: var(--brand-ink); }
+.t-navigation-tool-icon { width: 14px; height: 14px; }
+.t-navigation-tools button:is(:hover, :active) { color: var(--brand-ink); }
 .t-navigation-tools button:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
 @media (max-width: 960px), (pointer: coarse) {
   .t-navigation-tools button { width: 44px; height: 44px; }
