@@ -274,25 +274,25 @@
   #tna-app .t-personnel-tabs [role="tab"]:last-child { grid-column: span 2; }
   #tna-app .t-personnel-tabpanel { padding: var(--space-md); }
   #tna-app .t-private-personnel .t-person-info { column-gap: var(--space-md); }
-  #tna-app .t-personal-table :is(table, tbody) { display: block; }
-  #tna-app .t-personal-table thead {
+  #tna-app .t-personal-table:not(.t-sheet-compact) :is(table, tbody) { display: block; }
+  #tna-app .t-personal-table:not(.t-sheet-compact) thead {
     position: absolute;
     width: 1px;
     height: 1px;
     overflow: hidden;
     clip-path: inset(50%);
   }
-  #tna-app .t-personal-table tbody tr {
+  #tna-app .t-personal-table:not(.t-sheet-compact) tbody tr {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: var(--space-sm);
     padding-block: var(--space-md);
     border-bottom: 1px solid var(--personal-line);
   }
-  #tna-app .t-personal-table tbody tr:first-child { border-top: 1px solid var(--personal-line); }
-  #tna-app .t-personal-table tbody tr td { display: block; padding: 0; border: 0; }
-  #tna-app .t-personal-table td:is(:first-child, [data-label="상세"]) { grid-column: 1 / -1; }
-  #tna-app .t-personal-table td::before {
+  #tna-app .t-personal-table:not(.t-sheet-compact) tbody tr:first-child { border-top: 1px solid var(--personal-line); }
+  #tna-app .t-personal-table:not(.t-sheet-compact) tbody tr td { display: block; padding: 0; border: 0; }
+  #tna-app .t-personal-table:not(.t-sheet-compact) td:is(:first-child, [data-label="상세"]) { grid-column: 1 / -1; }
+  #tna-app .t-personal-table:not(.t-sheet-compact) td::before {
     display: block;
     margin-bottom: var(--space-2xs);
     color: var(--personal-muted);

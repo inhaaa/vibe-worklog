@@ -107,14 +107,14 @@ export function PersonalDetailsTabs({ model: m, identity, selectedTab, onSelectT
       </div>
     </div>
     <div role="tabpanel" id={`${id}-panel`} aria-labelledby={`${id}-tab-${tab}`} tabIndex={0} className="t-personnel-tabpanel">
-      <div className="t-personal-panel-heading"><div><h2>{tabs[tab]}</h2></div>
+      <div className={`t-personal-panel-heading${tab === 1 ? ' t-sheet-compact-narrow' : ''}`}><div><h2>{tabs[tab]}</h2></div>
         {tab > 0 && tab < 6 && <span className="t-personal-count">총 {tab === 1 ? m.appointments.length : entries.length}건</span>}
         {actions && <div className="t-personnel-tab-actions">{actions}</div>}
       </div>
       {editor}
       {tab === 0 && <>
         <div className="t-personal-groups">
-          <InfoGroup title="신원 정보" icon="identity" values={[
+          <InfoGroup title="정보" icon="identity" values={[
             ['한글성명', identity.employeeName], ['영문성명', f.englishName], ['생년월일', identity.birthDate], ['휴대전화', f.mobilePhone],
           ]} />
           <InfoGroup title="입사 정보" icon="employment" values={[
@@ -126,7 +126,20 @@ export function PersonalDetailsTabs({ model: m, identity, selectedTab, onSelectT
           ]} />
         </div>
       </>}
-      {tab === 1 && (m.appointments.length ? <div className="t-personal-table"><table aria-label="발령내역"><thead><tr><th scope="col">발령일</th><th scope="col">종료일 (미포함)</th><th scope="col">소속</th></tr></thead><tbody>{m.appointments.map(a => <tr key={a.id}><td data-label="발령일">{a.validFrom}</td><td data-label="종료일 (미포함)">{a.validTo ?? <span className="t-personal-current">{today && a.validFrom > today ? '예정' : '현재'}</span>}</td><td data-label="소속"><strong>{a.organizationName}</strong>{a.initial && <> <span className="t-tag blue">입사</span></>}</td></tr>)}</tbody></table></div> : <EmptyDetails title={tabs[tab]} />)}
+      {tab === 1 && (m.appointments.length ? (
+        <div className="t-personal-table t-sheet-compact t-sheet-compact-narrow" role="region" aria-label="발령내역 표" tabIndex={0}>
+          <table aria-label="발령내역">
+            <thead><tr><th scope="col">발령일</th><th scope="col">종료일 (미포함)</th><th scope="col">소속</th></tr></thead>
+            <tbody>{m.appointments.map(appointment => (
+              <tr key={appointment.id}>
+                <td>{appointment.validFrom}</td>
+                <td>{appointment.validTo ?? <span className="t-personal-current">{today && appointment.validFrom > today ? '예정' : '현재'}</span>}</td>
+                <td><strong>{appointment.organizationName}</strong>{appointment.initial && <> <span className="t-tag blue">입사</span></>}</td>
+              </tr>
+            ))}</tbody>
+          </table>
+        </div>
+      ) : <EmptyDetails title={tabs[tab]} />)}
       {tab >= 2 && tab <= 5 && (entries.length ? <div className="t-personal-table"><table aria-label={tabs[tab]}><thead><tr><th scope="col">항목</th><th scope="col">상세</th><th scope="col">적용일</th><th scope="col">종료일</th><th scope="col">이력 버전</th></tr></thead><tbody>{entries.map(e => <tr key={e.id}><td data-label="항목"><strong>{e.title}</strong></td><td data-label="상세">{display(e.detail?.replace(/^\[worklog:personnel-v1\] /, ''))}</td><td data-label="적용일">{e.effectiveFrom}</td><td data-label="종료일">{display(e.effectiveTo)}</td><td data-label="이력 버전"><span className="t-personal-version">{e.revision}</span></td></tr>)}</tbody></table></div> : <EmptyDetails title={tabs[tab]} />)}
       {tab === 6 && <div className="t-personal-groups">
         <InfoGroup title="주소 정보" icon="address" values={[

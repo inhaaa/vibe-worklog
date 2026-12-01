@@ -377,11 +377,34 @@ describe('연도별 본인 현황과 모달 신청',()=>{
   const view=render(<App initial={envelope({requests:[request,{...request,id:'correction-1',kind:'ATTENDANCE_CORRECTION',reason:'퇴근 누락'}],hasNext:true})}/>);
   fireEvent.change(view.getByRole('searchbox',{name:'현재 페이지 신청 검색'}),{target:{value:'퇴근 누락'}});
   const board=view.getByRole('region',{name:'내 대상 신청 이력'});
-  expect(within(board).queryByRole('link',{name:'종일 연차'})).toBeNull();
-  expect(within(board).getByRole('link',{name:'출퇴근·휴게 정정'})).toBeTruthy();
+  expect(within(board).queryByRole('link',{name:'종일 연차 상세'})).toBeNull();
+  expect(within(board).getByRole('link',{name:'출퇴근·휴게 정정 상세'})).toBeTruthy();
+  expect(within(board).queryByText('퇴근 누락')).toBeNull();
   expect(view.getByText('3일')).toBeTruthy();
   expect(within(view.getByRole('search',{name:'연도별 근태 조회'})).getByLabelText('상태')).toBeTruthy();
   expect(view.getByRole('navigation',{name:'내 신청 페이지'}).querySelector('a')?.getAttribute('href')).toContain('year=2026');
+ });
+ it('이력 표는 신청 정보와 현재 상태를 한 줄에 표시한다',()=>{
+  const view=render(<App initial={envelope({
+   requests:[{...request,toDate:request.fromDate,quantityDays:1,status:'APPROVED',effectStatus:'EFFECTIVE',reason:'상세에서 확인할 사유'}],
+   authoredRequests:[{...request,id:'proxy',targetEmployeeName:'대리 대상',status:'APPROVED',effectStatus:'CANCELED'},
+    {...request,id:'correction',kind:'ATTENDANCE_CORRECTION',toDate:request.fromDate,status:'APPROVED',effectStatus:'SUPERSEDED'},
+    {...request,id:'pending',currentStep:2,totalSteps:3}],
+  })}/>);
+  const own=within(view.getByRole('region',{name:'내 대상 신청 이력'}));
+  expect(own.getAllByRole('cell').map(cell=>cell.textContent?.trim())).toEqual([
+   '종일 연차 · 합성 직원','2026-11-01 · 1일','합성 조직장','승인','상세',
+  ]);
+  expect(own.getByRole('table').closest('.t-sheet-compact')).toBeTruthy();
+  expect(own.queryByRole('navigation',{name:'내 신청 페이지'})).toBeNull();
+  expect(own.getAllByRole('link',{name:/종일 연차/}).map(link=>link.getAttribute('href'))).toEqual(['/requests/request-1']);
+  const authored=within(view.getByRole('region',{name:'내가 대리 작성한 이력'}));
+  expect(authored.getByRole('table').closest('.t-sheet-compact')).toBeTruthy();
+  expect(authored.getAllByRole('cell').map(cell=>cell.textContent?.trim())).toEqual([
+   '종일 연차 · 대리 대상','2026-11-01 ~ 2026-11-02 · 2일','합성 조직장','취소 완료','상세',
+   '출퇴근·휴게 정정 · 합성 직원','2026-11-01','합성 조직장','후속 정정으로 대체','상세',
+   '종일 연차 · 합성 직원','2026-11-01 ~ 2026-11-02 · 2일','합성 조직장','결재 대기 · 2/3단계','상세',
+  ]);
  });
  it('정정 동작은 한글 문구로 표시하며 KEEP·SET·CLEAR 전송값을 보존한다',()=>{
   const view=render(<App initial={envelope({}, {...compose,kind:'ATTENDANCE_CORRECTION'})}/>);
@@ -596,6 +619,7 @@ describe('연도별 본인 현황과 모달 신청',()=>{
   const view=render(<App initial={envelope({requests:[{...request,status:'REJECTED'}],authoredRequests:[{...request,id:'proxy',status:'WITHDRAWN'}]})}/>);
   const links=view.getAllByRole('link',{name:'재신청'});expect(links).toHaveLength(1);
   expect(links[0].getAttribute('href')).toContain('year=2026');expect(links[0].getAttribute('href')).toContain('predecessorRequestId=request-1');
+  expect(within(links[0].closest('td')!).getByRole('link',{name:'종일 연차 상세'})).toBeTruthy();
  });
  it('native dialog 미지원 환경에는 같은 일반 작성 폼을 표시한다',()=>{
   Object.defineProperty(HTMLDialogElement.prototype,'showModal',{configurable:true,value:undefined});

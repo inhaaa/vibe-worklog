@@ -181,7 +181,9 @@ describe('신청 공통 모달 통합', () => {
     const receipt = within(await screen.findByRole('status',{name:'신청 접수 결과'}));
     expect(receipt.getByText('신청을 접수했습니다.')).toBeTruthy();
     expect(receipt.getByRole('link',{name:'생성한 신청 상세'}).getAttribute('href')).toBe('/requests/created-request');
-    expect(within(screen.getByRole('region',{name:'내 대상 신청 이력'})).getByText('합성 휴가')).toBeTruthy();
+    const history = within(screen.getByRole('region',{name:'내 대상 신청 이력'}));
+    expect(history.getByRole('link',{name:'종일 연차 상세'}).getAttribute('href')).toBe('/requests/created-request');
+    expect(history.queryByText('합성 휴가')).toBeNull();
     expect(screen.getByText('4일')).toBeTruthy();
     expect(fetcher).toHaveBeenCalledTimes(4);
     expect(String(fetcher.mock.calls[2][0])).toContain('/me/requests/leave');

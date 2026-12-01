@@ -17,8 +17,8 @@ it('기본사항과 연락처는 화면 제목에 연결된 용어·값 목록�
   const view = render(<PersonalDetailsTabs model={{ ...model, form: {
     ...model.form, englishName: 'Synthetic Employee', address: '합성 주소', addressDetail: '테스트 동', contactEmail: 'synthetic@example.test',
   } }} identity={{ employeeName: '합성사원', joinedOn: '2026-01-01' }} />);
-  const identity = view.getByRole('region', { name: '신원 정보' });
-  const heading = within(identity).getByRole('heading', { name: '신원 정보', level: 3 });
+  const identity = view.getByRole('region', { name: '정보' });
+  const heading = within(identity).getByRole('heading', { name: '정보', level: 3 });
   expect(identity.getAttribute('aria-labelledby')).toBe(heading.id);
   const term = within(identity).getByText('영문성명', { selector: 'dt' });
   expect(term.nextElementSibling).toBe(within(identity).getByText('Synthetic Employee'));
@@ -32,10 +32,13 @@ it('기본사항과 연락처는 화면 제목에 연결된 용어·값 목록�
   expect(view.getByRole('region', { name: '연락 정보' }).textContent).toContain('synthetic@example.test');
 });
 
-it('이력 탭은 해당 구분의 기록과 건수를 보여주며 발령 종료일의 의미를 보존한다', () => {
+it('발령내역은 폭을 제한한 표에서 스크롤할 수 있으며 이력 탭의 기록과 건수를 보여준다', () => {
   const view = render(<PersonalDetailsTabs model={model} identity={{ employeeName: '합성사원', joinedOn: '2026-01-01' }} />);
   fireEvent.click(view.getByRole('tab', { name: '발령내역' }));
-  const appointments = view.getByRole('table', { name: '발령내역' });
+  const sheet = view.getByRole('region', { name: '발령내역 표' });
+  expect(sheet.tabIndex).toBe(0);
+  expect(sheet.matches('.t-sheet-compact.t-sheet-compact-narrow')).toBe(true);
+  const appointments = within(sheet).getByRole('table', { name: '발령내역' });
   expect(within(appointments).getByRole('columnheader', { name: '종료일 (미포함)' })).toBeTruthy();
   expect(within(appointments).getByText('현재')).toBeTruthy();
   expect(view.getByText('총 1건')).toBeTruthy();

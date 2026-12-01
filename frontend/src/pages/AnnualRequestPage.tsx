@@ -15,7 +15,8 @@ import { Notice } from '../components/Notice';
 import { leavePartNames, requestKindName } from './leavePart';
 import { useLeaveTypes } from './useLeaveTypes';
 
-const statusName = (status: string) => ({ PENDING: '결재 대기', APPROVED: '승인', REJECTED: '반려', WITHDRAWN: '철회' }[status] ?? status);
+const statusName = (status: string) => ({ PENDING: '결재 대기', APPROVED: '승인', REJECTED: '반려', WITHDRAWN: '철회', CANCELED: '취소 완료', SUPERSEDED: '후속 정정으로 대체' }[status] ?? status);
+const currentRequestStatus = (row: RequestView) => row.effectStatus === 'CANCELED' || row.effectStatus === 'SUPERSEDED' ? row.effectStatus : row.status;
 const actionName = (action: string) => ({ KEEP: '유지', SET: '시각 수정', CLEAR: '누락으로 정정' }[action] ?? '확인 필요');
 const hidden = (name: string, value: string | number | boolean | null | undefined) => <input type="hidden" name={name} value={value == null ? '' : String(value)} />;
 function RequestIcon({ kind }: { kind: 'CLOSE' | ComposeView['kind'] }) {
@@ -28,21 +29,36 @@ function url(path: string, values: Record<string, string | number | null | undef
   for (const [key, value] of Object.entries(values)) if (value != null && value !== '') query.set(key, String(value));
   return `${path}?${query}`;
 }
-function RequestTable({ rows, year, canResubmit=[] }: { rows: RequestView[]; year?: number; canResubmit?: string[] }) {
-  return <div className="table-scroll t-request-board"><table className="t-annual-table"><thead><tr><th>신청 유형·대상</th><th>원신청 기간·일수</th><th>결재 진행</th><th>현재 상태</th><th>상세</th></tr></thead><tbody>
-    {rows.map(row => <tr key={row.id}>
-      <td data-label="신청 유형·대상"><a className="t-request-title" href={`/requests/${row.id}`}>{requestKindName(row.kind, row.leavePart, row.companyLeaveName)}</a><small>{row.targetEmployeeName}</small>{row.reason&&<p className="t-request-reason">{row.reason}</p>}</td>
-      <td data-label="기간·일수"><span>{fmtDate(row.fromDate)}</span><small>{row.fromDate !== row.toDate && `~ ${fmtDate(row.toDate)} · `}{(row.kind === 'LEAVE_DAY' || row.kind === 'CANCEL_LEAVE') && `${row.quantityDays}일`}</small></td>
-      <td data-label="결재 진행"><span>{row.approverName || '담당 미지정'}</span><small>{row.status==='PENDING' ? (row.totalSteps ? `${row.currentStep}/${row.totalSteps}단계 결재 중` : '담당자 검토 대기') : '처리된 신청'}</small></td>
-      <td data-label="현재 상태"><span className={`t-request-status t-request-status-${row.status.toLowerCase()}`}>{statusName(row.status)}</span><small>{row.effectStatus === 'EFFECTIVE' ? '현재 효력 유효' : row.effectStatus === 'CANCELED' ? '취소 완료' : row.effectStatus === 'SUPERSEDED' ? '후속 정정으로 대체' : '효력 없음'}</small></td>
-      <td data-label="상세"><a className="t-request-detail" href={`/requests/${row.id}`} aria-label={`${requestKindName(row.kind, row.leavePart, row.companyLeaveName)} 상세`}>상세 보기 </a>{year&&canResubmit.includes(row.id)&&['REJECTED','WITHDRAWN'].includes(row.status)&&['LEAVE_DAY','ATTENDANCE_CORRECTION'].includes(row.kind)&&<a className="t-request-resubmit" href={url('/me/requests/new',{year,kind:row.kind,date:row.fromDate,predecessorRequestId:row.id})}>재신청</a>}</td>
-    </tr>)}
-  </tbody></table>{!rows.length && <div className="t-request-empty"><span aria-hidden="true">▤</span><p>조회 조건에 맞는 신청이 없습니다.</p><small>연도·유형·상태 또는 현재 페이지 검색을 확인해 주세요.</small></div>}</div>;
+function RequestTable({ label, rows, year, canResubmit = [] }: { label: string; rows: RequestView[]; year?: number; canResubmit?: string[] }) {
+  return <div className="table-scroll t-request-board t-sheet-compact" role="region" aria-label={label} tabIndex={0}>
+    <table>
+      <thead><tr><th scope="col">신청 유형·대상</th><th scope="col">원신청 기간·일수</th><th scope="col">결재자</th><th scope="col">현재 상태</th><th scope="col">상세</th></tr></thead>
+      <tbody>{rows.length ? rows.map(row => {
+        const kind = requestKindName(row.kind, row.leavePart, row.companyLeaveName);
+        const status = currentRequestStatus(row);
+        const step = status === 'PENDING' && row.currentStep && (row.totalSteps ?? 0) > 1 ? ` · ${row.currentStep}/${row.totalSteps}단계` : '';
+        const period = row.fromDate === row.toDate ? fmtDate(row.fromDate) : `${fmtDate(row.fromDate)} ~ ${fmtDate(row.toDate)}`;
+        const days = row.kind === 'LEAVE_DAY' || row.kind === 'CANCEL_LEAVE' ? ` · ${row.quantityDays}일` : '';
+        const resubmittable = year && canResubmit.includes(row.id) && ['REJECTED', 'WITHDRAWN'].includes(row.status) && ['LEAVE_DAY', 'ATTENDANCE_CORRECTION'].includes(row.kind);
+        return <tr key={row.id}>
+          <td>{kind} · {row.targetEmployeeName}</td>
+          <td>{period}{days}</td>
+          <td>{row.approverName || '미지정'}</td>
+          <td><span className={`t-request-status t-request-status-${status.toLowerCase()}`}>{statusName(status)}{step}</span></td>
+          <td><span className="t-request-row-actions">
+            <a className="t-request-detail" href={`/requests/${row.id}`} aria-label={`${kind} 상세`}>상세</a>
+            {resubmittable && <a className="t-request-resubmit" href={url('/me/requests/new', { year, kind: row.kind, date: row.fromDate, predecessorRequestId: row.id })}>재신청</a>}
+          </span></td>
+        </tr>;
+      }) : <tr><td colSpan={5} className="t-request-empty">조회 조건에 맞는 신청이 없습니다.</td></tr>}</tbody>
+    </table>
+  </div>;
 }
 function Pages({ annual: a, authored = false }: { annual: AnnualView; authored?: boolean }) {
   const page = authored ? a.authoredPage : a.page, next = authored ? a.authoredHasNext : a.hasNext;
+  if (page === 0 && !next) return null;
   const values = { year: a.year, typeId: a.typeId, status: a.status, page: a.page, authoredPage: a.authoredPage };
-  return <nav className="actions pagination" aria-label={authored ? '대리 작성 페이지' : '내 신청 페이지'}><span>{page + 1}페이지 · 최대 50건</span>{page > 0 && <a href={url('/me/requests', { ...values, [authored ? 'authoredPage' : 'page']: page - 1 })}>이전</a>}{next && <a href={url('/me/requests', { ...values, [authored ? 'authoredPage' : 'page']: page + 1 })}>다음</a>}</nav>;
+  return <nav className="actions pagination" aria-label={authored ? '대리 작성 페이지' : '내 신청 페이지'}><span>{page + 1}페이지</span>{page > 0 && <a href={url('/me/requests', { ...values, [authored ? 'authoredPage' : 'page']: page - 1 })}>이전</a>}{next && <a href={url('/me/requests', { ...values, [authored ? 'authoredPage' : 'page']: page + 1 })}>다음</a>}</nav>;
 }
 function useUnload(dirty: boolean) {
   useEffect(() => {
@@ -361,7 +377,7 @@ function Annual({ model: m, submitting, admin }: { model: AnnualModel; submittin
   const a=m.annual, [open,setOpen]=useState(Boolean(m.compose)), trigger=useRef<HTMLAnchorElement>(null);
   const [search,setSearch]=useState('');
   const query=search.trim().toLocaleLowerCase('ko-KR');
-  const requests=query?a.requests.filter(row=>[requestKindName(row.kind,row.leavePart,row.companyLeaveName),row.targetEmployeeName,row.reason,row.fromDate,row.toDate,statusName(row.status),row.approverName].some(value=>value?.toLocaleLowerCase('ko-KR').includes(query))):a.requests;
+  const requests=query?a.requests.filter(row=>[requestKindName(row.kind,row.leavePart,row.companyLeaveName),row.targetEmployeeName,row.reason,row.fromDate,row.toDate,statusName(row.status),statusName(currentRequestStatus(row)),row.approverName].some(value=>value?.toLocaleLowerCase('ko-KR').includes(query))):a.requests;
   const missing=a.coverage==='NO_REGISTERED_DATA';
   const annualTypeId = a.types.find(type => type.systemKind === 'ANNUAL_LEAVE')?.id;
   const summaryKindName = ({ typeId, kind }: TypeSummary) => {
@@ -387,8 +403,8 @@ function Annual({ model: m, submitting, admin }: { model: AnnualModel; submittin
     <dl className="t-request-balance-basis">{metrics.slice(4).map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
     {a.unknownBucketCount>0&&<p className="notice">귀속 미확인 묶음 {a.unknownBucketCount}개. 기준일의 연도를 귀속연도로 추정하지 않습니다. 담당자의 근거 확인이 필요합니다.</p>}
     <Form action="/me/requests" method="get" className="wl-querybar t-annual-filters" role="search" aria-label="연도별 근태 조회"><div className="t-request-filter-field"><label htmlFor="annual-year">조회 연도</label><input id="annual-year" className="t-input" name="year" type="number" min="1900" max="9998" defaultValue={a.year} required /></div><div className="t-request-filter-field"><label htmlFor="annual-type-filter">근태유형</label><select id="annual-type-filter" name="typeId" className="t-select" defaultValue={a.typeId??''}><option value="">전체 유형</option>{a.types.map(type=><option key={type.id} value={type.id}>{type.name}{!type.supported?' (신청 미지원)':''}</option>)}</select></div><div className="t-request-filter-field"><label htmlFor="annual-status">상태</label><select id="annual-status" name="status" className="t-select" defaultValue={a.status}><option value="">전체 상태</option>{['PENDING','APPROVED','REJECTED','WITHDRAWN'].map(status=><option key={status} value={status}>{statusName(status)}</option>)}</select></div><div className="wl-querybar-actions"><button className="t-btn wl-query-submit">조회</button></div></Form>
-    <section className="wl-section" aria-labelledby="annual-request-history"><header className="t-request-list-head"><div><h2 id="annual-request-history">내 대상 신청 이력</h2></div><label className="t-request-list-search">현재 페이지 신청 검색<input aria-label="현재 페이지 신청 검색" className="t-input" type="search" value={search} placeholder="유형, 사유, 날짜 검색" onChange={event=>setSearch(event.target.value)}/><span>불러온 최대 50건에서 검색</span></label></header><RequestTable rows={requests} year={a.year} canResubmit={a.canResubmitRequestIds ?? []}/><Pages annual={a}/></section>
-    {(admin || a.authoredRequests.length > 0) && <section className="wl-section"><h2>내가 대리 작성한 이력</h2><RequestTable rows={a.authoredRequests}/><Pages annual={a} authored/></section>}
+    <section className="wl-section t-sheet-compact" aria-labelledby="annual-request-history"><header className="t-request-list-head"><h2 id="annual-request-history">내 대상 신청 이력</h2><label className="t-request-list-search">현재 페이지 신청 검색<input className="t-input" type="search" value={search} placeholder="유형, 사유, 날짜 검색" onChange={event=>setSearch(event.target.value)}/></label></header><RequestTable label="신청 이력 표" rows={requests} year={a.year} canResubmit={a.canResubmitRequestIds ?? []}/><Pages annual={a}/></section>
+    {(admin || a.authoredRequests.length > 0) && <section className="wl-section t-sheet-compact" aria-labelledby="annual-authored-history"><h2 id="annual-authored-history">내가 대리 작성한 이력</h2><RequestTable label="대리 작성 이력 표" rows={a.authoredRequests}/><Pages annual={a} authored/></section>}
     <section className="wl-section"><h2 id="annual-bucket-summary">연차 묶음·귀속 정보</h2>
       <div className="table-scroll t-annual-summary-scroll"><table className="t-annual-summary-table" role="table" aria-labelledby="annual-bucket-summary">
         <thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">귀속</th><th scope="col" role="columnheader">사용 가능 기간</th><th scope="col" role="columnheader">현재 잔액</th><th scope="col" role="columnheader">오늘 사용 가능</th><th scope="col" role="columnheader">확인 상태·근거</th></tr></thead>

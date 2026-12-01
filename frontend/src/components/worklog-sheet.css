@@ -45,6 +45,11 @@
   width: 100%; min-width: 0; overflow: hidden; line-height: normal;
 }
 .w-sheet-grid .ag-root-wrapper { border: 0; border-top: 2px solid var(--g800); border-bottom: 1px solid var(--g200); border-radius: 0; }
+.t-sheet-compact .w-sheet-grid.ag-theme-quartz {
+  --ag-auto-height-min-body-height: 52px;
+  --ag-cell-horizontal-padding: 10px;
+}
+.t-sheet-compact .w-sheet-grid .ag-root-wrapper { border-top: var(--compact-sheet-line); }
 /* Overlay scrollbars (macOS, touch, headless) would cover the last row of a fitted sheet: give the horizontal bar its own line
    when columns overflow, and no line when they do not. */
 .w-sheet-grid .ag-body-horizontal-scroll.ag-scrollbar-invisible { position: static; }

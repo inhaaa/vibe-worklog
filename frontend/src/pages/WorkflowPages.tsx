@@ -1221,7 +1221,9 @@ export function AttendanceRecord({ data, showSchedule = true }: { data: Record<s
   return (
     <section className="wl-section">
       {d.schedule == null ? <p className="notice">근무 일정 미배정</p> : showSchedule && <p className="t-muted">{scheduleLine(d)}</p>}
-      <WorklogSheet title="출퇴근 기록" label="출퇴근 기록" rows={d.events} columns={columns} getRowId={event => event.id} scope="all" />
+      <div className="t-sheet-compact t-sheet-compact-narrow">
+        <WorklogSheet title="출퇴근 기록" label="출퇴근 기록" rows={d.events} columns={columns} getRowId={event => event.id} scope="all" />
+      </div>
       {changedEvents && (
         <div className="notice">
           <h3>정정 반영 기록</h3>
