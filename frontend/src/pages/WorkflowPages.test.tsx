@@ -565,7 +565,7 @@ describe('WorkflowPages', () => {
           { id: 'result-1', workDate: '2026-10-26', employeeName: employee.displayName, employeeNo: employee.employeeNo,
             current: true, pending: false, approvedLeaveDays: 0.5,
             result: { ...result, actualWorkMillis: 29_110_000, paidLeaveMillis: 14_400_000, confirmedBreakMillis: 3_600_000, over8hMillis: 310_000 } },
-          { id: null, workDate: '2026-10-27', current: false, pending: true, approvedLeaveDays: 0, result },
+          { id: null, workDate: '2026-10-27', current: false, pending: true, approvedLeaveDays: 0, approvedPaidLeaveMillis: 0, result },
           { id: 'result-3', workDate: '2026-10-28', current: false, pending: true, approvedLeaveDays: 1, approvedPaidLeaveMillis: 7_200_000,
             result: { ...result, actualWorkMillis: 28_800_000, paidLeaveMillis: 3_600_000 } },
         ],
@@ -737,7 +737,12 @@ describe('WorkflowPages', () => {
     expect(cell('2026-10-20', 'approvedLeaveDays')).toBe('-');
   });
   it('미확정 날짜와 주도 표시하고 실제 0시간과 구분한다', async () => {
-    const days = [{ id: null, workDate: '2026-10-20', current: false, pending: false, approvedLeaveDays: 0, employed: true, result }];
+    const days = [
+      { id: null, workDate: '2026-10-20', current: false, pending: false, approvedLeaveDays: 0, employed: true, result },
+      { id: null, workDate: '2026-10-26', current: false, pending: false, approvedLeaveDays: 0.5, approvedPaidLeaveMillis: 10_800_000, employed: true, result },
+      ...[27, 28, 29, 30, 31].map(date => ({ id: null, workDate: `2026-10-${date}`, current: false, pending: false,
+        approvedLeaveDays: 0, approvedPaidLeaveMillis: 0, employed: true, result })),
+    ];
     const period = { from: '2026-10-01', to: '2026-11-01', current: false, pendingDays: 1,
       result: { confirmedWorkMillis: 0, unconfirmedDays: 31, over40hMillis: null, reasons: [], paidLeaveMillis: 10_800_000 } };
     const emptyWeek = { ...period, from: '2026-10-19', to: '2026-10-26', result: { ...period.result, unconfirmedDays: 7, paidLeaveMillis: 0 } };
@@ -760,22 +765,39 @@ describe('WorkflowPages', () => {
     expect(view.getByRole('grid', { name: '일별 근로시간' }).querySelector('[row-id="2026-10-20"] [col-id="actualWorkMillis"]')?.textContent).toBe('-');
   });
 
-  it('인접 월이 섞인 주에 날짜 범위를 안내하고 선택 월 합계와 주간 합계를 구분한다', async () => {
+  it('기준 월의 모든 주를 표시하고 경계 카드의 합계에서 인접 달의 실근로·유급휴가·초과를 제외한다', async () => {
     const summary = { from: '2026-11-01', to: '2026-12-01', current: false, pendingDays: 0,
       result: { confirmedWorkMillis: 0, paidLeaveMillis: 0, unconfirmedDays: 30, over40hMillis: null, reasons: [] } };
-    const first = { ...summary, from: '2026-10-26', to: '2026-11-02', result: { ...summary.result, unconfirmedDays: 7 } };
-    const middle = { ...first, from: '2026-11-23', to: '2026-11-30' };
-    const last = { ...first, from: '2026-11-30', to: '2026-12-07', result: { ...first.result, paidLeaveMillis: 28_800_000 } };
+    const first = { ...summary, from: '2026-10-26', to: '2026-11-02',
+      result: { ...summary.result, confirmedWorkMillis: 21_600_000, paidLeaveMillis: 7_200_000, unconfirmedDays: 0 } };
+    const middle = { ...first, from: '2026-11-23', to: '2026-11-30',
+      result: { ...first.result, confirmedWorkMillis: 151_200_000, over40hMillis: 7_200_000 } };
+    const last = { ...first, from: '2026-11-30', to: '2026-12-07',
+      result: { ...first.result, confirmedWorkMillis: 151_200_000, paidLeaveMillis: 28_800_000, over40hMillis: 7_200_000 } };
+    const days = [
+      { workDate: '2026-11-01', current: true, employed: true, pending: false, approvedLeaveDays: 0, approvedPaidLeaveMillis: null,
+        result: { ...result, actualWorkMillis: 0 } },
+      { workDate: '2026-11-30', current: false, employed: true, pending: true, approvedLeaveDays: 0, approvedPaidLeaveMillis: 0,
+        result: { ...result, actualWorkMillis: 28_800_000 } },
+    ];
     const view = await render('worktime/month', { admin: false, employeeId: employee.id, employees: [],
-      overview: { month: '2026-11', days: [], weeks: [first, middle, last], summary } });
+      overview: { month: '2026-11', days, weeks: [first, middle, last], summary } });
     expect(within(view.getByLabelText('월 요약')).getByText('유급휴가 인정시간').nextElementSibling?.textContent).toBe('0:00:00');
     const cards = within(view.getByRole('region', { name: '주간 근로시간' }));
     const firstCard = within(cards.getByRole('heading', { name: '2026-10-26 ~ 2026-11-01' }).closest('article')!);
+    const middleCard = within(cards.getByRole('heading', { name: '2026-11-23 ~ 2026-11-29' }).closest('article')!);
     const lastCard = within(cards.getByRole('heading', { name: '2026-11-30 ~ 2026-12-06' }).closest('article')!);
-    expect(firstCard.getByText('이전 달 포함')).toBeTruthy();
-    expect(lastCard.getByText('다음 달 포함')).toBeTruthy();
-    expect(lastCard.getByText('유급휴가 인정시간').nextElementSibling?.textContent).toBe('8:00:00');
-    expect(cards.getAllByText(/달 포함$/)).toHaveLength(2);
+    expect(firstCard.getByText('11월만 집계')).toBeTruthy();
+    expect(firstCard.getByText('실근로').nextElementSibling?.textContent).toBe('0:00:00');
+    expect(firstCard.getByText('유급휴가 인정시간').nextElementSibling?.textContent).toBe('-');
+    expect(middleCard.getByText('실근로').nextElementSibling?.textContent).toBe('42:00:00');
+    expect(middleCard.getByText('40시간 초과').nextElementSibling?.textContent).toBe('2:00:00');
+    expect(lastCard.getByText('11월만 집계')).toBeTruthy();
+    expect(lastCard.getByText('실근로').nextElementSibling?.textContent).toBe('-');
+    expect(lastCard.getByText('유급휴가 인정시간').nextElementSibling?.textContent).toBe('0:00:00');
+    expect(lastCard.getByText('40시간 초과').nextElementSibling?.textContent).toBe('-');
+    expect(cards.getAllByRole('article')).toHaveLength(3);
+    expect(view.getByRole('grid', { name: '일별 근로시간' }).querySelector('[row-id="2026-11-30"]')).toBeTruthy();
   });
 
   it('일별 실근로는 표시 문자열이 아닌 밀리초 값으로 정렬한다', async () => {

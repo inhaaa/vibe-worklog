@@ -653,6 +653,19 @@ function Month({ model: m }: { model: MonthModel }) {
   const actual = (day: DayView) => shown(day, day.result.actualWorkMillis);
   const paidLeave = (day: DayView) => day.approvedPaidLeaveMillis !== undefined
     ? day.approvedPaidLeaveMillis : shown(day, day.result.paidLeaveMillis ?? null);
+  const weekCardTimes = (week: PeriodView, crossesMonth: boolean) => {
+    if (!crossesMonth) return {
+      work: confirmedPeriodWork(week), paid: week.result.paidLeaveMillis, excess: week.result.over40hMillis,
+    };
+    const days = view.days.filter(({ workDate }) => workDate >= week.from && workDate < week.to);
+    const confirmed = days.map(actual).filter(value => value != null);
+    const leave = days.map(paidLeave);
+    return {
+      work: confirmed.length > 0 ? confirmed.reduce((total, value) => total + value, 0) : null,
+      paid: leave.length > 0 && leave.every(value => value != null) ? leave.reduce((total, value) => total + value, 0) : null,
+      excess: null,
+    };
+  };
   const timeColumn = (colId: string, headerName: string, pick: (day: DayView) => number | null, flagPending = false) =>
     sheetColumn<DayView>({ colId, headerName, minWidth: 120, cellClass: 'w-sheet-number', filter: 'agNumberColumnFilter',
       valueGetter: ({ data }) => (data ? pick(data) : null),
@@ -725,16 +738,17 @@ function Month({ model: m }: { model: MonthModel }) {
         {view.weeks.length ? <div className="t-worktime-weeks">
           {view.weeks.map(week => {
             const lastDay = previousDay(week.to);
+            const crossesMonth = week.from.slice(0, 7) !== view.month || lastDay.slice(0, 7) !== view.month;
+            const { work, paid, excess } = weekCardTimes(week, crossesMonth);
             return <article className="t-worktime-week" key={week.from}>
               <header>
                 <h3>{week.from} ~ {lastDay}</h3>
-                {week.from.slice(0, 7) !== view.month && <small>이전 달 포함</small>}
-                {lastDay.slice(0, 7) !== view.month && <small>다음 달 포함</small>}
+                {crossesMonth && <small>{Number(view.month.slice(5, 7))}월만 집계</small>}
               </header>
               <dl>
-                <div className="t-worktime-week-total"><dt>실근로</dt><dd>{duration(confirmedPeriodWork(week))}</dd></div>
-                <div><dt>유급휴가 인정시간</dt><dd data-tone={(week.result.paidLeaveMillis ?? 0) > 0 ? 'paid' : undefined}>{duration(week.result.paidLeaveMillis)}</dd></div>
-                <div><dt>40시간 초과</dt><dd data-tone={(week.result.over40hMillis ?? 0) > 0 ? 'excess' : undefined}>{duration(week.result.over40hMillis)}</dd></div>
+                <div className="t-worktime-week-total"><dt>실근로</dt><dd>{duration(work)}</dd></div>
+                <div><dt>유급휴가 인정시간</dt><dd data-tone={(paid ?? 0) > 0 ? 'paid' : undefined}>{duration(paid)}</dd></div>
+                <div><dt>40시간 초과</dt><dd data-tone={(excess ?? 0) > 0 ? 'excess' : undefined}>{duration(excess)}</dd></div>
               </dl>
             </article>;
           })}
