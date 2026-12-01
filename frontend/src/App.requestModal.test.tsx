@@ -15,8 +15,8 @@ const annual: AnnualModel['annual'] = { year:2026, today:'2026-11-04', asOf:'202
 function envelope(current: ComposeView | null = null, changes: Partial<AnnualModel['annual']> = {}, error?: string): PageEnvelope {
   return { page:'request/mine', csrf, data:{ ...shared, annual:{...annual,...changes}, compose:current, error, buckets:[{id:'bucket-1',usableFrom:'2026-01-01',usableTo:'2027-12-31',balanceDays:9,availableDays:9,pendingDays:2}] } };
 }
-function preview(approvalResult = approval, from = leave.from) {
-  return envelope({ ...compose, leaveForm:{...leave,from,reason:'합성 휴가'}, preview:{quantityDays:2,availableDays:9,selectedBucketAvailableDays:9,policy:{code:'ANNUAL_LEAVE',name:'연차',revision:1},approval:approvalResult,eligible:true,message:'미리보기 완료'} });
+function correctionPreview(approvalResult = approval) {
+  return envelope({ ...compose, kind:'ATTENDANCE_CORRECTION', correctionForm:{...correction,reason:'합성 정정'}, preview:{quantityDays:null,availableDays:9,selectedBucketAvailableDays:null,policy:null,approval:approvalResult,eligible:true,message:'미리보기 완료'} });
 }
 function response(data: PageEnvelope, path: string, status = 200) {
   const result = new Response(JSON.stringify(data), { status, headers:{'Content-Type':'application/vnd.worklog.page+json'} });
@@ -52,11 +52,6 @@ async function open(fetcher: ReturnType<typeof vi.fn<typeof fetch>>) {
   trigger.focus(); fireEvent.click(trigger);
   return { dialog:await screen.findByRole('dialog',{name:'근태 신청'}), search, trigger };
 }
-function write(dialog: HTMLElement) {
-  fireEvent.change(within(dialog).getByLabelText('신청 사유'),{target:{value:'합성 휴가'}});
-  fireEvent.click(within(dialog).getByRole('button',{name:'미리보기'}));
-}
-
 describe('신청 공통 모달 통합', () => {
   it('홈에서 연 신청 모달을 자정 이후 닫으면 이력을 복원한 뒤 홈을 갱신한다', async () => {
     history.replaceState(null, '', '/me/home?clockError=409');
@@ -113,7 +108,7 @@ describe('신청 공통 모달 통합', () => {
     expect(within(dialog).getByRole('form',{name:'신청서'})).toBeTruthy();
     expect(dialog.querySelector('.t-modal-footer')).toBeNull();
     expect(within(dialog).getAllByRole('button',{name:'닫기'})).toHaveLength(1);
-    expect(within(dialog).getByRole('button',{name:'미리보기'}).closest('.wl-compose-actions')?.closest('form')).toBeTruthy();
+    expect(within(dialog).getByRole('button',{name:'신청 제출'}).closest('.wl-compose-actions')?.closest('form')).toBeTruthy();
     expect(document.activeElement).toBe(within(dialog).getByRole('heading',{name:'근태 신청'}));
     expect(document.contains(search)).toBe(true);
     expect(search.value).toBe('검색 유지');
@@ -142,21 +137,20 @@ describe('신청 공통 모달 통합', () => {
     expect(document.activeElement).toBe(trigger);
   });
 
-  it('자체 미리보기 요청 중 공통 X·닫기·Esc를 잠그고 응답 뒤 해제한다', async () => {
+  it('정정 미리보기 요청 중 공통 X·닫기·Esc를 잠그고 응답 뒤 해제한다', async () => {
     let resolve!: (value:Response) => void;
-    const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(response(envelope(compose),'/me/requests/new?year=2026'))
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(response(envelope({...compose,kind:'ATTENDANCE_CORRECTION'}),'/me/requests/new?year=2026&kind=ATTENDANCE_CORRECTION'))
       .mockImplementationOnce(() => new Promise(done => { resolve = done; }));
     const confirm = vi.spyOn(window,'confirm').mockReturnValue(true);
     const { dialog } = await open(fetcher);
-    fireEvent.click(within(dialog).getByRole('button',{name:/^시작일/}));
-    fireEvent.click(within(within(dialog).getByRole('region',{name:'시작일 선택'})).getByRole('button',{name:'2026-11-06'}));
-    write(dialog);
+    fireEvent.change(within(dialog).getByLabelText('신청 사유'),{target:{value:'합성 정정'}});
+    fireEvent.click(within(dialog).getByRole('button',{name:'미리보기'}));
     const close = within(dialog).getAllByRole('button',{name:'닫기'}) as HTMLButtonElement[];
     await waitFor(() => expect(close.every(button => button.disabled)).toBe(true));
     fireEvent.click(close[0]); fireEvent(dialog,new Event('cancel',{cancelable:true}));
     expect(screen.getByRole('dialog')).toBe(dialog);
     expect(confirm).not.toHaveBeenCalled();
-    await act(async () => resolve(response(preview({...approval,approverName:'미리보기 결재자'},'2026-11-06'),'/me/requests/preview')));
+    await act(async () => resolve(response(correctionPreview({...approval,approverName:'미리보기 결재자'}),'/me/requests/preview')));
     await waitFor(() => expect(close.every(button => !button.disabled)).toBe(true));
     expect(within(dialog).getByRole('button',{name:'신청 제출'})).toBeTruthy();
     expect(within(within(dialog).getByRole('region',{name:'결재선'})).getByText('미리보기 결재자')).toBeTruthy();
@@ -168,12 +162,14 @@ describe('신청 공통 모달 통합', () => {
 
   it('최종 제출 뒤 배경을 다시 읽고 접수 안내와 생성 상세 링크를 유지한다', async () => {
     const submitted = { id:'created-request', targetEmployeeName:'합성 직원', kind:'LEAVE_DAY', fromDate:leave.from, toDate:leave.to, quantityDays:2, status:'PENDING', effectStatus:'NONE', version:0, reason:'합성 휴가', approverName:'합성 조직장', originalRequestId:null };
-    const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(response(envelope(compose),'/me/requests/new?year=2026'))
-      .mockResolvedValueOnce(response(preview(),'/me/requests/preview'))
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(response(envelope({...compose,approval:{...approval,routeToken:'reviewed-approval'}}),'/me/requests/new?year=2026'))
       .mockResolvedValueOnce(response(envelope(null,{createdId:submitted.id}),'/me/requests?year=2026&created='+submitted.id))
       .mockResolvedValueOnce(response(envelope(null,{requests:[submitted],pendingDays:4}),'/me/requests?year=2026'));
     const { dialog } = await open(fetcher);
-    write(dialog);
+    fireEvent.change(within(dialog).getByLabelText('신청 사유'),{target:{value:'합성 휴가'}});
+    expect(within(dialog).queryByRole('button',{name:'미리보기'})).toBeNull();
+    const form = within(dialog).getByRole('form',{name:'신청서'}) as HTMLFormElement;
+    const command = new FormData(form).get('commandId');
     const submit = await within(dialog).findByRole('button',{name:'신청 제출'});
     await waitFor(() => expect((submit as HTMLButtonElement).disabled).toBe(false));
     fireEvent.submit(submit.closest('form')!);
@@ -185,10 +181,13 @@ describe('신청 공통 모달 통합', () => {
     expect(history.getByRole('link',{name:'종일 연차 상세'}).getAttribute('href')).toBe('/requests/created-request');
     expect(history.queryByText('합성 휴가')).toBeNull();
     expect(screen.getByText('4일')).toBeTruthy();
-    expect(fetcher).toHaveBeenCalledTimes(4);
-    expect(String(fetcher.mock.calls[2][0])).toContain('/me/requests/leave');
-    expect(new URLSearchParams(fetcher.mock.calls[2][1]?.body as URLSearchParams).get('_csrf')).toBe(csrf.token);
-    expect(String(fetcher.mock.calls[3][0])).toContain('/me/requests?year=2026');
+    expect(fetcher).toHaveBeenCalledTimes(3);
+    expect(String(fetcher.mock.calls[1][0])).toContain('/me/requests/leave');
+    const posted=new URLSearchParams(fetcher.mock.calls[1][1]?.body as URLSearchParams);
+    expect(posted.get('_csrf')).toBe(csrf.token);
+    expect(posted.get('commandId')).toBe(command);
+    expect(posted.get('routeToken')).toBe('reviewed-approval');
+    expect(String(fetcher.mock.calls[2][0])).toContain('/me/requests?year=2026');
     await waitFor(() => expect(location.pathname+location.search).toBe('/me/requests?year=2026'));
   });
 

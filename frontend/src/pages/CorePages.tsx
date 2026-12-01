@@ -6,7 +6,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { AttendanceRecord } from './WorkflowPages';
 import { AttendanceTag } from './AttendancePeriodPage';
 import type { DaySnapshot } from './WorkflowTypes';
-import { combinedLeavePart, type LeavePart } from './leavePart';
+import type { LeavePart } from './leavePart';
 import { Form, fmtDate, fmtTime, fmtDateTime } from '../ui';
 import { WorklogSheet, sheetColumn } from '../components/WorklogSheet';
 import { PageHeader } from '../components/PageHeader';
@@ -341,14 +341,15 @@ function Bar({ kind, className = '', children }: { kind: BarKind; className?: st
 const shortDate = (date: string) =>
   `${date.slice(5, 7)}.${date.slice(8, 10)} (${weekdays[(new Date(`${date}T00:00:00Z`).getUTCDay() + 6) % 7]})`;
 
-const approvedAnnualLeave = (item: RequestItem) => item.effectiveLeave && !item.request.companyLeaveName;
 const calendarRequestStatus = (item: RequestItem) => item.tone === 'amber' ? '결재 처리 중' : item.statusLabel;
+const calendarLeaveName = (item: RequestItem) =>
+  !item.request.companyLeaveName && item.kindLabel === '종일 연차' ? '연차' : item.kindLabel;
 
 function calendarPlan(entry: WorkspaceDay): { kind: BarKind; label: string } {
   const { dayKind, schedule } = entry.snapshot;
+  const leaveNames = new Set(entry.requests.filter(item => item.effectiveLeave).map(calendarLeaveName));
+  if (leaveNames.size) return { kind: 'leave', label: [...leaveNames].join(' · ') };
   if (dayKind === 'HOLIDAY' || dayKind === 'NON_WORKDAY') return { kind: 'off', label: '휴일' };
-  const leave = combinedLeavePart(entry.requests.filter(approvedAnnualLeave).map(item => item.request.leavePart));
-  if (leave === 'FULL') return { kind: 'leave', label: '연차' };
   if (dayKind === 'UNCONFIRMED' || !schedule) return { kind: 'unknown', label: '미확인' };
   if (!schedule.workday) return { kind: 'off', label: '휴일' };
   return { kind: 'work', label: entry.scheduleText };
@@ -357,8 +358,7 @@ function calendarPlan(entry: WorkspaceDay): { kind: BarKind; label: string } {
 function calendarRequests(entry: WorkspaceDay, plan: BarKind) {
   return entry.requests.filter(item => {
     if (item.tone === 'amber') return true;
-    if (plan === 'off' && (item.effectiveLeave || (item.request.kind === 'LEAVE_DAY' && item.tone === 'green'))) return false;
-    return plan !== 'leave' || !approvedAnnualLeave(item);
+    return !item.effectiveLeave && !(plan === 'off' && item.request.kind === 'LEAVE_DAY' && item.tone === 'green');
   });
 }
 
@@ -521,8 +521,8 @@ function Schedule({ data }: PageProps) {
                     <Bar kind={plan.kind} className={`t-attendance-plan${plan.kind === 'leave' ? ' leave' : ''}`}>{plan.label}</Bar>
                     {attendance && attendance !== plan.label && <Bar kind={attendance === '정상' ? 'work' : attendance === '미확인' ? 'unknown' : 'wait'}>{attendance}</Bar>}
                     {requests.slice(0, 2).map(item => (
-                      <Bar key={item.request.id} kind={item.tone === 'amber' ? 'wait' : item.effectiveLeave ? 'leave' : 'other'}
-                        className={item.tone === 'amber' ? 'warning' : item.effectiveLeave ? 'leave' : ''}>
+                      <Bar key={item.request.id} kind={item.tone === 'amber' ? 'wait' : 'other'}
+                        className={item.tone === 'amber' ? 'warning' : ''}>
                         {item.kindLabel} · {calendarRequestStatus(item)}
                       </Bar>
                     ))}

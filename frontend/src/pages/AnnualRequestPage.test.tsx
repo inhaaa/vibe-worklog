@@ -33,6 +33,8 @@ describe('연도별 본인 현황과 모달 신청',()=>{
    expect(card.getAttribute('href')).toContain(`kind=${kind}`);
    expect(card.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
   }
+  expect(cards.getByRole('link',{name:'출퇴근 정정'}).textContent).toContain('출퇴근 누락·시각 정정');
+  expect(cards.getAllByRole('link').every(card=>card.hasAttribute('data-application-kind'))).toBe(true);
   expect(view.queryByRole('table')).toBeNull();
   expect(view.queryByRole('link',{name:/신청서 작성/})).toBeNull();
  });
@@ -61,30 +63,29 @@ describe('연도별 본인 현황과 모달 신청',()=>{
   expect(view.getByRole('link',{name:'연장근무 상세'})).toBeTruthy();
   expect(view.getByRole('link',{name:'재택(사외 근무) 상세'})).toBeTruthy();
  });
- it('고객사 휴가를 선택해 연차 묶음 없이 미리보고 같은 정책 버전으로 신청한다',async()=>{
+ it('고객사 휴가는 연차 선택 없이 편집 화면에서 선택한 정책 버전으로 제출한다',async()=>{
   const company={id:'company-type',versionId:'company-v2',code:'L11',name:'경조휴가',systemKind:null,unit:'DAY',payKind:'PAID',deductionRule:'NONE'};
   const annualType={...company,id:'annual',versionId:'annual-v1',code:'A01',name:'연차',systemKind:'ANNUAL_LEAVE',deductionRule:'LEAVE_DAY'};
   const selected={...leave,from:leave.from,to:leave.from,reason:'가족 행사',bucketId:null,attendanceTypeId:company.id,expectedAttendanceTypeVersionId:company.versionId,leavePart:'FULL'};
-  const checked=preview({leaveTypes:[annualType,company],leaveForm:selected,preview:{quantityDays:1,availableDays:0,selectedBucketAvailableDays:null,policy:{...company,id:company.versionId,typeId:company.id,revision:2},approval,eligible:true,message:'신청 가능'}});
-  const fetcher=vi.fn<typeof fetch>().mockResolvedValue(response(checked));
+  const fetcher=vi.fn<typeof fetch>().mockResolvedValue(response(envelope({createdId:'company-application'})));
   vi.stubGlobal('fetch',fetcher);
   const initial=envelope({},{...compose,leaveTypes:[annualType,company],leaveForm:{...leave,bucketId:null,to:leave.from}});
   initial.data.buckets=[];
-  const view=render(<AnnualRequestPage {...initial} reload={()=>{}} onClose={()=>{}}/>);
+  const view=render(<App initial={initial}/>);
+  fireEvent.click(view.getByRole('button',{name:'내용 작성으로'}));
   fireEvent.change(view.getByRole('combobox',{name:'휴가 종류'}),{target:{value:company.id}});
   expect(within(view.getByLabelText('휴가 단위')).queryByRole('option',{name:'오전 반차'})).toBeNull();
   expect(view.queryByRole('group',{name:'사용할 연차'})).toBeNull();
   fireEvent.change(view.getByLabelText('신청 사유'),{target:{value:selected.reason}});
-  fireEvent.click(view.getByRole('button',{name:'미리보기'}));
-  const review=within(await view.findByRole('region',{name:'신청 미리보기'}));
-  expect(review.getByText('경조휴가')).toBeTruthy();
-  expect(review.getByText('휴가 사용 1일')).toBeTruthy();
-  expect(review.getByText('예상 연차 차감 0일')).toBeTruthy();
-  for (const data of [new URLSearchParams(fetcher.mock.calls[0][1]?.body as URLSearchParams),new FormData(view.container.querySelector('form[action="/me/requests/leave"]')!)]) {
-    expect(data.get('attendanceTypeId')).toBe(company.id);
-    expect(data.get('expectedAttendanceTypeVersionId')).toBe(company.versionId);
-    expect(data.get('bucketId')).toBeNull();
-  }
+  expect(view.queryByRole('button',{name:'미리보기'})).toBeNull();
+  fireEvent.click(view.getByRole('button',{name:'신청 제출'}));
+  await view.findByRole('status',{name:'신청 접수 결과'});
+  expect(fetcher).toHaveBeenCalledTimes(1);
+  expect(new URL(String(fetcher.mock.calls[0][0]),location.href).pathname).toBe('/me/requests/leave');
+  const data=new URLSearchParams(fetcher.mock.calls[0][1]?.body as URLSearchParams);
+  expect(data.get('attendanceTypeId')).toBe(company.id);
+  expect(data.get('expectedAttendanceTypeVersionId')).toBe(company.versionId);
+  expect(data.get('bucketId')).toBeNull();
  });
  it('회사 휴가명으로 원신청과 취소를 구분해 조회한다',()=>{
   const vacation={...request,companyLeaveName:'경조휴가',leavePart:'PM',quantityDays:0.5};
@@ -113,37 +114,33 @@ describe('연도별 본인 현황과 모달 신청',()=>{
   fireEvent.change(view.getByLabelText('반차 사용일'),{target:{value:'2026-11-06'}});
   const retry=await view.findByRole('button',{name:'다시 조회'});
   expect(String(fetcher.mock.calls[0][0])).toBe('/me/requests/leave-types?date=2026-11-06');
-  expect((view.getByRole('button',{name:'미리보기'}) as HTMLButtonElement).disabled).toBe(true);
+  expect((view.getByRole('button',{name:'신청 제출'}) as HTMLButtonElement).disabled).toBe(true);
   fireEvent.click(retry);
   await view.findByText('이 날짜에 신청할 수 있는 휴가 종류가 없습니다.');
   expect(view.container.querySelector('.wl-compose-kind span')?.textContent).toBe('휴가 신청');
   expect(new FormData(view.container.querySelector('form[action="/me/requests/leave"]')!).get('attendanceTypeId')).toBeNull();
-  expect((view.getByRole('button',{name:'미리보기'}) as HTMLButtonElement).disabled).toBe(true);
+  expect((view.getByRole('button',{name:'신청 제출'}) as HTMLButtonElement).disabled).toBe(true);
  });
- it.each([['AM','오전 반차'],['PM','오후 반차']])('%s 반차는 하루만 보내고 미리보기와 최종 제출에서 같은 단위를 유지한다',async(part,label)=>{
+ it.each([['AM','오전 반차'],['PM','오후 반차']])('%s 반차는 편집 화면에서 하루와 선택한 단위를 직접 제출한다',async(part,label)=>{
   const selected={...leave,leavePart:part,from:'2026-11-03',to:'2026-11-03',reason:'개인 일정'};
-  const checked=preview({leaveForm:selected,preview:{...(preview().data.compose as ComposeView).preview,quantityDays:0.5,selectedBucketAvailableDays:1.5}});
-  const fetcher=vi.fn<typeof fetch>().mockResolvedValue(response(checked));
+  const fetcher=vi.fn<typeof fetch>().mockResolvedValue(response(envelope({createdId:'half-day-application'})));
   vi.stubGlobal('fetch',fetcher);
-  const view=render(<AnnualRequestPage {...envelope({},compose)} reload={()=>{}} onClose={()=>{}}/>);
+  const view=render(<App initial={envelope({},compose)}/>);
+  fireEvent.click(view.getByRole('button',{name:'내용 작성으로'}));
   fireEvent.change(view.getByLabelText('휴가 단위'),{target:{value:part}});
   expect(view.queryByRole('button',{name:/종료일/})).toBeNull();
   fireEvent.change(view.getByLabelText('반차 사용일'),{target:{value:selected.from}});
   fireEvent.change(view.getByLabelText('신청 사유'),{target:{value:selected.reason}});
-  fireEvent.click(view.getByRole('button',{name:'미리보기'}));
-  const review=within(await view.findByRole('region',{name:'신청 미리보기'}));
-  expect(review.getByText(label)).toBeTruthy();
-  expect(review.getByText(/예상 차감 0.5일/)).toBeTruthy();
-  const posted=new URLSearchParams(String(fetcher.mock.calls[0][1]?.body));
-  const form=new FormData(view.container.querySelector('form[action="/me/requests/leave"]')!);
-  for (const values of [posted,form]) {
-   expect([values.get('kind'),values.get('leavePart'),values.get('from'),values.get('to')]).toEqual(['LEAVE_DAY',part,selected.from,selected.from]);
-  }
-  fireEvent.click(view.getByRole('button',{name:'내용 수정'}));
+  expect(within(view.getByRole('complementary',{name:'신청 요약'})).getByText(label)).toBeTruthy();
   expect((view.getByLabelText('반차 사용일') as HTMLInputElement).value).toBe(selected.from);
   fireEvent.change(view.getByLabelText('휴가 단위'),{target:{value:'FULL'}});
   expect(view.getByRole('button',{name:/종료일/})).toBeTruthy();
-  expect(view.queryByRole('button',{name:'신청 제출'})).toBeNull();
+  fireEvent.change(view.getByLabelText('휴가 단위'),{target:{value:part}});
+  fireEvent.click(view.getByRole('button',{name:'신청 제출'}));
+  await view.findByRole('status',{name:'신청 접수 결과'});
+  expect(fetcher).toHaveBeenCalledTimes(1);
+  const posted=new URLSearchParams(String(fetcher.mock.calls[0][1]?.body));
+  expect([posted.get('kind'),posted.get('leavePart'),posted.get('from'),posted.get('to')]).toEqual(['LEAVE_DAY',part,selected.from,selected.from]);
  });
  it('오전 반차와 취소를 연도별 이름으로 찾고 대기·잔여 소수 일수를 표시한다',()=>{
   const am={...request,leavePart:'AM',quantityDays:0.5,fromDate:leave.from,toDate:leave.from};
@@ -227,8 +224,8 @@ describe('연도별 본인 현황과 모달 신청',()=>{
    expect(values.get('workDate')).toBe(date);
   }
   const summary=within(form).getByRole('complementary',{name:'신청 요약'});
-  const preview=withinContent.getByRole('button',{name:'미리보기'});
-  expect(summary.compareDocumentPosition(preview) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  const primary=withinContent.getByRole('button',{name:kind==='LEAVE_DAY'?'신청 제출':'미리보기'});
+  expect(summary.compareDocumentPosition(primary) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
  });
  it('신청 유형을 변경하면 새 근거 조회 전까지 상단에 이전 결재선을 표시하지 않는다',()=>{
   const view=render(<AnnualRequestPage {...envelope({},compose)} reload={()=>{}} onClose={()=>{}}/>);
@@ -238,10 +235,10 @@ describe('연도별 본인 현황과 모달 신청',()=>{
   expect(route.getByText('유형·일자 조회 후 확인')).toBeTruthy();
   expect(route.queryByText('합성 조직장')).toBeNull();
  });
- it('연차 선택 시트에서 기간과 잔여를 비교하고 고른 묶음으로 미리보기 한다',async()=>{
+ it('연차 선택 시트에서 기간과 잔여를 비교하고 고른 연차를 제출한다',async()=>{
   const second={...bucket,id:'bucket-2',usableFrom:'2026-10-01',usableTo:null,availableDays:4,pendingDays:1};
   const selected={...leave,bucketId:second.id,reason:'합성 연차 신청'};
-  const fetcher=vi.fn<typeof fetch>().mockResolvedValue(response(preview({leaveForm:selected})));
+  const fetcher=vi.fn<typeof fetch>().mockResolvedValue(response(envelope({createdId:'bucket-application'})));
   vi.stubGlobal('fetch',fetcher);
   const initial=envelope({},compose);
   initial.data.buckets=[bucket,second];
@@ -255,13 +252,13 @@ describe('연도별 본인 현황과 모달 신청',()=>{
   expect(next.checked).toBe(true);
   expect(first.checked).toBe(false);
   fireEvent.change(view.getByLabelText('신청 사유'),{target:{value:selected.reason}});
-  fireEvent.click(view.getByRole('button',{name:'미리보기'}));
-  await view.findByRole('region',{name:'신청 미리보기'});
+  fireEvent.click(view.getByRole('button',{name:'신청 제출'}));
+  await view.findByRole('status',{name:'신청 접수 결과'});
   expect(new URLSearchParams(fetcher.mock.calls[0][1]?.body as URLSearchParams).getAll('bucketId')).toEqual([second.id]);
  });
- it('신청서 안의 날짜 시트에서 시작일과 종료일을 선택해 미리보기로 전송한다',async()=>{
+ it('신청서 안의 날짜 시트에서 시작일과 종료일을 선택해 제출한다',async()=>{
   const edited={...leave,from:'2026-11-03',to:'2026-11-06',reason:'기간 확인'};
-  const fetcher=vi.fn<typeof fetch>().mockResolvedValue(response(preview({leaveForm:edited})));
+  const fetcher=vi.fn<typeof fetch>().mockResolvedValue(response(envelope({createdId:'period-application'})));
   vi.stubGlobal('fetch',fetcher);
   const view=render(<App initial={envelope({},compose)}/>);
   fireEvent.click(view.getByRole('button',{name:'내용 작성으로'}));
@@ -276,7 +273,7 @@ describe('연도별 본인 현황과 모달 신청',()=>{
   expect(from.getAttribute('aria-expanded')).toBe('false');
   expect(to.getAttribute('aria-invalid')).toBe('true');
   fireEvent.change(view.getByLabelText('신청 사유'),{target:{value:edited.reason}});
-  fireEvent.click(view.getByRole('button',{name:'미리보기'}));
+  fireEvent.click(view.getByRole('button',{name:'신청 제출'}));
   expect(fetcher).not.toHaveBeenCalled();
   expect(document.activeElement).toBe(to);
   fireEvent.click(to);
@@ -284,8 +281,8 @@ describe('연도별 본인 현황과 모달 신청',()=>{
   expect(toCalendar.getByRole('button',{name:leave.to}).hasAttribute('disabled')).toBe(true);
   fireEvent.click(toCalendar.getByRole('button',{name:edited.to}));
   expect(to.getAttribute('aria-invalid')).not.toBe('true');
-  fireEvent.click(view.getByRole('button',{name:'미리보기'}));
-  await view.findByRole('region',{name:'신청 미리보기'});
+  fireEvent.click(view.getByRole('button',{name:'신청 제출'}));
+  await view.findByRole('status',{name:'신청 접수 결과'});
   const sent=new URLSearchParams(fetcher.mock.calls[0][1]?.body as URLSearchParams);
   expect(sent.getAll('from')).toEqual([edited.from]);
   expect(sent.getAll('to')).toEqual([edited.to]);
@@ -307,7 +304,7 @@ describe('연도별 본인 현황과 모달 신청',()=>{
   expect(view.getByRole('dialog')).toBeTruthy();
   expect(trigger.textContent).toContain('2026-12-31');
  });
- it('고를 수 있는 연차 묶음이 없으면 신청 미리보기 전송을 막는다',()=>{
+ it('고를 수 있는 연차가 없으면 신청 제출을 막는다',()=>{
   const fetcher=vi.fn<typeof fetch>();
   vi.stubGlobal('fetch',fetcher);
   const initial=envelope({}, {...compose,leaveForm:{...leave,bucketId:null}});
@@ -316,7 +313,7 @@ describe('연도별 본인 현황과 모달 신청',()=>{
   fireEvent.click(view.getByRole('button',{name:'내용 작성으로'}));
   const sheet=within(view.getByRole('group',{name:'사용할 연차'}));
   expect(sheet.getByText('사용할 수 있는 연차가 없습니다.')).toBeTruthy();
-  expect((view.getByRole('button',{name:'미리보기'}) as HTMLButtonElement).disabled).toBe(true);
+  expect((view.getByRole('button',{name:'신청 제출'}) as HTMLButtonElement).disabled).toBe(true);
   fireEvent.submit(view.getByRole('form',{name:'신청서'}));
   expect(fetcher).not.toHaveBeenCalled();
  });
@@ -356,15 +353,15 @@ describe('연도별 본인 현황과 모달 신청',()=>{
   expect(summary.getByText('유형·일자 조회 후 확인')).toBeTruthy();
   expect(summary.queryByText('합성 조직장')).toBeNull();
  });
- it('미리보기 후 요약도 서버가 다시 확인한 현재 잔여로 갱신한다',async()=>{
-  const data=preview();
-  const c=data.data.compose as ComposeView;
-  vi.stubGlobal('fetch',vi.fn().mockResolvedValue(response(preview({leaveForm:{...leave,reason:'새 잔여 확인'},preview:{...c.preview,availableDays:7,selectedBucketAvailableDays:7}}))));
+ it('휴가 제출이 거절되면 편집창에서 서버가 다시 확인한 잔여를 보여 준다',async()=>{
+  vi.stubGlobal('fetch',vi.fn().mockResolvedValue(response(envelope({currentAvailableDays:7},
+   {...compose,leaveForm:{...leave,reason:'새 잔여 확인'}},'연차 잔여를 확인해 주세요.'),422)));
   const view=render(<App initial={envelope({},compose)}/>);
   fireEvent.click(view.getByRole('button',{name:'내용 작성으로'}));
   fireEvent.change(view.getByLabelText('신청 사유'),{target:{value:'새 잔여 확인'}});
-  fireEvent.click(view.getByRole('button',{name:'미리보기'}));
-  await waitFor(()=>expect(within(view.getByRole('navigation',{name:'신청 작성 단계'})).getByText('제출 전 확인').getAttribute('aria-current')).toBe('step'));
+  fireEvent.click(view.getByRole('button',{name:'신청 제출'}));
+  await view.findByText('연차 잔여를 확인해 주세요.');
+  expect(within(view.getByRole('navigation',{name:'신청 작성 단계'})).getByText('내용 작성').getAttribute('aria-current')).toBe('step');
   const summary=within(view.getByRole('complementary',{name:'신청 요약'}));
   expect(summary.getByText('7일')).toBeTruthy();
   expect(summary.queryByText('9일')).toBeNull();
@@ -386,21 +383,26 @@ describe('연도별 본인 현황과 모달 신청',()=>{
   await waitFor(()=>expect(within(view.getByRole('navigation',{name:'신청 작성 단계'})).getByText('내용 작성').getAttribute('aria-current')).toBe('step'));
   expect(view.getByLabelText('신청 사유')).toBeTruthy();
  });
- it('새 신청은 지원하는 유형 카드와 세 단계로 시작하고 내용 작성으로 이동한다',()=>{
+ it('휴가 작성에는 두 단계가 표시되고 정정을 고르면 제출 전 확인 단계가 추가된다',()=>{
   const view=render(<App initial={envelope({},compose)}/>);
   const steps=view.getByRole('navigation',{name:'신청 작성 단계'});
   expect(within(steps).getByText('신청 유형').getAttribute('aria-current')).toBe('step');
   expect(view.getByRole('radio',{name:/휴가 신청/})).toBeTruthy();
   expect(view.getByRole('radio',{name:/출퇴근·휴게 정정/})).toBeTruthy();
   expect(view.queryByRole('radio',{name:/병가/})).toBeNull();
+  expect(within(steps).queryByText('제출 전 확인')).toBeNull();
+  fireEvent.click(view.getByRole('radio',{name:/출퇴근·휴게 정정/}));
+  expect(within(steps).getByText('제출 전 확인')).toBeTruthy();
+  fireEvent.click(view.getByRole('radio',{name:/휴가 신청/}));
   expect(view.queryByRole('textbox',{name:'신청 사유'})).toBeNull();
   fireEvent.click(view.getByRole('button',{name:'내용 작성으로'}));
   expect(within(steps).getByText('내용 작성').getAttribute('aria-current')).toBe('step');
   expect(view.getByRole('textbox',{name:'신청 사유'})).toBeTruthy();
  });
- it('미리보기 후 확인 단계에서 내용을 수정하면 같은 입력을 유지하고 다시 확인한다',async()=>{
-  vi.stubGlobal('fetch',vi.fn().mockResolvedValue(response(preview({leaveForm:{...leave,reason:'확인할 내용'}}))));
-  const view=render(<App initial={envelope({},compose)}/>);
+ it('정정 미리보기 후 내용을 수정하면 같은 입력을 유지하고 다시 확인한다',async()=>{
+  const draft={...compose,kind:'ATTENDANCE_CORRECTION',correctionForm:{...correction,reason:'확인할 내용'}};
+  vi.stubGlobal('fetch',vi.fn().mockResolvedValue(response(preview({kind:draft.kind,correctionForm:draft.correctionForm}))));
+  const view=render(<App initial={envelope({}, {...draft,correctionForm:correction})}/>);
   fireEvent.click(view.getByRole('button',{name:'내용 작성으로'}));
   fireEvent.change(view.getByLabelText('신청 사유'),{target:{value:'확인할 내용'}});
   fireEvent.click(view.getByRole('button',{name:'미리보기'}));
@@ -409,7 +411,7 @@ describe('연도별 본인 현황과 모달 신청',()=>{
   fireEvent.click(view.getByRole('button',{name:'내용 수정'}));
   expect((view.getByRole('textbox',{name:'신청 사유'}) as HTMLTextAreaElement).value).toBe('확인할 내용');
   expect(view.queryByRole('button',{name:'신청 제출'})).toBeNull();
-  expect(new FormData(view.container.querySelector('form[action="/me/requests/leave"]')!).get('commandId')).toBe('leave-command');
+  expect(new FormData(view.container.querySelector('form[action="/me/requests/correction"]')!).get('commandId')).toBe('correction-command');
  });
  it('현재 페이지 검색은 이력만 좁히며 연간 요약과 서버 필터를 바꾸지 않는다',()=>{
   const view=render(<App initial={envelope({requests:[request,{...request,id:'correction-1',kind:'ATTENDANCE_CORRECTION',reason:'퇴근 누락'}],hasNext:true})}/>);
@@ -425,8 +427,8 @@ describe('연도별 본인 현황과 모달 신청',()=>{
  it('이력 표는 신청 정보와 현재 상태를 한 줄에 표시한다',()=>{
   const columns=['신청 유형','대상','시작일','종료일','일수','결재자','상태','상세'];
   const view=render(<App initial={envelope({
-   requests:[{...request,toDate:request.fromDate,quantityDays:1,status:'APPROVED',effectStatus:'EFFECTIVE',reason:'상세에서 확인할 사유'}],
-   authoredRequests:[{...request,id:'proxy',targetEmployeeName:'대리 대상',status:'APPROVED',effectStatus:'CANCELED'},
+   requests:[{...request,toDate:request.fromDate,quantityDays:1,status:'APPROVED',effectStatus:'EFFECTIVE',reason:'상세에서 확인할 사유'},
+    {...request,id:'canceled',status:'APPROVED',effectStatus:'CANCELED'},
     {...request,id:'correction',kind:'ATTENDANCE_CORRECTION',toDate:request.fromDate,status:'APPROVED',effectStatus:'SUPERSEDED'},
     {...request,id:'pending',leavePart:'AM',toDate:request.fromDate,quantityDays:0.5,currentStep:2,totalSteps:3}],
   })}/>);
@@ -434,21 +436,16 @@ describe('연도별 본인 현황과 모달 신청',()=>{
   expect(own.getAllByRole('columnheader').map(cell=>cell.textContent)).toEqual(columns);
   expect(own.getAllByRole('cell').map(cell=>cell.textContent?.trim())).toEqual([
    '종일 연차','합성 직원','2026-11-01','2026-11-01','1일','합성 조직장','승인','',
-  ]);
-  expect(own.getByRole('table').closest('.t-sheet-compact')).toBeTruthy();
-  expect(own.queryByRole('navigation',{name:'내 신청 페이지'})).toBeNull();
-  const detail=own.getByRole('link',{name:'종일 연차 상세'});
-  expect(detail.getAttribute('href')).toBe('/requests/request-1');
-  expect(detail.getAttribute('title')).toBe('종일 연차 상세');
-  expect(detail.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
-  const authored=within(view.getByRole('region',{name:'내가 대리 작성한 이력'}));
-  expect(authored.getByRole('table').closest('.t-sheet-compact')).toBeTruthy();
-  expect(authored.getAllByRole('columnheader').map(cell=>cell.textContent)).toEqual(columns);
-  expect(authored.getAllByRole('cell').map(cell=>cell.textContent?.trim())).toEqual([
-   '종일 연차','대리 대상','2026-11-01','2026-11-02','2일','합성 조직장','취소 완료','',
+   '종일 연차','합성 직원','2026-11-01','2026-11-02','2일','합성 조직장','취소 완료','',
    '출퇴근·휴게 정정','합성 직원','2026-11-01','2026-11-01','—','합성 조직장','후속 정정으로 대체','',
    '오전 반차','합성 직원','2026-11-01','2026-11-01','0.5일','합성 조직장','결재 대기 · 2/3단계','',
   ]);
+  expect(own.getByRole('table').closest('.t-sheet-compact')).toBeTruthy();
+  expect(own.queryByRole('navigation',{name:'내 신청 페이지'})).toBeNull();
+  const detail=own.getAllByRole('link',{name:'종일 연차 상세'})[0];
+  expect(detail.getAttribute('href')).toBe('/requests/request-1');
+  expect(detail.getAttribute('title')).toBe('종일 연차 상세');
+  expect(detail.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
  });
  it('정정 동작은 한글 문구로 표시하며 KEEP·SET·CLEAR 전송값을 보존한다',()=>{
   const view=render(<App initial={envelope({}, {...compose,kind:'ATTENDANCE_CORRECTION'})}/>);
@@ -491,12 +488,12 @@ describe('연도별 본인 현황과 모달 신청',()=>{
  it('적격하지 않은 미리보기의 사유를 확인 단계에 보여주고 제출을 차단한다',()=>{
   const data=preview();
   const c=data.data.compose as ComposeView;
-  const result=preview({preview:{...c.preview,eligible:false,message:'결재 담당자의 현재 자격을 확인하세요'}});
+  const result=preview({kind:'ATTENDANCE_CORRECTION',preview:{...c.preview,eligible:false,message:'결재 담당자의 현재 자격을 확인하세요'}});
   const view=render(<App initial={result}/>);
   expect(within(view.getByRole('region',{name:'신청 미리보기'})).getByText('결재 담당자의 현재 자격을 확인하세요')).toBeTruthy();
   expect(view.getByRole('button',{name:'신청 제출'}).hasAttribute('disabled')).toBe(true);
  });
- it('미리보기 중 중복 요청을 막고 422 응답은 내용 단계·입력·동일 명령을 유지한다',async()=>{
+ it('휴가 제출 중 중복 요청을 막고 422 응답은 내용 단계·입력·동일 명령을 유지한다',async()=>{
   let resolve!:(value:Response)=>void;
   const fetcher=vi.fn().mockReturnValue(new Promise<Response>(done=>{resolve=done;}));vi.stubGlobal('fetch',fetcher);
   const view=render(<App initial={envelope({},compose)}/>);
@@ -504,7 +501,7 @@ describe('연도별 본인 현황과 모달 신청',()=>{
   fireEvent.change(view.getByLabelText('신청 사유'),{target:{value:'검증 응답 보존'}});
   const getForm=()=>view.container.querySelector('form[action="/me/requests/leave"]') as HTMLFormElement;
   const commandId=String(new FormData(getForm()).get('commandId'));
-  const button=view.getByRole('button',{name:'미리보기'});
+  const button=view.getByRole('button',{name:'신청 제출'});
   fireEvent.click(button);fireEvent.click(button);
   expect(fetcher).toHaveBeenCalledTimes(1);
   expect(view.getByRole('button',{name:'닫기'}).hasAttribute('disabled')).toBe(true);
@@ -538,10 +535,11 @@ describe('연도별 본인 현황과 모달 신청',()=>{
   expect(within(view.getByRole('table',{name:'유형별 연간 신청'})).getByText('조회된 신청이 없습니다.')).toBeTruthy();
   expect(view.queryByText(/선택 연도의 등록 자료가 없습니다/)).toBeNull();
  });
- it('목록 필터와 별개 연간 요약·본인 대상과 대리 작성 이력을 구분한다',()=>{
+ it('목록 필터와 별개로 본인 대상만 표시하고 대리 작성 데이터는 숨긴다',()=>{
   const view=render(<App initial={envelope({status:'PENDING',hasNext:true,authoredHasNext:true,authoredRequests:[{...request,id:'proxy',targetEmployeeName:'대리 대상'}]})}/>);
   expect(view.getByRole('heading',{name:'내 대상 신청 이력'})).toBeTruthy();
-  expect(view.getByRole('heading',{name:'내가 대리 작성한 이력'})).toBeTruthy();
+  expect(view.queryByRole('heading',{name:'내가 대리 작성한 이력'})).toBeNull();
+  expect(view.queryByText('대리 대상')).toBeNull();
   expect(view.getByRole('navigation',{name:'내 신청 페이지'}).querySelector('a')?.getAttribute('href')).toContain('status=PENDING');
  });
  it('귀속 기초·조정과 원장 잔액의 반일 부분합을 표시하고 귀속 자료가 없으면 -를 보인다',()=>{
@@ -551,13 +549,13 @@ describe('연도별 본인 현황과 모달 신청',()=>{
   const none=render(<App initial={envelope({registeredDays:null,attributedBalanceDays:null,unknownBucketCount:0,attributionPartial:false})}/>);
   expect([...none.container.querySelectorAll('.t-request-balance-basis dd')].map(d=>d.textContent)).toEqual(['-','-']);
  });
- it('대리 작성 이력은 담당자이거나 작성 이력이 있을 때만 보인다',()=>{
+ it('대리 작성 이력은 직원과 담당자 모두에게 표시하지 않는다',()=>{
   const employeeOnly=render(<App initial={envelope({authoredRequests:[]})}/>);
   expect(employeeOnly.queryByRole('heading',{name:'내가 대리 작성한 이력'})).toBeNull();
   cleanup();
   const base=envelope({authoredRequests:[]});
   const admin=render(<App initial={{...base,data:{...base.data,workspacePrincipal:{roles:['EMPLOYEE','ATTENDANCE_ADMIN']}}}}/>);
-  expect(admin.getByRole('heading',{name:'내가 대리 작성한 이력'})).toBeTruthy();
+  expect(admin.queryByRole('heading',{name:'내가 대리 작성한 이력'})).toBeNull();
  });
  it('작성 GET의 모달에 레이블·최초 초점·서버 참조와 일반 페이지 링크를 제공한다',()=>{
   const view=render(<App initial={envelope({},compose)}/>);
@@ -568,13 +566,14 @@ describe('연도별 본인 현황과 모달 신청',()=>{
   expect(view.queryByRole('button',{name:'신청 제출'})).toBeNull();
   expect(dialog.contains(document.activeElement)).toBe(true);
  });
- it('미리보기는 기존 transport로 POST하고 URL·입력·명령을 유지한다',async()=>{
-  const fetcher=vi.fn().mockResolvedValue(response(preview({leaveForm:{...leave,reason:'합성 휴가'}})));vi.stubGlobal('fetch',fetcher);
-  const view=render(<App initial={envelope({},compose)}/>);
-  fireEvent.change(view.getByLabelText('신청 사유'),{target:{value:'합성 휴가'}});
-  const id=new FormData(view.container.querySelector('form[action="/me/requests/leave"]')!).get('commandId');
+ it('정정 미리보기는 기존 transport로 POST하고 URL·입력·명령을 유지한다',async()=>{
+  const draft={...compose,kind:'ATTENDANCE_CORRECTION'};
+  const fetcher=vi.fn().mockResolvedValue(response(preview({kind:draft.kind,correctionForm:{...correction,reason:'합성 정정'}})));vi.stubGlobal('fetch',fetcher);
+  const view=render(<App initial={envelope({},draft)}/>);
+  fireEvent.change(view.getByLabelText('신청 사유'),{target:{value:'합성 정정'}});
+  const id=new FormData(view.container.querySelector('form[action="/me/requests/correction"]')!).get('commandId');
   fireEvent.click(view.getByRole('button',{name:'미리보기'}));
-  await waitFor(()=>expect(view.getByText(/예상 차감 2일/)).toBeTruthy());
+  await view.findByRole('region',{name:'신청 미리보기'});
   expect(view.getByRole('dialog').textContent).not.toContain('정책 v');
   expect(String(fetcher.mock.calls[0][0])).toContain('/me/requests/preview');
   expect(new URLSearchParams(fetcher.mock.calls[0][1].body).get('commandId')).toBe(id);
@@ -583,8 +582,8 @@ describe('연도별 본인 현황과 모달 신청',()=>{
   expect(view.getAllByText(/합성 조직장/)[0]).toBeTruthy();
   await waitFor(()=>expect(document.activeElement).toBe(view.getByRole('heading',{name:'신청 미리보기'})));
  });
- it('미리보기 이후 편집하면 다시 미리보기를 요구한다',()=>{
-  const view=render(<App initial={preview()}/>);
+ it('정정 미리보기 이후 편집하면 다시 미리보기를 요구한다',()=>{
+  const view=render(<App initial={preview({kind:'ATTENDANCE_CORRECTION'})}/>);
   expect(view.getByRole('button',{name:'신청 제출'}).hasAttribute('disabled')).toBe(false);
   fireEvent.change(view.getByLabelText('신청 사유'),{target:{value:'변경된 사유'}});
   expect(view.queryByRole('button',{name:'신청 제출'})).toBeNull();
@@ -624,11 +623,11 @@ describe('연도별 본인 현황과 모달 신청',()=>{
   expect(view.getByRole('link',{name:'생성한 신청 상세'}).getAttribute('href')).toBe('/requests/created-1');
   expect(view.getByRole('link',{name:'2027년 현황 보기'}).getAttribute('href')).toContain('year=2027');
  });
- it('503 미리보기 실패는 입력과 같은 명령을 유지해 재확인할 수 있다',async()=>{
+ it('503 정정 미리보기 실패는 입력과 같은 명령을 유지해 재확인할 수 있다',async()=>{
   const fetcher=vi.fn().mockRejectedValue(new Error('network'));vi.stubGlobal('fetch',fetcher);
-  const view=render(<App initial={envelope({},compose)}/>);
+  const view=render(<App initial={envelope({}, {...compose,kind:'ATTENDANCE_CORRECTION'})}/>);
   fireEvent.change(view.getByLabelText('신청 사유'),{target:{value:'보존할 입력'}});
-  const form=view.container.querySelector('form[action="/me/requests/leave"]') as HTMLFormElement;
+  const form=view.container.querySelector('form[action="/me/requests/correction"]') as HTMLFormElement;
   const id=new FormData(form).get('commandId');
   fireEvent.click(view.getByRole('button',{name:'미리보기'}));
   await waitFor(()=>expect(view.getByRole('alert').textContent).toContain('같은 내용'));
@@ -738,7 +737,7 @@ describe('연도별 본인 현황과 모달 신청',()=>{
   const pending=new Promise<Response>(done=>{resolve=done;});
   const fetcher=vi.fn().mockReturnValue(pending);vi.stubGlobal('fetch',fetcher);
   const confirm=vi.spyOn(window,'confirm').mockReturnValue(true);
-  const view=render(<App initial={preview({leaveForm:{...leave,reason:'그대로 재시도'}})}/>);
+  const view=render(<App initial={envelope({}, {...compose,leaveForm:{...leave,reason:'그대로 재시도'}})}/>);
   const getForm=()=>view.container.querySelector('form[action="/me/requests/leave"]') as HTMLFormElement;
   fireEvent.submit(getForm());
   fireEvent.submit(getForm());

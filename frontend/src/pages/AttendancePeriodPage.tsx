@@ -44,7 +44,8 @@ function periodLink(from: string, to: string, missingOnly: boolean) {
   return `${attendance}?${params}`;
 }
 
-function shortcutEnd(start: string, period: 'week' | 'month', today: string) {
+function shortcutEnd(start: string, period: 'day' | 'week' | 'month') {
+  if (period === 'day') return start;
   const end = new Date(`${start}T00:00:00Z`);
   const day = end.getUTCDate();
   if (period === 'week') {
@@ -54,8 +55,7 @@ function shortcutEnd(start: string, period: 'week' | 'month', today: string) {
     nextMonthEnd.setUTCMonth(end.getUTCMonth() + 2, 0);
     end.setUTCMonth(end.getUTCMonth() + 1, Math.min(day - 1, nextMonthEnd.getUTCDate()));
   }
-  const limit = end.toISOString().slice(0, 10);
-  return limit > today ? today : limit;
+  return end.toISOString().slice(0, 10);
 }
 
 /** 서버가 정한 근태 문구(정상·지각·조퇴·결근·미출근)를 기존 상태 태그 색으로 보인다. */
@@ -68,26 +68,26 @@ const clock = (value: string | null) => value ? fmtDateTime(value).slice(11) : '
 export function AttendancePeriodFilter({ model, error }: {
   model: Pick<AttendancePeriod, 'today' | 'from' | 'to' | 'missingOnly'>; error?: string;
 }) {
-  const { today, from, to } = model;
+  const { from, to } = model;
   const [start, setStart] = useState(from);
   const [missingOnly, setMissingOnly] = useState(model.missingOnly);
-  const validStart = start.length === 10 && start <= today;
+  const validStart = start.length === 10;
 
   return <Form action={attendance} method="get" className="wl-querybar attendance-period-filter">
       <input type="hidden" name="view" value="period" />
       <div className="attendance-period-range">
-        <label>시작일<input className="t-input" name="from" type="date" value={start} max={today} required
+        <label>시작일<input className="t-input" name="from" type="date" value={start} required
           onChange={event => setStart(event.currentTarget.value)}
           data-error-focus={error ? 'true' : undefined} aria-invalid={Boolean(error)} aria-describedby={error ? 'attendance-period-error' : undefined} /></label>
         <span aria-hidden="true">~</span>
-        <label>종료일<input className="t-input" name="to" type="date" defaultValue={to} max={today} required
+        <label>종료일<input className="t-input" name="to" type="date" defaultValue={to} required
           aria-invalid={Boolean(error)} aria-describedby={error ? 'attendance-period-error' : undefined} /></label>
       </div>
       <div className="attendance-period-shortcuts">
-        <a className="t-btn" href={periodLink(today, today, missingOnly)}>오늘</a>
-        {([['week', '일주일'], ['month', '한달']] as const).map(([period, label]) =>
+        {([['day', '오늘'], ['week', '일주일'], ['month', '한달']] as const).map(([period, label]) =>
           <a key={period} className="t-btn" aria-disabled={!validStart || undefined}
-            href={validStart ? periodLink(start, shortcutEnd(start, period, today), missingOnly) : undefined}>{label}</a>
+            title={period === 'day' ? '입력한 시작일 하루 조회' : undefined}
+            href={validStart ? periodLink(start, shortcutEnd(start, period), missingOnly) : undefined}>{label}</a>
         )}
       </div>
       <label className="attendance-period-toggle"><input type="checkbox" name="missingOnly" value="true" checked={missingOnly}
@@ -101,7 +101,7 @@ export function AttendancePeriodFilter({ model, error }: {
 export function AttendancePeriodPage({ model, error, showHeader = true }: {
   model: AttendancePeriod; error?: string; showHeader?: boolean;
 }) {
-  const { from, to, missingOnly, rows } = model;
+  const { today, from, to, missingOnly, rows } = model;
   return <section className="attendance-period">
     {showHeader && <PageHeader title="출퇴근 기간 조회" actions={<a className="t-btn" href={attendance}>오늘 기록</a>} />}
     <AttendancePeriodFilter key={`${from}/${to}/${missingOnly}`} model={model} error={error} />
@@ -118,7 +118,7 @@ export function AttendancePeriodPage({ model, error, showHeader = true }: {
               ? (row.workMode === 'SELECTIVE' ? '선택 가능 ' : '') + fmtTime(row.startTime) + ' ~ ' + fmtTime(row.endTime) : scheduleLabels[row.scheduleKind]}</td>
             <td role="cell" data-label="출근">{clock(row.inAt)}</td>
             <td role="cell" data-label="퇴근">{clock(row.outAt)}</td>
-            <td role="cell" data-label="상태" className="attendance-period-status"><span>{recordLabels[row.recordStatus]}</span>
+            <td role="cell" data-label="상태" className="attendance-period-status"><span>{row.workDate > today ? '-' : recordLabels[row.recordStatus]}</span>
               {row.corrected && <span>정정 반영</span>}{row.pendingCorrection && <span>정정 대기</span>}
               {row.correctionSuggested && <a href={`/me/requests/correction?date=${row.workDate}`} aria-label={`${row.workDate} 정정 신청`}>정정 신청</a>}</td>
             <td role="cell" data-label="실근로">{row.workStatus === 'PENDING' ? '확인 전'

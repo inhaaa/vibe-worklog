@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import type { ReactNode } from 'react';
 import './ThemeSwitcher.css';
 
 type Theme = 'charcoal' | 'blue';
@@ -12,7 +13,7 @@ function storedTheme(): Theme {
   }
 }
 
-export function ThemeSwitcher() {
+export function ThemeSwitcher({ toolbarIcon }: { toolbarIcon?: ReactNode } = {}) {
   const [theme, setTheme] = useState<Theme>(storedTheme);
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -23,8 +24,8 @@ export function ThemeSwitcher() {
     }
   }, [theme]);
 
-  return <label className="t-theme-picker">
-    <span>화면 테마</span>
+  return <label className={toolbarIcon ? 'wl-toolbar-picker' : 't-theme-picker'} title={toolbarIcon ? '화면 테마' : undefined}>
+    {toolbarIcon ?? <span>화면 테마</span>}
     <select aria-label="화면 테마" value={theme}
       onChange={event => setTheme(event.target.value === 'blue' ? 'blue' : 'charcoal')}>
       <option value="charcoal">차콜</option>

@@ -167,12 +167,9 @@ async function run(browser) {
     const bucket = await worker.waitForSelector(usable, { visible: true });
     if (!await bucket.evaluate(input => input.checked)) await tap(worker, usable);
     await fill(worker, '#annual-reason', '가상 사원 오전 반차');
-    await tap(worker, named('button', '미리보기'));
-    await worker.waitForSelector('.t-request-preview', { visible: true });
-    const preview = await worker.$eval('.t-request-preview', section => section.innerText);
-    assert.match(preview, /예상 차감 0\.5일/);
-    assert.match(preview, /사용 가능 18일/);
     const sent = await post(worker, '/me/requests/leave', '신청 제출', [302, 303]);
+    const submitted = new URLSearchParams(sent.request().postData());
+    assert.deepEqual([submitted.get('leavePart'), submitted.get('from'), submitted.get('to')], ['AM', cfg.leaveDate, cfg.leaveDate]);
     requestId = new URL(sent.headers().location, cfg.baseUrl).searchParams.get('createdId');
     assert.match(requestId, /^[\da-f-]{36}$/);
     await tap(worker, '.t-request-success a[href="/requests/' + requestId + '"]');

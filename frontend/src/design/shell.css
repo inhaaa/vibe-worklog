@@ -75,8 +75,8 @@
 .t-location-breadcrumbs a:hover { color: var(--g900); text-decoration: underline; }
 .t-location-breadcrumbs [aria-current="page"] { color: var(--g900); font-weight: 600; }
 .t-profile { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; min-width: 0; font-size: 12.5px; }
-.t-theme-picker, .t-role-picker { display: inline-flex; align-items: center; gap: 6px; margin: 0; color: var(--g600); font-size: 12px; white-space: nowrap; }
-.t-theme-picker select, .t-role-picker select {
+.t-theme-picker { display: inline-flex; align-items: center; gap: 6px; margin: 0; color: var(--g600); font-size: 12px; white-space: nowrap; }
+.t-theme-picker select {
   min-height: 30px; padding: 0 26px 0 8px; border: 1px solid var(--field-line); border-radius: var(--r-ctl);
   background-color: var(--g0); color: var(--g800); font: 500 12.5px var(--font-ui);
 }
@@ -92,15 +92,20 @@
 .wl-header-action:disabled { cursor: wait; opacity: .65; }
 .wl-header-action svg { width: 18px; height: 18px; flex: none; }
 
-#tna-app .t-topbar :is(.t-theme-picker, .t-role-picker) select:not([multiple], [size]) {
-  min-height: 36px; padding-block: 0; padding-inline: 9px 24px;
-  border: 1px solid var(--g200); border-radius: var(--r-ctl);
-  background-color: var(--g50); color: var(--g900);
+.wl-toolbar-picker { display: inline-flex; position: relative; align-items: center; margin: 0; }
+.wl-toolbar-picker > svg {
+  position: absolute; inset-inline-start: 8px; width: 17px; height: 17px;
+  color: var(--g700); pointer-events: none;
+}
+#tna-app .t-topbar .wl-toolbar-picker select:not([multiple], [size]) {
+  min-height: 36px; width: auto; padding-block: 0; padding-inline: 31px 21px;
+  border: 0; border-radius: var(--r-ctl);
+  background-color: transparent; color: var(--g900);
   font-size: 13px; font-weight: 600;
-  background-position: right 12px center, right 8px center;
+  background-position: right 9px center, right 5px center;
   background-size: 4px 4px;
 }
-#tna-app .t-topbar :is(.t-theme-picker, .t-role-picker) select:hover { background-color: var(--g100); }
+#tna-app .t-topbar .wl-toolbar-picker select:hover { background-color: var(--g100); }
 #tna-app .t-topbar :is(a, button, select):focus-visible { outline: 2px solid var(--t-focus); outline-offset: 1px; }
 .wl-workspace-tabs { border-top: 1px solid var(--g150); background: var(--g50); padding-inline: var(--page-pad); }
 .wl-workspace-tabs-list {
@@ -163,7 +168,8 @@
   }
 }
 @media (max-width: 600px), (pointer: coarse) {
-  #tna-app .t-topbar :is(.t-theme-picker, .t-role-picker) select:not([multiple], [size]) { min-height: 44px; font-size: 16px; }
+  #tna-app .t-topbar .wl-toolbar-picker select:not([multiple], [size]) { min-height: 44px; font-size: 16px; padding-inline: 25px 17px; }
+  .wl-toolbar-picker > svg { inset-inline-start: 5px; width: 16px; height: 16px; }
   .wl-header-action, .wl-workspace-tabs-list a { min-height: 44px; }
   .wl-header-action, .wl-workspace-tabs-list button { min-width: 44px; min-height: 44px; }
   .t-topbar .t-notification-bell { min-width: 44px; min-height: 44px; }
@@ -171,12 +177,11 @@
 @media (max-width: 680px) {
   #tna-app .wl-topbar-row .t-profile { justify-content: flex-start; gap: 4px; }
   #tna-app .wl-topbar-row .t-profile-copy { max-width: 56px; margin-inline-start: auto; }
-  .t-theme-picker > span, .t-role-picker > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .t-theme-picker > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .t-profile-copy small { display: none; }
-  .wl-header-action > span { display: none; }
 }
 @media (forced-colors: active) {
-  #tna-app .t-topbar :is(.t-theme-picker, .t-role-picker) select:not([multiple], [size]) {
+  #tna-app .t-topbar .wl-toolbar-picker select:not([multiple], [size]) {
     appearance: auto; background-image: none; padding-inline-end: 9px;
   }
   .wl-workspace-tabs-list li[data-active="true"] { border-bottom-color: Highlight; }

@@ -20,7 +20,6 @@ public final class AttendanceHistory {
         public Range {
             if (today == null || from == null || to == null) throw new OrgException(400, "시작일과 종료일을 입력해 주세요.");
             if (from.isAfter(to)) throw OrgException.invalid("시작일은 종료일보다 늦을 수 없습니다.");
-            if (to.isAfter(today)) throw OrgException.invalid("종료일은 오늘보다 늦을 수 없습니다.");
             if (from.isBefore(earliest(to))) throw OrgException.invalid("조회 기간은 최대 3개월입니다.");
         }
 
@@ -53,6 +52,13 @@ public final class AttendanceHistory {
         }
         var schedule = day.schedule();
         var scheduleKind = scheduleKind(day, approvedLeaveDays >= 1);
+        LocalTime start = schedule == null ? null : schedule.startTime();
+        LocalTime end = schedule == null ? null : schedule.endTime();
+        String workMode = schedule == null ? null : schedule.workMode();
+        if (date.isAfter(today)) {
+            return new Row(date, scheduleKind, start, end, null, null, RecordStatus.NONE, false, false,
+                    WorkStatus.ABSENT, null, false, workMode, null);
+        }
         var events = day.effectiveEvents();
         Instant in = uniqueTime(events.stream().filter(event -> event.kind().equals("IN")).toList());
         Instant out = uniqueTime(events.stream().filter(event -> event.kind().equals("OUT")).toList());
@@ -61,9 +67,9 @@ public final class AttendanceHistory {
         var workStatus = actualWorkMillis != null ? WorkStatus.AVAILABLE : pendingWork ? WorkStatus.PENDING
                 : staleWork ? WorkStatus.STALE : WorkStatus.ABSENT;
         String label = label(day, today, approvedLeaveDays, pendingCorrection, attendance, now);
-        return new Row(date, scheduleKind, schedule == null ? null : schedule.startTime(), schedule == null ? null : schedule.endTime(),
+        return new Row(date, scheduleKind, start, end,
                 invalid ? null : in, invalid ? null : out, recordStatus, !events.equals(day.events()), pendingCorrection,
-                workStatus, actualWorkMillis, correctionSuggested, schedule == null ? null : schedule.workMode(), label);
+                workStatus, actualWorkMillis, correctionSuggested, workMode, label);
     }
 
     /**

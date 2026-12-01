@@ -718,10 +718,10 @@ function Month({ model: m }: { model: MonthModel }) {
           {view.weeks.map(week => <article className="t-worktime-week" key={week.from}>
             <h3>{week.from} ~ {previousDay(week.to)}</h3>
             <dl>
-              <div><dt>실근로</dt><dd>{duration(week.result.confirmedWorkMillis)}</dd></div>
-              <div><dt>확인 전</dt><dd>{week.pendingDays}일</dd></div>
-              <div><dt>유급휴가 인정시간</dt><dd>{duration(week.result.paidLeaveMillis)}</dd></div>
-              <div><dt>40시간 초과</dt><dd>{duration(week.result.over40hMillis)}</dd></div>
+              <div className="t-worktime-week-total"><dt>실근로</dt><dd>{duration(week.result.confirmedWorkMillis)}</dd></div>
+              <div><dt>확인 전</dt><dd data-tone={week.pendingDays > 0 ? 'check' : undefined}>{week.pendingDays}일</dd></div>
+              <div><dt>유급휴가 인정시간</dt><dd data-tone={(week.result.paidLeaveMillis ?? 0) > 0 ? 'paid' : undefined}>{duration(week.result.paidLeaveMillis)}</dd></div>
+              <div><dt>40시간 초과</dt><dd data-tone={(week.result.over40hMillis ?? 0) > 0 ? 'excess' : undefined}>{duration(week.result.over40hMillis)}</dd></div>
             </dl>
           </article>)}
         </div> : <p className="t-muted">조회된 주간 근로시간이 없습니다.</p>}

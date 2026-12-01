@@ -131,10 +131,10 @@ async function submitHalfDay(worker) {
   const bucket = await worker.waitForSelector(usable, { visible: true });
   if (!await bucket.evaluate(el => el.checked)) await tap(worker, usable);
   await fill(worker, '#annual-reason', '합성 직원의 퇴사 전 오전 반차');
-  await tap(worker, button('미리보기'));
-  await worker.waitForSelector('.t-request-preview', { visible: true });
-  assert.match(await worker.$eval('.t-request-preview', e => e.innerText), /예상 차감 0\.5일/);
   const response = await post(worker, '/me/requests/leave', '신청 제출', [302, 303]);
+  const submitted = new URLSearchParams(response.request().postData());
+  assert.equal(submitted.get('leavePart'), 'AM');
+  assert.equal(submitted.get('from'), submitted.get('to'));
   const id = new URL(response.headers().location, cfg.baseUrl).searchParams.get('createdId');
   assert.match(id, /^[a-f0-9-]{36}$/);
   await tap(worker, '.t-request-success a[href="/requests/' + id + '"]');

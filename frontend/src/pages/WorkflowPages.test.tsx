@@ -629,13 +629,21 @@ describe('WorkflowPages', () => {
     expect(target?.textContent).toContain(employee.displayName);
     expect(body(focused, '/admin/calculations').get('settlementReturn')).toBe(origin);
     focused.unmount();
-    const personal = await render('worktime/month', { ...data, admin: false });
+    const [incomplete] = data.overview.weeks;
+    const complete = { ...incomplete, from: '2026-10-19', to: '2026-10-26', current: true, pendingDays: 0,
+      result: { ...incomplete.result, confirmedWorkMillis: 151_200_000, paidLeaveMillis: 0, unconfirmedDays: 0, over40hMillis: 7_200_000 } };
+    const personal = await render('worktime/month', { ...data, admin: false,
+      overview: { ...data.overview, weeks: [complete, incomplete] } });
     const weekly = personal.getByRole('region', { name: '주간 근로시간' });
-    expect(within(weekly).getByRole('heading', { name: '2026-10-26 ~ 2026-11-01' })).toBeTruthy();
-    expect(within(weekly).getByText('8:05:10')).toBeTruthy();
-    expect(within(weekly).getByText('6:00:00')).toBeTruthy();
-    expect(within(weekly).getByText('2일')).toBeTruthy();
-    expect(within(weekly).getByText('-')).toBeTruthy();
+    const card = within(within(weekly).getByRole('heading', { name: '2026-10-26 ~ 2026-11-01' }).closest('article')!);
+    expect(card.getByText('8:05:10')).toBeTruthy();
+    expect(card.getByText('6:00:00').getAttribute('data-tone')).toBe('paid');
+    expect(card.getByText('2일').getAttribute('data-tone')).toBe('check');
+    expect(card.getByText('-').hasAttribute('data-tone')).toBe(false);
+    const completeCard = within(within(weekly).getByRole('heading', { name: '2026-10-19 ~ 2026-10-25' }).closest('article')!);
+    expect(completeCard.getByText('2:00:00').getAttribute('data-tone')).toBe('excess');
+    expect(completeCard.getByText('0일').hasAttribute('data-tone')).toBe(false);
+    expect(completeCard.getByText('0:00:00').hasAttribute('data-tone')).toBe(false);
     expect(weekly.compareDocumentPosition(personal.getByRole('grid', { name: '일별 근로시간' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(personal.queryByRole('grid', { name: '주간 근로시간' })).toBeNull();
     expect(personal.container.querySelector('form[action="/admin/calculations"]')).toBeNull();

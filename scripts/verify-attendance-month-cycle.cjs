@@ -184,8 +184,8 @@ async function requestLeave(worker) {
     .find(option => option.text.includes(name))?.value, {}, cfg.leaveName);
   await worker.select('#request-leave-type', await choice.jsonValue());
   await fill(worker, '#annual-reason', '회사 유급 경조휴가 종일 사용');
-  await click(worker, '.wl-compose-actions button', '미리보기');
-  for (const text of [cfg.leaveName, '휴가 사용 1일', '예상 연차 차감 0일']) await contains(worker, '.t-request-preview', text);
+  await contains(worker, '.wl-compose-kind', cfg.leaveName);
+  await contains(worker, '.wl-compose-fields', '연차 차감 없음');
   await contains(worker, '.wl-compose-context', cfg.admin.name);
   const to = await posted(worker, '/me/requests/leave', '.wl-compose-actions button', '신청 제출');
   const id = to.searchParams.get('createdId');

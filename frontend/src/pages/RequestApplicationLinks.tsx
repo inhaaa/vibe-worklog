@@ -1,3 +1,4 @@
+import { useId } from 'react';
 import './RequestApplication.css';
 
 export const applicationNames = {
@@ -7,6 +8,12 @@ export const applicationNames = {
   OUTSIDE_WORK: '사외 근무',
 } as const;
 export type ApplicationKind = keyof typeof applicationNames;
+export const applicationDescriptions: Record<ApplicationKind, string> = {
+  LEAVE_DAY: '연차·회사 휴가 신청',
+  ATTENDANCE_CORRECTION: '출퇴근 누락·시각 정정',
+  OVERTIME: '출근 전·퇴근 후 연장 신청',
+  OUTSIDE_WORK: '외근·출장·재택 신청',
+};
 
 export function isApplicationKind(value: unknown): value is ApplicationKind {
   return typeof value === 'string' && Object.hasOwn(applicationNames, value);
@@ -32,11 +39,15 @@ export function ApplicationIcon({ kind }: { kind: ApplicationKind }) {
 }
 
 export function ApplicationCards({ current, year, direct = false }: { current?: ApplicationKind; year?: number; direct?: boolean }) {
+  const id = useId();
   return <nav className="t-application-cards" aria-label="신청 유형">{(Object.keys(applicationNames) as ApplicationKind[]).map(kind => {
     if (direct && kind === current) return null;
     const href = direct ? requestFormHref(kind,year) : `/me/requests/apply?${new URLSearchParams({ kind, year: String(year) })}`;
-    return <a key={kind} href={href} aria-current={kind === current ? 'page' : undefined}>
-      <ApplicationIcon kind={kind}/><span>{applicationNames[kind]}</span>
+    const description = `${id}-${kind}`;
+    return <a key={kind} href={href} data-application-kind={kind} aria-current={kind === current ? 'page' : undefined}
+      aria-label={applicationNames[kind]} aria-describedby={description}>
+      <span className="t-application-icon"><ApplicationIcon kind={kind}/></span>
+      <span className="t-application-copy"><strong>{applicationNames[kind]}</strong><small id={description}>{applicationDescriptions[kind]}</small></span>
     </a>;
   })}</nav>;
 }

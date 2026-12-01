@@ -30,9 +30,25 @@ class AttendanceHistoryTest {
         var end = LocalDate.of(2024, 5, 30);
         assertEquals(LocalDate.of(2024, 2, 29), AttendanceHistory.Range.of(TODAY, LocalDate.of(2024, 2, 29), end).from());
         assertThrows(OrgException.class, () -> AttendanceHistory.Range.of(TODAY, LocalDate.of(2024, 2, 28), end));
-        assertThrows(OrgException.class, () -> AttendanceHistory.Range.of(TODAY, TODAY, TODAY.plusDays(1)));
         assertThrows(OrgException.class, () -> AttendanceHistory.Range.of(TODAY, TODAY, TODAY.minusDays(1)));
         assertEquals(TODAY, AttendanceHistory.Range.of(TODAY, TODAY, TODAY).from());
+    }
+
+    @Test void controllerReturnsTheFullRequestedPeriodThroughFutureDates() {
+        var commands = mock(OrgCommands.class);
+        var worktime = mock(WorktimeService.class);
+        var actor = new TnaPrincipal(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), 1, Set.of("EMPLOYEE"), Instant.EPOCH);
+        var controller = new AttendanceController(null, null, commands, worktime, new SelectiveSettlementReturn(worktime));
+        when(commands.today()).thenReturn(TODAY);
+        var start = LocalDate.of(2026, 12, 1);
+        var end = LocalDate.of(2026, 12, 31);
+        var result = controller.attendance(actor, null, "period", start, end, null, null);
+        assertNull(result.getStatus());
+        var period = assertInstanceOf(AttendanceHistory.Period.class, result.getModel().get("attendancePeriod"));
+        assertEquals(start, period.from());
+        assertEquals(end, period.to());
+        assertFalse(result.getModel().containsKey("inCommand"));
+        verify(worktime).attendanceHistory(actor, new AttendanceHistory.Range(TODAY, start, end));
     }
 
     @Test void recordsDistinguishMissingFromOngoingInvalidAndExcludedDates() {
@@ -96,6 +112,20 @@ class AttendanceHistoryTest {
         assertNull(row(TODAY, "HOLIDAY", Attendance.NONE, nine.plusSeconds(60)).attendanceLabel());
         assertNull(row(TODAY, "WORKDAY", Attendance.NONE, nine.plusSeconds(60), "IN").attendanceLabel());
         assertNull(row(TODAY, "WORKDAY", 0.5, false, Attendance.NONE, nine.plusSeconds(60)).attendanceLabel(), "반차일은 미출근으로 보지 않는다");
+    }
+
+    @Test void futureRowsRetainTheirScheduleAndIgnoreAnyAttendanceOutcome() {
+        var future = TODAY.plusDays(1);
+        var now = TODAY.atTime(12, 0).atZone(SEOUL).toInstant();
+        var result = row(future, "WORKDAY", 0, false, new Attendance(null, null, "FULL"), now, "OUT");
+        assertEquals(AttendanceHistory.ScheduleKind.WORKDAY, result.scheduleKind());
+        assertEquals(LocalTime.of(9, 0), result.startTime());
+        assertEquals(AttendanceHistory.RecordStatus.NONE, result.recordStatus());
+        assertEquals(AttendanceHistory.WorkStatus.ABSENT, result.workStatus());
+        assertNull(result.outAt());
+        assertNull(result.attendanceLabel());
+        assertFalse(result.correctionSuggested());
+        assertEquals(AttendanceHistory.ScheduleKind.APPROVED_LEAVE, row(future, "WORKDAY", true, false).scheduleKind());
     }
 
     @Test void attendanceLabelAsksForReviewOnBrokenRecordsButNotWhileTodayIsOpen() {

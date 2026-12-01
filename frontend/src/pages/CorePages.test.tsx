@@ -276,6 +276,26 @@ describe('개인 홈과 일정', () => {
     expect(detail.getAllByText(status)).toHaveLength(1);
   });
 
+  it.each([
+    { kindLabel: '종일 연차', leavePart: 'FULL', companyLeaveName: null, name: '연차' },
+    { kindLabel: '오전 반차', leavePart: 'AM', companyLeaveName: null, name: '오전 반차' },
+    { kindLabel: '경조휴가', leavePart: 'FULL', companyLeaveName: '경조휴가', name: '경조휴가' },
+    { kindLabel: '반반차', leavePart: 'FULL', companyLeaveName: '반반차', name: '반반차' },
+  ])('날짜에 실제로 적용된 $kindLabel 표시가 휴일보다 먼저 나온다', ({ kindLabel, leavePart, companyLeaveName, name }) => {
+    const selected = { ...day, snapshot: { ...snapshot, dayKind: 'HOLIDAY' }, requests: [{
+      request: { id: 'approved', kind: 'LEAVE_DAY', leavePart, companyLeaveName },
+      kindLabel, statusLabel: '승인 유효', tone: 'green', effectiveLeave: true,
+    }] };
+    const view = render(<CorePages {...props('workspace/schedule', { workspaceCalendar: {
+      month: '2026-10', selectedDate: snapshot.workDate, days: [selected], leadingBlanks: [],
+      previousMonth: null, nextMonth: null, selectedDay: selected,
+    } })} />);
+    const date = view.getByRole('link', { name: `${snapshot.workDate} · ${name} · 선택한 날짜` });
+    expect([...date.querySelectorAll('.t-day-event')].map(item => item.textContent)).toEqual([name]);
+    const detail = within(view.getByRole('region', { name: '선택한 날짜 상세' }));
+    expect(detail.getByText('근무 일정', { selector: 'dt' }).nextElementSibling?.textContent).toBe(name);
+  });
+
   it('선택하지 않은 날짜의 우클릭과 더보기에서 같은 날짜와 유형의 신청 링크를 연다', () => {
     const previous = {
       ...day, today: false, selected: true,

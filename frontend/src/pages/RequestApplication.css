@@ -8,7 +8,7 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  min-height: 64px;
+  min-height: 72px;
   padding: 10px 14px;
   color: var(--g800);
   background: var(--g0);
@@ -19,11 +19,39 @@
   word-break: keep-all;
 }
 .t-application-cards a:hover { background: var(--g50); }
-.t-application-cards a[aria-current="page"] { background: var(--brand-tint); border-color: var(--brand); color: var(--brand-ink); }
-.t-application-cards svg { flex: none; color: var(--brand); }
+[data-application-kind="LEAVE_DAY"] { --application-color: var(--ev-leave-ink); --application-tint: var(--ev-leave); }
+[data-application-kind="ATTENDANCE_CORRECTION"] { --application-color: var(--ev-off-ink); --application-tint: var(--ev-off); }
+[data-application-kind="OVERTIME"] { --application-color: var(--ev-work-ink); --application-tint: var(--ev-work); }
+[data-application-kind="OUTSIDE_WORK"] { --application-color: var(--info); --application-tint: var(--info-bg); }
+.t-application-cards a[aria-current="page"] {
+  background: var(--application-tint);
+  border-color: var(--application-color);
+  color: var(--application-color);
+}
+.t-application-cards .t-application-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 38px;
+  height: 38px;
+  border-radius: var(--r-pop);
+  background: var(--application-tint);
+  color: var(--application-color);
+}
+.t-application-copy { display: grid; gap: 3px; }
+.t-application-copy small { color: var(--g700); font-size: 12px; font-weight: 450; line-height: 1.45; }
+.t-request-type-card[data-application-kind] .t-request-type-icon { background: var(--application-tint); color: var(--application-color); }
+.t-request-type-card[data-application-kind][data-selected="true"] { background: var(--application-tint); border-color: var(--application-color); }
+.t-annual-compose-form .wl-form-value .t-leave-select { border: 1px solid var(--g300); background-color: var(--g50); box-shadow: none; }
+.t-annual-compose-form .wl-form-value .t-leave-select:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
 .t-application-switch { margin-bottom: 12px; }
 .t-application-switch summary { width: fit-content; cursor: pointer; color: var(--link); }
 .t-application-switch .t-application-cards { margin-top: 8px; }
 @media (max-width: 720px) {
   .t-application-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 440px) {
+  .t-application-cards a { padding-inline: 9px; gap: 7px; }
+  .t-application-cards .t-application-icon { width: 28px; height: 28px; }
+  .t-application-cards svg { width: 18px; height: 18px; }
 }

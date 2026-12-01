@@ -327,6 +327,8 @@ describe('React 앱 탐색과 제출', () => {
     const view = render(<App initial={{ ...today, data: { ...today.data, workspaceDemo: true } }} />);
     const switchAccount = screen.getByRole('button', { name: '사번 변경' });
     expect(switchAccount.getAttribute('aria-haspopup')).toBe('dialog');
+    expect(switchAccount.textContent).toBe('');
+    expect(switchAccount.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
     expect(switchAccount.nextElementSibling).toBe(screen.getByRole('button', { name: '로그아웃' }).closest('form'));
     expect(fetcher).not.toHaveBeenCalled();
     view.unmount();

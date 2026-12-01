@@ -157,6 +157,8 @@ function Icon({ name }: { name: string }) {
     chevron: 'm9 5 7 7-7 7',
     bell: 'M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9 M10 21a2 2 0 0 0 4 0',
     logout: 'M10 4H5a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h5m4-12 4 4-4 4m-5-4h9',
+    palette: 'M12 3a9 9 0 0 0 0 18h1a2 2 0 0 0 1.4-3.4A1.5 1.5 0 0 1 15.5 15H18a3 3 0 0 0 3-3 9 9 0 0 0-9-9ZM7 12h.01M9 8h.01M14 7h.01M17 10h.01',
+    role: 'M12 22s7-3 7-9V6l-7-3-7 3v7c0 6 7 9 7 9Zm-3-10 2 2 4-4',
   };
   return (
     <svg
@@ -289,13 +291,13 @@ function Workspace({
             <Breadcrumbs page={page} data={data} pathname={pageUrl} />
           </div>
           <div className="t-profile">
-            <ThemeSwitcher />
+            <ThemeSwitcher toolbarIcon={<Icon name="palette" />} />
             <a className="t-notification-bell" href="/me/notifications" aria-label={unread > 99 ? '알림 99건 이상 안 읽음' : unread > 0 ? `알림 ${unread}건 안 읽음` : '알림'}>
               <Icon name="bell" />
               {unread > 0 && <span className="t-notification-count" aria-hidden="true">{unread > 99 ? '99+' : unread}</span>}
             </a>
-            {roleOptions.length > 0 && <label className="t-role-picker">
-              <span>업무 권한</span>
+            {roleOptions.length > 0 && <label className="wl-toolbar-picker" title="업무 권한">
+              <Icon name="role" />
               <select aria-label="업무 권한" value={activeRole} onChange={event => setSelectedRole(selectWorkspaceRole(roles, event.target.value))}>
                 {roleOptions.map(role => <option key={role.value} value={role.value}>{role.label}</option>)}
               </select>

@@ -29,6 +29,17 @@ afterEach(() => {
   window.history.replaceState(null, '', '/');
 });
 
+it('상단 테마와 권한을 현재 값과 아이콘으로 표시하고 선택의 접근성 이름을 유지한다', () => {
+  render(<App initial={workspace} />);
+  for (const name of ['화면 테마', '업무 권한']) {
+    const select = screen.getByRole('combobox', { name });
+    const picker = select.closest('label');
+    expect(picker?.getAttribute('title')).toBe(name);
+    expect(picker?.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
+    expect(picker?.querySelector('span')).toBeNull();
+  }
+});
+
 it('차콜을 기본으로 표시하고 테마 변경은 업무 권한과 선택 메뉴를 보존한다', () => {
   render(<App initial={workspace} />);
   const theme = screen.getByRole('combobox', { name: '화면 테마' }) as HTMLSelectElement;
