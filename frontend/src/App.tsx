@@ -126,7 +126,7 @@ const titles: Record<string, string> = {
   'request/ledger': '연차 원장',
   'request/annual-cycle': '연차 부여·이월·소멸',
   'request/employment-leave': '입사·퇴사 연차 정산',
-  'request/personal-ledger': '내 연차 원장',
+  'request/personal-ledger': '내 연차 내역',
   'request/list': '신청 목록',
   'notification/list': '알림',
   'worktime/month': '근로시간',

@@ -200,7 +200,7 @@ function Today({ data, reload }: PageProps) {
                 {home.availableLeaveDays == null ? '미등록' : `${home.availableLeaveDays}일`}
               </strong>
             </div>
-            <p className="t-subtle">현재 사용 기간의 원장 기준 · 대기 신청은 차감 전</p>
+            <p className="t-subtle">결재 대기 중인 연차는 아직 차감되지 않았습니다.</p>
           </section>
         </div>
       </div>

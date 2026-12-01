@@ -47,7 +47,7 @@ async function capture(page, selector, label) {
 async function workerLedger(worker, stage, expected, counts) {
   const summary = await metrics(worker);
   assert.equal(days(summary['현재 사용 가능 연차']), expected);
-  await tap(worker, named('link', '내 연차 원장'));
+  await tap(worker, named('link', '내 연차 내역'));
   await worker.waitForSelector('#annual-usable', { visible: true });
   assert.equal(days(await worker.$eval('.annual-ledger-balance strong', e => e.textContent)), expected);
   const rows = await worker.$('table[aria-label="연차 변동 이력"]') ? (await table(worker, '연차 변동 이력')).rows : [];

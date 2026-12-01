@@ -15,12 +15,12 @@ export const ledgerKindName = (kind: string) => kinds[kind] ?? kind;
 
 export function PersonalLeaveLedger({ ledger }: { ledger: PersonalLedger }) {
   return <div className="t-annual-page annual-leave-page">
-    <PageHeader title="내 연차 원장" actions={<a className="t-btn" href="/me/requests">내 신청 이력</a>} />
+    <PageHeader title="내 연차 내역" actions={<a className="t-btn" href="/me/requests">내 신청 이력</a>} />
     <section className="annual-ledger-balance" aria-labelledby="annual-usable">
       <div><h2 id="annual-usable">오늘 사용 가능 연차</h2><strong>{ledger.availableDays}일</strong></div>
-      <span><time dateTime={ledger.today}>{fmtDate(ledger.today)}</time> 기준 · 오늘 사용할 수 있는 모든 묶음의 합계</span>
+      <span><time dateTime={ledger.today}>{fmtDate(ledger.today)}</time> 기준</span>
     </section>
-    <Form action="/me/leave-ledger" method="get" className="wl-querybar" role="search" aria-label="연차 원장 조회">
+    <Form action="/me/leave-ledger" method="get" className="wl-querybar" role="search" aria-label="연차 내역 조회">
       <div><Field label="조회 연도" name="year" type="number" min={1900} max={9998} value={ledger.year} required /></div>
       <div className="wl-querybar-actions"><button type="submit" className="t-btn wl-query-submit">조회</button></div>
     </Form>
@@ -28,15 +28,15 @@ export function PersonalLeaveLedger({ ledger }: { ledger: PersonalLedger }) {
     <section className="wl-section" aria-labelledby="annual-entries-title">
       <h2 id="annual-entries-title">연차 변동 이력</h2>
       <p className="hint">{ledger.basis === 'HIRE_DATE'
-        ? `${fmtDate(ledger.periodStart)} ~ ${fmtDate(ledger.periodEnd)} 입사기념일 기준 1년의 묶음과 이 기간에 효력이 생긴 변동을 표시합니다.`
-        : `${ledger.year}년 귀속 묶음의 내역과 해당 회계기간(${fmtDate(ledger.periodStart)} ~ ${fmtDate(ledger.periodEnd)})에 효력이 생긴 변동을 표시합니다.`}</p>
+        ? `입사기념일 기준 1년(${fmtDate(ledger.periodStart)} ~ ${fmtDate(ledger.periodEnd)})의 연차와 이 기간에 반영된 변동을 표시합니다.`
+        : `${ledger.year}년분 연차와 회계기간(${fmtDate(ledger.periodStart)} ~ ${fmtDate(ledger.periodEnd)})에 반영된 변동을 표시합니다.`}</p>
       {ledger.entries.length ? <AnnualLeaveTable label="연차 변동 이력"
-        columns={['구분', '일수 증감', '귀속연도', '효력 기준일', '휴가 사용일', '근거·사유']}
+        columns={['구분', '일수 증감', '연차 기준 연도', '반영일', '휴가 사용일', '근거·사유']}
         rows={ledger.entries.map(entry => ({ id: entry.id, cells: [
           <><strong>{ledgerKindName(entry.entryKind)}</strong>
             {entry.entryKind === 'MONTHLY_ACCRUAL' && entry.monthlyDecision && <small>{decisionNames[entry.monthlyDecision]}</small>}</>,
           (entry.signedQuantityDays > 0 ? '+' : '') + entry.signedQuantityDays + '일',
-          entry.entitlementYear == null ? '귀속 미확인' : entry.entitlementYear + '년',
+          entry.entitlementYear == null ? '연도 미확인' : entry.entitlementYear + '년',
           fmtDate(entry.effectiveOn), entry.leaveDate ? fmtDate(entry.leaveDate) : '해당 없음',
           <>{entry.sourceReference && <span className="annual-entry-source">{entry.sourceReference}</span>}
             {entry.reason || '사유 미등록'}</>,

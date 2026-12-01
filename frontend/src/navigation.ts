@@ -131,7 +131,7 @@ const detailTitles: Record<string, string> = {
   'org/access': '계정·권한', 'schedule/form': '근무 템플릿 등록', 'schedule/detail': '근무 템플릿',
   'schedule/assignment': '근무 배정', 'request/detail': '신청 상세', 'request/correction': '기록 정정 신청',
   'request/ledger': '연차 원장', 'request/attributions': '기초 묶음 귀속연도',
-  'request/annual-cycle': '연차 부여·이월·소멸', 'request/personal-ledger': '내 연차 원장',
+  'request/annual-cycle': '연차 부여·이월·소멸', 'request/personal-ledger': '내 연차 내역',
   'request/employment-leave': '입사·퇴사 연차 정산',
   'worktime/result': '계산 근거', 'worktime/audit-detail': '감사 상세',
   'payroll/handoff-detail': '급여 인계 상세',

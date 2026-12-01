@@ -1221,7 +1221,7 @@ export function AttendanceRecord({ data, showSchedule = true }: { data: Record<s
   return (
     <section className="wl-section">
       {d.schedule == null ? <p className="notice">근무 일정 미배정</p> : showSchedule && <p className="t-muted">{scheduleLine(d)}</p>}
-      <div className="t-sheet-compact t-sheet-compact-narrow">
+      <div className="t-sheet-compact">
         <WorklogSheet title="출퇴근 기록" label="출퇴근 기록" rows={d.events} columns={columns} getRowId={event => event.id} scope="all" />
       </div>
       {changedEvents && (
@@ -1311,7 +1311,7 @@ export function WorkflowPages(props: PageProps): React.ReactNode | null {
       content = <AttendanceRecord data={data} />;
       break;
     case 'clock/period':
-      return <div className="t-legacy-page content admin-shell"><AttendancePeriodPage model={data.attendancePeriod as AttendancePeriod}
+      return <div className="t-legacy-page admin-shell"><AttendancePeriodPage model={data.attendancePeriod as AttendancePeriod}
         error={typeof data.error === 'string' ? data.error : undefined} /></div>;
     case 'clock/history': {
       const clock = data as unknown as ClockModel;
@@ -1349,7 +1349,7 @@ export function WorkflowPages(props: PageProps): React.ReactNode | null {
       return null;
   }
   return (
-    <div className="t-legacy-page content admin-shell">
+    <div className={page.startsWith('clock/') ? 't-legacy-page admin-shell' : 't-legacy-page content admin-shell'}>
       <ErrorNotice message={typeof data.error === 'string' ? data.error : undefined} />
       {content}
     </div>

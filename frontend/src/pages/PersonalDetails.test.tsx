@@ -32,18 +32,21 @@ it('기본사항과 연락처는 화면 제목에 연결된 용어·값 목록�
   expect(view.getByRole('region', { name: '연락 정보' }).textContent).toContain('synthetic@example.test');
 });
 
-it('발령내역은 폭을 제한한 표에서 스크롤할 수 있으며 이력 탭의 기록과 건수를 보여준다', () => {
+it('발령과 자격 이력의 전체 폭 표는 키보드로 스크롤할 수 있다', () => {
   const view = render(<PersonalDetailsTabs model={model} identity={{ employeeName: '합성사원', joinedOn: '2026-01-01' }} />);
   fireEvent.click(view.getByRole('tab', { name: '발령내역' }));
   const sheet = view.getByRole('region', { name: '발령내역 표' });
   expect(sheet.tabIndex).toBe(0);
-  expect(sheet.matches('.t-sheet-compact.t-sheet-compact-narrow')).toBe(true);
+  expect(sheet.classList.contains('t-sheet-compact')).toBe(true);
+  expect(sheet.classList.contains('t-sheet-compact-narrow')).toBe(false);
   const appointments = within(sheet).getByRole('table', { name: '발령내역' });
   expect(within(appointments).getByRole('columnheader', { name: '종료일 (미포함)' })).toBeTruthy();
   expect(within(appointments).getByText('현재')).toBeTruthy();
   expect(view.getByText('총 1건')).toBeTruthy();
   fireEvent.click(view.getByRole('tab', { name: '자격사항' }));
-  expect(view.getByRole('table', { name: '자격사항' }).textContent).toContain('<script>합성 자격</script>');
+  const qualifications = view.getByRole('region', { name: '자격사항 표' });
+  expect(qualifications.tabIndex).toBe(0);
+  expect(within(qualifications).getByRole('table', { name: '자격사항' }).textContent).toContain('<script>합성 자격</script>');
   fireEvent.click(view.getByRole('tab', { name: '가족사항' }));
   expect(view.queryByRole('table')).toBeNull();
   expect(view.getByText('등록된 가족사항이 없습니다.')).toBeTruthy();

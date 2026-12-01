@@ -197,7 +197,7 @@ function HomeDashboard({ home, clock, storageKey, busy, followUps }: {
   const date = today.snapshot.workDate;
   const metrics = [
     { id: 'schedule', value: today.scheduleText, note: dayNote(today) },
-    { id: 'leave', value: availableLeaveDays == null ? '미등록' : `${availableLeaveDays}일`, note: '현재 사용 기간의 원장 기준' },
+    { id: 'leave', value: availableLeaveDays == null ? '미등록' : `${availableLeaveDays}일`, note: '결재 대기 중인 연차는 차감 전' },
     { id: 'pending', value: `${pendingRequests}건`, note: '본인이 대상인 신청 기준' },
   ] as const;
   const displayedMetrics = metrics.filter(({ id }) => visible.includes(id));

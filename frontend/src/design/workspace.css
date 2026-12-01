@@ -212,12 +212,12 @@ a.t-attendance-request-option:is(:hover, :focus-visible) { background: var(--g50
 
 /* Raw document tables in T4 screens; phones keep the legacy card layout. */
 @media (min-width: 601px) {
-  :is(.t-personal-table:not(.t-sheet-compact), .t-annual-summary-scroll, .t-personnel-history .table-scroll) table { width: 100%; border-collapse: collapse; border-top: 2px solid var(--g800); font-size: 13px; font-variant-numeric: tabular-nums; }
-  :is(.t-personal-table:not(.t-sheet-compact), .t-annual-summary-scroll, .t-personnel-history .table-scroll) th { height: 36px; padding: 0 12px; border-bottom: 1px solid var(--g200); background: var(--g50); color: var(--g700); font-weight: 600; text-align: left; white-space: nowrap; }
-  :is(.t-personal-table:not(.t-sheet-compact), .t-annual-summary-scroll, .t-personnel-history .table-scroll) td { padding: 9px 12px; border-bottom: 1px solid var(--g150); color: var(--g900); vertical-align: top; }
+  :is(.t-annual-summary-scroll:not(.t-sheet-compact), .t-personnel-history .table-scroll) table { width: 100%; border-collapse: collapse; border-top: 2px solid var(--g800); font-size: 13px; font-variant-numeric: tabular-nums; }
+  :is(.t-annual-summary-scroll:not(.t-sheet-compact), .t-personnel-history .table-scroll) th { height: 36px; padding: 0 12px; border-bottom: 1px solid var(--g200); background: var(--g50); color: var(--g700); font-weight: 600; text-align: left; white-space: nowrap; }
+  :is(.t-annual-summary-scroll:not(.t-sheet-compact), .t-personnel-history .table-scroll) td { padding: 9px 12px; border-bottom: 1px solid var(--g150); color: var(--g900); vertical-align: top; }
 }
 
-.t-personal-table.t-sheet-compact .t-personal-current { padding: 2px 7px; font-size: inherit; }
+.t-personal-table :is(.t-personal-current, .t-personal-version) { padding: 2px 7px; font-size: inherit; }
 
 /* 내 근태현황 (T4): one metrics strip, a summary line for the balance basis, flat sections. */
 .t-annual-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0; margin: 12px 0; overflow: hidden; border: 1px solid var(--g200); border-radius: var(--r-pop); }
@@ -247,11 +247,22 @@ a.t-attendance-request-option:is(:hover, :focus-visible) { background: var(--g50
   font-size: inherit;
   text-decoration: underline;
 }
+.t-request-board .t-request-detail {
+  justify-content: center;
+  inline-size: 28px;
+  min-height: 28px;
+  border-radius: var(--r-ctl);
+  text-decoration: none;
+}
+.t-request-board .t-request-detail svg { width: 16px; height: 16px; }
+.t-request-board .t-request-detail:is(:hover, :focus-visible) { background: var(--brand-tint); }
+.t-request-board .t-request-detail:focus-visible { outline-offset: -2px; }
 .t-request-board td:has(.t-request-row-actions) { padding-block: 0; }
 .t-request-row-actions { display: inline-flex; align-items: center; gap: 12px; }
-.t-request-board > table td.t-request-empty { height: 52px; color: var(--g600); text-align: center; }
+.t-sheet-compact > table td.t-request-empty { height: 52px; color: var(--g600); text-align: center; }
 @media (max-width: 600px), (pointer: coarse) {
   .t-request-board :is(.t-request-detail, .t-request-resubmit) { min-height: var(--h-ctl); }
+  .t-request-board .t-request-detail { inline-size: var(--h-ctl); }
 }
 @media (max-width: 900px) {
   .t-annual-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }

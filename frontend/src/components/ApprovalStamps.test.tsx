@@ -16,4 +16,9 @@ describe('결재란', () => {
     expect(within(items[0]).getByText('작성 중').className).toBe('t-tag');
     expect(within(items[1]).getByText('결재 대기').className).toBe('t-tag amber');
   });
+
+  it('상태가 없는 단계에는 빈 상태 칸을 만들지 않는다', () => {
+    render(<ApprovalStamps steps={[{ role: '결재', name: '박서준' }]} />);
+    expect(screen.getByRole('listitem').querySelector('.wl-stamp-state')).toBeNull();
+  });
 });

@@ -5,17 +5,17 @@ const { cfg, mobile, result, named, days, check, open, tap, fill, post, screensh
 const cycleRoute = '/admin/leave-balances/annual-cycle';
 
 async function ledger(page, year) {
-  await tap(page, named('link', '내 연차 원장'));
-  await page.waitForSelector(named('heading', '내 연차 원장'), { visible: true });
+  await tap(page, named('link', '내 연차 내역'));
+  await page.waitForSelector(named('heading', '내 연차 내역'), { visible: true });
   const yearInput = named('spinbutton', '조회 연도');
   const control = await page.waitForSelector(yearInput, { visible: true });
   if (await control.evaluate(input => input.value) !== String(year)) {
     await fill(page, yearInput, String(year));
     await tap(page, named('button', '조회'));
     await page.waitForFunction(y => new URL(location.href).searchParams.get('year') === y, {}, String(year));
-    await page.waitForSelector(named('heading', '내 연차 원장'), { visible: true });
+    await page.waitForSelector(named('heading', '내 연차 내역'), { visible: true });
   }
-  await page.waitForFunction(y => document.querySelector('#annual-entries-title + p')?.textContent.startsWith(y + '년 '), {}, year);
+  await page.waitForFunction(y => document.querySelector('#annual-entries-title + p')?.textContent.startsWith(y + '년분 '), {}, year);
   const region = await page.waitForSelector(named('region', '오늘 사용 가능 연차'), { visible: true });
   const available = await region.$eval('strong', value => value.innerText);
   const selector = 'table[aria-label="연차 변동 이력"]';
@@ -25,7 +25,7 @@ async function ledger(page, year) {
     return { available: days(available), entries: [], movements: [] };
   }
   const contents = await table(page, '연차 변동 이력');
-  assert.deepEqual(contents.headings, ['구분', '일수 증감', '귀속연도', '효력 기준일', '휴가 사용일', '근거·사유']);
+  assert.deepEqual(contents.headings, ['구분', '일수 증감', '연차 기준 연도', '반영일', '휴가 사용일', '근거·사유']);
   const movements = contents.rows.map(([kind, quantity, attribution, effectiveOn, leaveDate, reason]) => {
     const fromPrior = ['기초 등록', '다음 연도로 이월', '연차 소멸'].includes(kind);
     const fromApproval = ['휴가 사용', '취소 복원'].includes(kind);

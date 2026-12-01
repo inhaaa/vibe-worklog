@@ -70,6 +70,7 @@ describe('업무 홈', () => {
     render(<WorkspaceHome data={{ workspaceHome: home }} />);
 
     expect(screen.getByRole('heading', { level: 1, name: '김하늘님, 안녕하세요' })).toBeTruthy();
+    expect(screen.getByText('결재 대기 중인 연차는 차감 전')).toBeTruthy();
     expect(screen.getByRole('link', { name: '근태 신청' }).getAttribute('href')).toBe('/me/requests/new');
     expect(screen.getByRole('link', { name: '출퇴근 기록' }).getAttribute('href')).toBe('/me/attendance');
     expect(screen.getByText('0일')).toBeTruthy();

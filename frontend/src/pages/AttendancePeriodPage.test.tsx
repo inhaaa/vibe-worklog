@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, expect, it } from 'vitest';
 import { WorkflowPages } from './WorkflowPages';
 
@@ -13,7 +13,9 @@ it('선택근무의 기간 목록에서 선택 가능 시간과 실제 기록을
     rows: [{ workDate: '2026-11-16', scheduleKind: 'WORKDAY', workMode: 'SELECTIVE', startTime: '07:00', endTime: '22:00',
       inAt: null, outAt: null, recordStatus: 'NONE', workStatus: 'ABSENT', actualWorkMillis: null }],
   } }} />);
-  expect(screen.getByRole('cell', { name: '선택 가능 07:00 ~ 22:00' })).toBeTruthy();
+  const sheet = screen.getByRole('region', { name: '기간별 출퇴근 표' });
+  expect(sheet.tabIndex).toBe(0);
+  expect(within(sheet).getByRole('cell', { name: '선택 가능 07:00 ~ 22:00' })).toBeTruthy();
 });
 
 it('보이는 기간과 누락 조건을 URL에 유지하고 날짜 상세와 정정을 연다', () => {

@@ -268,7 +268,7 @@ it('다시 미리보는 중 권한이 회수되면 이전 사원 정보와 변�
   expect(screen.getByRole('link', { name: '다시 로그인' }).getAttribute('href')).toBe('/login');
 });
 
-it('직원의 오늘 사용 가능 잔여와 연도별 원장에 종류, 부호, 귀속연도, 효력 기준일, 휴가 사용일, 사유를 표시한다', () => {
+it('직원의 오늘 사용 가능 연차와 연도별 변동의 일수, 기준 연도, 반영일, 사용일, 사유를 표시한다', () => {
   const movements = [
     ['OPENING', '기초 등록', 4.5], ['ADJUSTMENT', '잔여 조정', -0.5], ['CARRY_OUT', '다음 연도로 이월', -3],
     ['EXPIRE', '연차 소멸', -1.5], ['GRANT', '연차 부여', 12], ['CARRY_IN', '전년도에서 이월', 3],
@@ -279,8 +279,11 @@ it('직원의 오늘 사용 가능 잔여와 연도별 원장에 종류, 부호,
       employeeNo: 'E101', entitlementYear: i === 0 ? null : i < 4 ? 2025 : 2026, entryKind, signedQuantityDays,
       effectiveOn: '2026-01-05', leaveDate: i >= 6 ? '2026-02-02' : null, sourceReference: null, reason: '합성 사유 ' + i })) };
   render(<WorkflowPages page="request/personal-ledger" data={{ ledger }} csrf={csrf} reload={vi.fn()} />);
-  expect(screen.getByRole('heading', { name: '내 연차 원장' })).toBeTruthy();
+  expect(screen.getByRole('heading', { name: '내 연차 내역' })).toBeTruthy();
   expect(screen.getByRole('region', { name: '오늘 사용 가능 연차' }).textContent).toContain('15일');
+  expect(screen.getByRole('search', { name: '연차 내역 조회' })).toBeTruthy();
+  expect(screen.getByText(/2026년분 연차와 회계기간/)).toBeTruthy();
+  expect(screen.queryByText(/묶음/)).toBeNull();
   expect(field('조회 연도').value).toBe('2026');
   const form = field('조회 연도').closest('form')!;
   expect(form.getAttribute('action')).toBe('/me/leave-ledger');
@@ -288,6 +291,8 @@ it('직원의 오늘 사용 가능 잔여와 연도별 원장에 종류, 부호,
   expect(new FormData(form).has('employeeId')).toBe(false);
   const table = screen.getByRole('table', { name: '연차 변동 이력' });
   const headers = within(table).getAllByRole('columnheader').map(header => header.textContent);
+  expect(headers).toContain('연차 기준 연도');
+  expect(headers).toContain('반영일');
   const rows = within(table).getAllByRole('row').slice(1);
   expect(rows).toHaveLength(movements.length);
   rows.forEach((row, i) => {
@@ -296,7 +301,7 @@ it('직원의 오늘 사용 가능 잔여와 연도별 원장에 종류, 부호,
     expect(within(row).getByText((amount > 0 ? '+' : '') + amount + '일')).toBeTruthy();
     expect(within(row).getAllByRole('cell').map(cell => cell.getAttribute('data-label'))).toEqual(headers);
   });
-  expect(within(rows[0]).getByText('귀속 미확인')).toBeTruthy();
+  expect(within(rows[0]).getByText('연도 미확인')).toBeTruthy();
   expect(within(rows[3]).getByText('2025년')).toBeTruthy();
   expect(within(rows[7]).getByText('2026-02-02')).toBeTruthy();
   expect(within(rows[7]).getByText('합성 사유 7')).toBeTruthy();

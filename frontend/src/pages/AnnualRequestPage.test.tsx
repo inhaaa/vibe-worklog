@@ -121,7 +121,8 @@ describe('연도별 본인 현황과 모달 신청',()=>{
    steps:[{stepNumber:1,role:'팀장',approverName:'김팀장',organizationName:'제품팀'},{stepNumber:2,role:'실장',approverName:'이실장',organizationName:'제품실'}]};
   const view=render(<AnnualRequestPage {...envelope({},{...compose,approval})} reload={()=>{}} onClose={()=>{}}/>);
   const route=within(view.getByRole('region',{name:'결재선'}));
-  expect(route.getByText(/L01/)).toBeTruthy();
+  expect(route.getByText(/휴가 신청서/)).toBeTruthy();
+  expect(route.queryByText(/L01/)).toBeNull();
   expect(route.getAllByRole('listitem').map(row=>row.querySelector('strong')?.textContent).slice(1)).toEqual(['김팀장','이실장']);
   expect(new FormData(view.container.querySelector('form[action="/me/requests/leave"]')!).get('routeToken')).toBe('preview-v3');
  });
@@ -277,7 +278,7 @@ describe('연도별 본인 현황과 모달 신청',()=>{
   const view=render(<App initial={initial}/>);
   fireEvent.click(view.getByRole('button',{name:'내용 작성으로'}));
   const sheet=within(view.getByRole('group',{name:'사용할 연차'}));
-  expect(sheet.getByText('선택할 수 있는 연차 묶음이 없습니다.')).toBeTruthy();
+  expect(sheet.getByText('사용할 수 있는 연차가 없습니다.')).toBeTruthy();
   expect((view.getByRole('button',{name:'미리보기'}) as HTMLButtonElement).disabled).toBe(true);
   fireEvent.submit(view.getByRole('form',{name:'신청서'}));
   expect(fetcher).not.toHaveBeenCalled();
@@ -385,25 +386,31 @@ describe('연도별 본인 현황과 모달 신청',()=>{
   expect(view.getByRole('navigation',{name:'내 신청 페이지'}).querySelector('a')?.getAttribute('href')).toContain('year=2026');
  });
  it('이력 표는 신청 정보와 현재 상태를 한 줄에 표시한다',()=>{
+  const columns=['신청 유형','대상','시작일','종료일','일수','결재자','상태','상세'];
   const view=render(<App initial={envelope({
    requests:[{...request,toDate:request.fromDate,quantityDays:1,status:'APPROVED',effectStatus:'EFFECTIVE',reason:'상세에서 확인할 사유'}],
    authoredRequests:[{...request,id:'proxy',targetEmployeeName:'대리 대상',status:'APPROVED',effectStatus:'CANCELED'},
     {...request,id:'correction',kind:'ATTENDANCE_CORRECTION',toDate:request.fromDate,status:'APPROVED',effectStatus:'SUPERSEDED'},
-    {...request,id:'pending',currentStep:2,totalSteps:3}],
+    {...request,id:'pending',leavePart:'AM',toDate:request.fromDate,quantityDays:0.5,currentStep:2,totalSteps:3}],
   })}/>);
   const own=within(view.getByRole('region',{name:'내 대상 신청 이력'}));
+  expect(own.getAllByRole('columnheader').map(cell=>cell.textContent)).toEqual(columns);
   expect(own.getAllByRole('cell').map(cell=>cell.textContent?.trim())).toEqual([
-   '종일 연차 · 합성 직원','2026-11-01 · 1일','합성 조직장','승인','상세',
+   '종일 연차','합성 직원','2026-11-01','2026-11-01','1일','합성 조직장','승인','',
   ]);
   expect(own.getByRole('table').closest('.t-sheet-compact')).toBeTruthy();
   expect(own.queryByRole('navigation',{name:'내 신청 페이지'})).toBeNull();
-  expect(own.getAllByRole('link',{name:/종일 연차/}).map(link=>link.getAttribute('href'))).toEqual(['/requests/request-1']);
+  const detail=own.getByRole('link',{name:'종일 연차 상세'});
+  expect(detail.getAttribute('href')).toBe('/requests/request-1');
+  expect(detail.getAttribute('title')).toBe('종일 연차 상세');
+  expect(detail.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
   const authored=within(view.getByRole('region',{name:'내가 대리 작성한 이력'}));
   expect(authored.getByRole('table').closest('.t-sheet-compact')).toBeTruthy();
+  expect(authored.getAllByRole('columnheader').map(cell=>cell.textContent)).toEqual(columns);
   expect(authored.getAllByRole('cell').map(cell=>cell.textContent?.trim())).toEqual([
-   '종일 연차 · 대리 대상','2026-11-01 ~ 2026-11-02 · 2일','합성 조직장','취소 완료','상세',
-   '출퇴근·휴게 정정 · 합성 직원','2026-11-01','합성 조직장','후속 정정으로 대체','상세',
-   '종일 연차 · 합성 직원','2026-11-01 ~ 2026-11-02 · 2일','합성 조직장','결재 대기 · 2/3단계','상세',
+   '종일 연차','대리 대상','2026-11-01','2026-11-02','2일','합성 조직장','취소 완료','',
+   '출퇴근·휴게 정정','합성 직원','2026-11-01','2026-11-01','—','합성 조직장','후속 정정으로 대체','',
+   '오전 반차','합성 직원','2026-11-01','2026-11-01','0.5일','합성 조직장','결재 대기 · 2/3단계','',
   ]);
  });
  it('정정 동작은 한글 문구로 표시하며 KEEP·SET·CLEAR 전송값을 보존한다',()=>{
@@ -474,12 +481,13 @@ describe('연도별 본인 현황과 모달 신청',()=>{
  it('연도별 조회를 먼저 제공하고 기본 화면에 즉시 제출 폼을 두지 않는다',()=>{
   const view=render(<App initial={envelope()}/>);
   expect(view.getByRole('heading',{name:'내 근태현황·신청'})).toBeTruthy();
-  expect(view.getByRole('link',{name:'내 연차 원장'}).getAttribute('href')).toBe('/me/leave-ledger');
+  expect(view.getByRole('link',{name:'내 연차 내역'}).getAttribute('href')).toBe('/me/leave-ledger');
   expect(view.getByText('등록·부여·이월·조정')).toBeTruthy();
+  expect(view.getByText('연도별 연차 잔여')).toBeTruthy();
   expect(view.getByRole('button',{name:'신청'}).getAttribute('href')).toContain('/me/requests/new?year=2026');
   expect(view.container.querySelector('form[action="/me/requests/leave"]')).toBeNull();
   expect(view.getByLabelText('조회 연도')).toBeTruthy();
-  expect(view.getAllByText(/귀속 미확인/)[0]).toBeTruthy();
+  expect(view.getAllByText(/적용 연도 미확인/)[0]).toBeTruthy();
   const text=view.container.textContent??'';
   for(const hidden of['기준 시각','목록 필터와 무관한','선택 연도 · 오늘까지 유효한 승인','조회 시점 오늘','대기는 예약·차감하지 않음',
     '본인 대상의 원신청 기간·일수입니다','귀속연도 잔액은 현재 원장 잔액입니다','신청 건수와 휴가 DAY는','오늘 이후 · 승인 시 이미 차감','자동 발생량·연초 잔여가 아님','확인 묶음의 현재 잔액','귀속 확인 자료의 부분합',' DAY'])
@@ -489,6 +497,8 @@ describe('연도별 본인 현황과 모달 신청',()=>{
   const view=render(<App initial={envelope({coverage:'NO_REGISTERED_DATA',requests:[],summaries:[]})}/>);
   const used=view.getByRole('heading',{name:'사용'}).closest('section')!;
   expect(used.querySelector('strong')?.textContent).toBe('-');
+  expect(within(view.getByRole('table',{name:'연차 잔여 내역'})).getByText('표시할 연차 내역이 없습니다.')).toBeTruthy();
+  expect(within(view.getByRole('table',{name:'유형별 연간 신청'})).getByText('조회된 신청이 없습니다.')).toBeTruthy();
   expect(view.queryByText(/선택 연도의 등록 자료가 없습니다/)).toBeNull();
  });
  it('목록 필터와 별개 연간 요약·본인 대상과 대리 작성 이력을 구분한다',()=>{

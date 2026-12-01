@@ -104,6 +104,7 @@ describe('개인 홈과 일정', () => {
     expect(html).toContain('근무 일정 미배정');
     expect(html).toContain('미등록');
     expect(html).toContain('근로·휴게 자동 확인 전');
+    expect(html).toContain('결재 대기 중인 연차는 아직 차감되지 않았습니다.');
     const doc = new DOMParser().parseFromString(html, 'text/html');
     expect(doc.querySelector('input[name="eventKind"][value="IN"]')).not.toBeNull();
     expect(doc.querySelector('input[name="commandId"][value="out"]')).not.toBeNull();

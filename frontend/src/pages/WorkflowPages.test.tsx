@@ -797,7 +797,8 @@ describe('WorkflowPages', () => {
       expect(text).not.toContain(hidden);
     expect(text).toContain('예정 09:00~18:00 · 휴게 12:00~13:00');
     const grid = view.getByRole('grid', { name: '출퇴근 기록' });
-    expect(grid.closest('.t-sheet-compact.t-sheet-compact-narrow')).toBeTruthy();
+    expect(grid.closest('.t-sheet-compact')).toBeTruthy();
+    expect(grid.closest('.t-sheet-compact-narrow')).toBeNull();
     expect(Array.from(grid.querySelectorAll('.ag-header-cell[col-id]')).map(cell => cell.getAttribute('col-id'))).toEqual(['kind', 'occurredAt']);
     expect(within(grid).getByRole('columnheader', { name: /구분/ })).toBeTruthy();
     expect(within(grid).getByRole('columnheader', { name: /시각/ })).toBeTruthy();

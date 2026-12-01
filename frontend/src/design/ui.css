@@ -112,9 +112,9 @@ textarea.t-input:not([class*=" t-"]) { padding: 8px 10px; line-height: 1.55; }
 .t-sheet-compact {
   --compact-sheet-line: 1px solid var(--g200);
   min-inline-size: 0;
-  max-inline-size: min(100%, 60rem);
+  inline-size: 100%;
+  max-inline-size: 100%;
 }
-.t-sheet-compact-narrow { max-inline-size: min(100%, 36rem); }
 .notice + .t-sheet-compact { margin-block-start: 12px; }
 .t-sheet-compact:has(> table) { margin: 0; border: 0; overflow-x: auto; }
 .t-sheet-compact > table {
@@ -134,7 +134,7 @@ textarea.t-input:not([class*=" t-"]) { padding: 8px 10px; line-height: 1.55; }
   vertical-align: middle;
   white-space: nowrap;
 }
-.t-sheet-compact > table th {
+.t-sheet-compact > table thead th {
   height: 32px;
   border-bottom: var(--compact-sheet-line);
   border-radius: 0;
@@ -142,13 +142,19 @@ textarea.t-input:not([class*=" t-"]) { padding: 8px 10px; line-height: 1.55; }
   color: var(--g700);
   font-weight: 600;
 }
-.t-sheet-compact > table td {
+.t-sheet-compact > table tbody :is(th, td) {
   height: 34px;
   border-bottom: 1px solid var(--g150);
   color: var(--g900);
 }
+.t-sheet-compact > table td small {
+  display: inline;
+  margin: 0;
+  color: var(--g600);
+  font-size: inherit;
+}
 @media (max-width: 600px), (pointer: coarse) {
-  .t-sheet-compact > table td { height: var(--h-row); }
+  .t-sheet-compact > table tbody :is(th, td) { height: var(--h-row); }
 }
 
 /* Sheet save confirmation. */
@@ -177,9 +183,9 @@ textarea.t-input:not([class*=" t-"]) { padding: 8px 10px; line-height: 1.55; }
 .wl-save-reason textarea { width: 100%; }
 .wl-form-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; margin: 12px 0 0; }
 
-/* Document table (spec 7.8): 2px g800 top line, 116px g50 label cell, 1px g200 row lines.
+/* Document table (spec 7.8): 1px g200 dividers and 116px g50 label cells.
    A required item gets a dot after its label (.wl-required). A <p>/.hint right after a row reads as part of that row. */
-.wl-form-table { min-width: 0; margin: 0 0 16px; border-top: 2px solid var(--g800); }
+.wl-form-table { min-width: 0; margin: 0 0 16px; border-top: 1px solid var(--g200); }
 .wl-form-row { display: grid; grid-template-columns: 116px minmax(0, 1fr); min-width: 0; border-bottom: 1px solid var(--g200); }
 .wl-form-label {
   display: block; align-content: center; min-width: 0; margin: 0; padding: 8px 14px;

@@ -87,7 +87,8 @@ export function AttendancePeriodPage({ model, error }: { model: AttendancePeriod
     <AttendancePeriodFilter key={`${from}/${to}/${missingOnly}`} model={model} error={error} />
     {error ? <p id="attendance-period-error" className="notice" role="alert">{error}</p>
       : rows.length === 0 ? <p role="status">{missingOnly ? '선택한 기간에 출퇴근 누락이 없습니다.' : '선택한 기간에 출퇴근 기록이 없습니다.'}</p>
-        : <table className="attendance-period-results" role="table" aria-label="기간별 출퇴근 기록">
+        : <div className="t-sheet-compact" role="region" aria-label="기간별 출퇴근 표" tabIndex={0}>
+        <table aria-label="기간별 출퇴근 기록">
           <thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">날짜</th><th scope="col" role="columnheader">예정</th>
             <th scope="col" role="columnheader">출근</th><th scope="col" role="columnheader">퇴근</th><th scope="col" role="columnheader">상태</th>
             <th scope="col" role="columnheader">실근로</th><th scope="col" role="columnheader">근태</th></tr></thead>
@@ -104,6 +105,7 @@ export function AttendancePeriodPage({ model, error }: { model: AttendancePeriod
               : row.workStatus === 'STALE' ? '- (재집계 필요)' : duration(row.actualWorkMillis)}</td>
             <td role="cell" data-label="근태">{row.attendanceLabel ? <AttendanceTag label={row.attendanceLabel} /> : '-'}</td>
           </tr>)}</tbody>
-        </table>}
+        </table>
+        </div>}
   </section>;
 }

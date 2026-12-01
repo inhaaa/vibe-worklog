@@ -37,6 +37,18 @@
 /* Blocks: 결재선 · 신청자 · 신청 내용 (board .msec). Inside the shared modal the body padding already spaces the steps. */
 .t-request-embedded > .wl-steps ol { margin-top: 0; }
 .wl-compose-block { margin: 20px 0 0; }
+.wl-approval.wl-approval-preview { display: grid; justify-items: start; gap: 6px; min-width: 0; }
+.wl-approval-heading { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; max-width: 100%; }
+.wl-approval-heading .wl-approval-note { flex: initial; overflow-wrap: anywhere; }
+.wl-approval-checked { margin: 0; color: var(--ok); font-size: 12px; font-weight: 600; }
+.wl-approval-warning { color: var(--warn); overflow-wrap: anywhere; }
+.wl-approval-preview .wl-stamps { grid-auto-columns: minmax(104px, 1fr); max-width: 100%; border-color: var(--g200); }
+.wl-approval-preview .wl-stamp { grid-template-rows: 22px 1fr auto; border-color: var(--g200); }
+.wl-approval-preview .wl-stamp-role { border-color: var(--g200); }
+.wl-approval-preview .wl-stamp-who { align-content: start; padding: 6px 8px; }
+.wl-approval-preview .wl-stamp-who strong { font-size: 13px; }
+.wl-approval-preview .wl-stamp-state { padding: 0 6px 4px; border: 0; }
+.wl-approval-preview .wl-stamp-state .t-tag { min-height: 0; padding: 1px 5px; font-size: 12px; }
 /* 신청자: one document-table row of label/value pairs (board frame 2). The div wrappers step out of the grid.
    dl.* matches the specificity of dl.wl-form-table; this file loads after ui.css, so these rules win. */
 dl.wl-compose-applicant { grid-template-columns: repeat(4, max-content minmax(0, 1fr)); margin: 0; }
@@ -138,6 +150,9 @@ button.t-request-period-trigger {
   .t-request-dialog { width: 100%; max-width: 100%; max-height: calc(100dvh - 16px); margin: auto 0 0; padding: 0 16px; border-radius: 12px 12px 0 0; }
   .wl-compose-head { margin: 0 -16px; padding: 0 4px 0 16px; }
   .wl-compose-dismiss { margin: 20px -16px 0; padding: 10px 16px max(10px, env(safe-area-inset-bottom)); }
+  .wl-approval-preview .wl-stamps { grid-auto-columns: auto; }
+  .wl-approval-preview .wl-stamp { grid-template-rows: none; grid-template-columns: minmax(56px, auto) minmax(0, 1fr) auto; }
+  .wl-approval-preview .wl-stamp-state { padding: 0 8px 0 0; }
   dl.wl-compose-applicant { grid-template-columns: repeat(2, max-content minmax(0, 1fr)); }
   .wl-compose-applicant > div > dt { padding: 9px 12px; border-bottom: 1px solid var(--g200); }
   .t-request-type-cards { grid-template-columns: minmax(0, 1fr); }
