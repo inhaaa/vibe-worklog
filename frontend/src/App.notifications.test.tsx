@@ -56,7 +56,10 @@ describe('알림 화면에서 연 결재 상세', () => {
     render(<App initial={list(1)} />);
     const bell = () => document.querySelector('.t-notification-bell')?.getAttribute('aria-label');
     expect(bell()).toBe('알림 1건 안 읽음');
-    fireEvent.click(await screen.findByRole('link', { name: '출퇴근 정정 11-26' }));
+    const detailLink = await screen.findByRole('link', { name: '출퇴근 정정 11-26' });
+    expect(detailLink.textContent).toBe('');
+    expect(detailLink.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
+    fireEvent.click(detailLink);
     const dialog = await screen.findByRole('dialog');
     await waitFor(() => expect(bell()).toBe('알림'));
 

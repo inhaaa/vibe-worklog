@@ -108,7 +108,7 @@ describe('신청 공통 모달 통합', () => {
     const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(response(envelope(compose),'/me/requests/new?year=2026'));
     const { dialog, search, trigger } = await open(fetcher);
     expect(screen.getAllByRole('dialog')).toHaveLength(1);
-    expect(within(dialog).queryByRole('heading',{name:'내 근태현황·신청'})).toBeNull();
+    expect(within(dialog).queryByRole('heading',{name:'내 신청 이력'})).toBeNull();
     expect(within(dialog).getByRole('region',{name:'결재선'})).toBeTruthy();
     expect(within(dialog).getByRole('form',{name:'신청서'})).toBeTruthy();
     expect(dialog.querySelector('.t-modal-footer')).toBeNull();

@@ -86,7 +86,12 @@ function AccountDialog({ currentEmployeeNo, busy, onClose }: {
 export function DemoAccountSwitcher({ currentEmployeeNo, busy = false }: { currentEmployeeNo?: string; busy?: boolean }) {
   const [open, setOpen] = useState(false);
   return <>
-    <button className="t-btn t-demo-account-trigger" type="button" aria-haspopup="dialog" disabled={busy} onClick={() => setOpen(true)}>사번 변경</button>
+    <button className="t-demo-account-trigger wl-header-action" type="button" aria-label="사번 변경" title="사번 변경"
+      aria-haspopup="dialog" disabled={busy} onClick={() => setOpen(true)}>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M4 7h16m-4-4 4 4-4 4M20 17H4m4-4-4 4 4 4" />
+      </svg><span>사번 변경</span>
+    </button>
     {open && <AccountDialog currentEmployeeNo={currentEmployeeNo} busy={busy} onClose={() => setOpen(false)} />}
   </>;
 }

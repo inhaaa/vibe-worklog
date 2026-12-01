@@ -19,6 +19,7 @@ export interface AnnualView {
   currentAvailableDays: number; registeredDays: number | null; attributedBalanceDays: number | null; unknownBucketCount: number;
   attributionPartial: boolean; types: TypeChoice[]; summaries: TypeSummary[]; requests: RequestView[]; authoredRequests: RequestView[];
   attributionBuckets: BucketYear[]; canResubmitRequestIds: string[]; createdId: string | null; outsideYear: number | null;
+  formCode?: string; formCodes?: {code: string; name: string}[]; bySubmission?: boolean; submittedYears?: number[];
 }
 export interface RequestPreview { quantityDays: number | null; availableDays: number; selectedBucketAvailableDays: number | null; policy: { id?: string; typeId?: string; code: string; name: string; revision: number; payKind?: string; deductionRule?: string } | null; approval: ApprovalPreview; eligible: boolean; message: string }
 export interface ComposeView {

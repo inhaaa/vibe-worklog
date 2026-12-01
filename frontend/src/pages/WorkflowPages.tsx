@@ -2,6 +2,7 @@ import React, { useId, useState } from 'react';
 import './RequestDetail.css';
 import './RequestWorkspace.css';
 import './RecordDetails.css';
+import './WorktimeWeekCards.css';
 import { ApprovalWorkspace } from './ApprovalWorkspace';
 import { requestKindName, leavePartNames, outsideRecordLabel, outsideWorkNames, type LeavePart } from './leavePart';
 import { LeaveOperationsPage, type LeaveOperations } from './LeaveOperationsPage';
@@ -19,7 +20,7 @@ import { RequestDateTimeInput } from '../components/RequestDateTimeInput';
 import type { CsrfToken, PageProps } from '../types';
 import { WorklogSheet, sheetColumn } from '../components/WorklogSheet';
 import { PageHeader } from '../components/PageHeader';
-import { AttendancePeriodPage, type AttendancePeriod } from './AttendancePeriodPage';
+import { AttendancePeriodFilter, AttendancePeriodPage, type AttendancePeriod } from './AttendancePeriodPage';
 import { AttendanceListBackLink, attendanceListReturn } from './CompanyAttendanceNavigation';
 import { LeaveOperationsBackLink, leaveOperationsReturn } from './LeaveOperationsNavigation';
 import { ApprovalStamps } from '../components/ApprovalStamps';
@@ -711,13 +712,27 @@ function Month({ model: m }: { model: MonthModel }) {
         <div><dt>휴가</dt><dd>{leaveDays}일</dd></div>
         <div><dt>유급휴가 인정시간</dt><dd>{duration(summary.result.paidLeaveMillis)}</dd></div>
       </dl>
+      {!m.admin && <section className="wl-section" aria-label="주간 근로시간">
+        <h2>주간 근로시간</h2>
+        {view.weeks.length ? <div className="t-worktime-weeks">
+          {view.weeks.map(week => <article className="t-worktime-week" key={week.from}>
+            <h3>{week.from} ~ {previousDay(week.to)}</h3>
+            <dl>
+              <div><dt>실근로</dt><dd>{duration(week.result.confirmedWorkMillis)}</dd></div>
+              <div><dt>확인 전</dt><dd>{week.pendingDays}일</dd></div>
+              <div><dt>유급휴가 인정시간</dt><dd>{duration(week.result.paidLeaveMillis)}</dd></div>
+              <div><dt>40시간 초과</dt><dd>{duration(week.result.over40hMillis)}</dd></div>
+            </dl>
+          </article>)}
+        </div> : <p className="t-muted">조회된 주간 근로시간이 없습니다.</p>}
+      </section>}
       <SelectiveSettlements key={[m.admin, m.employeeId, view.month].join('/')} admin={m.admin} employeeId={m.employeeId} month={view.month} />
       <section className="wl-section">
         <WorklogSheet label="일별 근로시간" title="일별" rows={view.days} columns={columns} getRowId={day => day.workDate} scope="all" />
       </section>
-      <section className="wl-section">
+      {m.admin && <section className="wl-section">
         <WorklogSheet label="주간 근로시간" title="주간" rows={view.weeks} columns={weekColumns} getRowId={week => week.from} scope="all" />
-      </section>
+      </section>}
       {m.admin && (
         <section className="wl-section">
           <h2>수동 재집계·검토용 Excel</h2>
@@ -1316,10 +1331,13 @@ export function WorkflowPages(props: PageProps): React.ReactNode | null {
     case 'clock/history': {
       const clock = data as unknown as ClockModel;
       const todayCard = clock.isToday && clock.day.workDate === data.today;
+      const period = data.attendancePeriod as AttendancePeriod | undefined;
+      const date = clock.day.workDate;
+      const today = typeof data.today === 'string' ? data.today : date;
       content = (
         <>
           <PageHeader title="출퇴근 기록" help="출퇴근 시각을 기록하고 근무를 확인하세요."
-            actions={<><SettlementBackLink href={clock.settlementReturn} /><a className="t-btn" href="/me/attendance?view=period">기간 조회</a></>} />
+            actions={<><SettlementBackLink href={clock.settlementReturn} />{!period && <a className="t-btn" href="/me/attendance">최근 7일</a>}</>} />
           {todayCard && <section className="t-clock-actions t-card" aria-label="오늘 출퇴근">
             <div><span className="t-clock-indicator" aria-hidden="true" /><strong>오늘의 근무</strong>{scheduleLine(clock.day) && <p className="t-muted">{scheduleLine(clock.day)}</p>}
               {clock.outsideWork && <p className="t-muted" role="status">
@@ -1333,14 +1351,10 @@ export function WorkflowPages(props: PageProps): React.ReactNode | null {
               </Form>;
             })}</div>
           </section>}
-          <Form action="/me/attendance" method="get" className="wl-querybar">
-            <Field label="기준일" name="date" type="date" value={clock.day.workDate} required />
-            <div className="wl-querybar-actions">
-              <a className="t-btn wl-query-reset" href="/me/attendance">오늘</a>
-              <button className="t-btn wl-query-submit" type="submit">조회</button>
-            </div>
-          </Form>
-          <AttendanceRecord data={data} showSchedule={!todayCard} />
+          {period ? <AttendancePeriodPage model={period} showHeader={false} /> : <>
+            <AttendancePeriodFilter key={date} model={{ today, from: date, to: date, missingOnly: false }} />
+            <AttendanceRecord data={data} showSchedule={!todayCard} />
+          </>}
         </>
       );
       break;

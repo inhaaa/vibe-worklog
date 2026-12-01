@@ -41,6 +41,10 @@ class AttendanceNavigationTest {
         assertInstanceOf(UUID.class, model.get("outCommand"));
         assertNotEquals(model.get("inCommand"), model.get("outCommand"));
         assertFalse(model.containsKey("confirmationForm"), "직원 확인 양식은 더 이상 화면에 보내지 않습니다.");
+        var period = assertInstanceOf(AttendanceHistory.Period.class, model.get("attendancePeriod"));
+        assertEquals(LocalDate.of(2026, 12, 26), period.from());
+        assertEquals(today, period.to());
+        verify(worktime).attendanceHistory(actor, new AttendanceHistory.Range(today, period.from(), today));
     }
 
     @Test void historicalAndFutureDaysDoNotOfferServerTimeClockCommands() {
@@ -52,6 +56,7 @@ class AttendanceNavigationTest {
             assertFalse(model.containsKey("inCommand"));
             assertFalse(model.containsKey("outCommand"));
             assertFalse(model.containsKey("confirmationForm"));
+            assertFalse(model.containsKey("attendancePeriod"));
         }
     }
 

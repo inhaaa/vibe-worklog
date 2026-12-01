@@ -1,0 +1,29 @@
+.t-application-cards {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0 0 20px;
+}
+.t-application-cards a {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 64px;
+  padding: 10px 14px;
+  color: var(--g800);
+  background: var(--g0);
+  border: 1px solid var(--g200);
+  border-radius: var(--r-pop);
+  font-weight: 650;
+  text-decoration: none;
+  word-break: keep-all;
+}
+.t-application-cards a:hover { background: var(--g50); }
+.t-application-cards a[aria-current="page"] { background: var(--brand-tint); border-color: var(--brand); color: var(--brand-ink); }
+.t-application-cards svg { flex: none; color: var(--brand); }
+.t-application-switch { margin-bottom: 12px; }
+.t-application-switch summary { width: fit-content; cursor: pointer; color: var(--link); }
+.t-application-switch .t-application-cards { margin-top: 8px; }
+@media (max-width: 720px) {
+  .t-application-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

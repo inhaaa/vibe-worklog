@@ -39,10 +39,14 @@ public final class AnnualRequestService {
             if(filter.page()<0||filter.page()>100000||filter.authoredPage()<0||filter.authoredPage()>100000)throw OrgException.invalid("조회 페이지를 확인해 주세요.");
             String status=filter.status()==null?"":filter.status();
             if(!Set.of("","PENDING","APPROVED","REJECTED","WITHDRAWN").contains(status))throw OrgException.invalid("조회 상태를 확인해 주세요.");
+            String formCode=filter.formCode();
+            if(!formCode.isEmpty()&&!formCode.matches("[A-Z0-9]{2,8}"))throw OrgException.invalid("신청서 코드를 확인해 주세요.");
+            String applicationKind=filter.applicationKind();
+            if(!Set.of("","LEAVE_DAY","ATTENDANCE_CORRECTION","OVERTIME","OUTSIDE_WORK").contains(applicationKind))throw OrgException.invalid("신청 유형을 확인해 주세요.");
             if(filter.typeId()!=null&&mapper.type(actor.tenantId(),filter.typeId())==null)throw OrgException.notFound();
             LocalDate from=LocalDate.of(year,1,1),to=from.plusYears(1);
-            var found=mapper.requests(actor.tenantId(),actor.employeeId(),from,to,filter.typeId(),status,filter.page()*50);
-            var authored=mapper.authored(actor.tenantId(),actor.accountId(),actor.employeeId(),from,to,filter.authoredPage()*50);
+            var found=mapper.requests(actor.tenantId(),actor.employeeId(),from,to,filter.typeId(),status,formCode,applicationKind,filter.bySubmission(),filter.page()*50);
+            var authored=mapper.authored(actor.tenantId(),actor.accountId(),actor.employeeId(),from,to,formCode,filter.bySubmission(),filter.authoredPage()*50);
             var summaries=mapper.summaries(actor.tenantId(),actor.employeeId(),from,to,today);
             var buckets=mapper.buckets(actor.tenantId(),actor.employeeId(),today);
             var confirmed=buckets.stream().filter(b->"CONFIRMED".equals(b.classificationStatus())&&Integer.valueOf(year).equals(b.entitlementYear())).toList();
@@ -59,7 +63,9 @@ public final class AnnualRequestService {
                     confirmed.isEmpty()?null:confirmed.stream().mapToDouble(BucketYear::balanceDays).sum(),unknown,unknown>0,
                     mapper.types(actor.tenantId()),summaries,page(found),page(authored),visible,createdId,outside,
                     page(found).stream().filter(r->r.targetEmployeeId().equals(actor.employeeId())&&r.authorAccountId().equals(actor.accountId())
-                            &&Set.of("REJECTED","WITHDRAWN").contains(r.status())&&Set.of("LEAVE_DAY","ATTENDANCE_CORRECTION").contains(r.kind())).map(RequestView::id).toList());
+                            &&Set.of("REJECTED","WITHDRAWN").contains(r.status())&&Set.of("LEAVE_DAY","ATTENDANCE_CORRECTION").contains(r.kind())).map(RequestView::id).toList(),
+                    formCode,draft==null&&applicationKind.isEmpty()?mapper.forms(actor.tenantId(),actor.employeeId(),actor.accountId(),from,to,filter.bySubmission()):List.of(),
+                    filter.bySubmission(),draft==null&&applicationKind.isEmpty()?mapper.submittedYears(actor.tenantId(),actor.employeeId(),actor.accountId()):List.of());
             Compose compose=draft==null?null:compose(actor,year,today,draft);
             var legacyForm=compose==null?new LeaveForm(null,today.plusDays(1),today.plusDays(1),null,"",UUID.randomUUID()):compose.leaveForm();
             return new View(annual,compose,flow.buckets(actor,actor.employeeId()),legacyForm);

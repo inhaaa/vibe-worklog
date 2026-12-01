@@ -73,6 +73,20 @@ class AnnualRequestsWebIT {
         assertEquals(1,previous.path("usedDays").asLong());assertEquals(1,current.path("usedDays").asLong());
         assertEquals(1,previous.path("requests").size());assertEquals(2,current.path("requests").size());
     }
+    @Test void submissionYearUsesSeoulMidnightWhileLegacyYearKeepsWorkDates() throws Exception {
+        LocalDate boundary=LocalDate.of(today.getYear(),1,1);
+        UUID previous=raw("LEAVE_DAY","PENDING",boundary,boundary,worker,worker,bucket,null,null);
+        UUID first=raw("LEAVE_DAY","PENDING",boundary,boundary,worker,worker,bucket,null,null);
+        var midnight=boundary.atStartOfDay(ZoneId.of("Asia/Seoul")).toOffsetDateTime();
+        db.update("UPDATE tna.approval_request SET submitted_at=? WHERE tenant_id=? AND id=?",midnight.minusSeconds(1),tenant,previous);
+        db.update("UPDATE tna.approval_request SET submitted_at=? WHERE tenant_id=? AND id=?",midnight,tenant,first);
+        var bySubmission=annual(get("/me/requests").param("submittedYear",String.valueOf(boundary.getYear())),worker);
+        assertTrue(bySubmission.path("bySubmission").asBoolean());
+        assertEquals(1,bySubmission.path("requests").size());
+        assertEquals(first.toString(),bySubmission.at("/requests/0/id").asString());
+        var legacy=annual(get("/me/requests").param("year",String.valueOf(boundary.getYear())),worker);
+        assertEquals(2,legacy.path("requests").size());
+    }
     @Test void pendingCancellationDoesNotRemoveOriginalApprovedFutureDayAndPendingLeaveDoesNotReserve() throws Exception {
         LocalDate date=today.plusDays(2);UUID original=raw("LEAVE_DAY","APPROVED",date,date,worker,worker,bucket,null,"EFFECTIVE");day(original,date,1);
         raw("CANCEL_LEAVE","PENDING",date,date,worker,worker,bucket,original,null);
@@ -86,6 +100,26 @@ class AnnualRequestsWebIT {
         var annual=annual(get("/me/requests").param("status","REJECTED"),worker);
         assertEquals(1,annual.path("requests").size());assertEquals(1,annual.path("authoredRequests").size());assertEquals(1,annual.path("pendingDays").asLong());
         assertEquals(2,annual.path("summaries").size());
+    }
+    @Test void applicationCardsAndAnnualHistoryUseRealRequestKindsAndFormCodes() throws Exception {
+        raw("LEAVE_DAY","PENDING",today,today,worker,worker,bucket,null,null);
+        raw("ATTENDANCE_CORRECTION","REJECTED",today,today,worker,worker,null,null,null);
+        UUID overtime=rawFormRequest("OVERTIME",null);
+        UUID outside=rawFormRequest("OUTSIDE_WORK","FIELD");
+        var all=annual(get("/me/requests"),worker);
+        assertEquals(4,all.path("requests").size());
+        var overtimeOnly=annual(get("/me/requests").param("formCode","O01"),worker);
+        assertEquals(1,overtimeOnly.path("requests").size());
+        assertEquals(overtime.toString(),overtimeOnly.at("/requests/0/id").asString());
+        assertEquals("O01",overtimeOnly.path("formCode").asString());
+        var application=ReactPageAssertions.envelope(mvc.perform(as(get("/me/requests/apply").param("kind","OUTSIDE_WORK"),worker)).andExpect(status().isOk()).andReturn()).path("data");
+        assertTrue(application.path("applicationHub").asBoolean());
+        assertEquals("OUTSIDE_WORK",application.path("applicationKind").asString());
+        assertEquals(1,application.at("/annual/requests").size());
+        assertEquals(outside.toString(),application.at("/annual/requests/0/id").asString());
+        var initial=ReactPageAssertions.envelope(mvc.perform(as(get("/me/requests/new"),worker)).andExpect(status().isOk()).andReturn()).path("data");
+        assertTrue(initial.path("applicationHub").asBoolean());
+        assertTrue(initial.path("compose").isNull());
     }
     @Test void fiftyRowsHaveASeparateNextPageAndStatisticsUseTheWholeYear() throws Exception {
         for(int i=0;i<51;i++){UUID r=raw("LEAVE_DAY","PENDING",today,today,worker,worker,bucket,null,null);day(r,today,1);}
@@ -121,7 +155,7 @@ class AnnualRequestsWebIT {
         mvc.perform(as(get("/me/requests").param("employeeId",other.employeeId().toString()),worker)).andExpect(status().isBadRequest());
     }
     @Test void composeGetAndSuccessfulPreviewCreateNoRowsOrAuditAndKeepTheCommand() throws Exception {
-        var before=snapshot();var result=mvc.perform(as(get("/me/requests/new").param("year",String.valueOf(today.getYear())),worker)).andExpect(status().isOk()).andReturn();
+        var before=snapshot();var result=mvc.perform(as(get("/me/requests/new").param("kind","LEAVE_DAY").param("year",String.valueOf(today.getYear())),worker)).andExpect(status().isOk()).andReturn();
         var compose=ReactPageAssertions.envelope(result).at("/data/compose");assertEquals("MODAL",compose.path("mode").asString());String command=compose.at("/leaveForm/commandId").asString();
         var preview=mvc.perform(as(post("/me/requests/preview").param("year",String.valueOf(today.getYear())).param("kind","LEAVE_DAY").param("bucketId",bucket.toString()).param("from",today.plusDays(1).toString()).param("to",today.plusDays(2).toString()).param("reason","합성 미리보기").param("commandId",command).with(SecurityMockMvcRequestPostProcessors.csrf()),worker)).andExpect(status().isOk()).andReturn();
         var data=ReactPageAssertions.envelope(preview).at("/data/compose");assertEquals(command,data.at("/leaveForm/commandId").asString());assertEquals(2,data.at("/preview/quantityDays").asInt());assertTrue(data.at("/preview/eligible").asBoolean());assertEquals(before,snapshot());
@@ -252,6 +286,19 @@ class AnnualRequestsWebIT {
           VALUES (?,?,?,?,?,?,?,?,0,'합성 과거 신청',?,?,?,?,?,(SELECT v.id FROM tna.attendance_type_version v JOIN tna.attendance_type t ON t.tenant_id=v.tenant_id AND t.id=v.type_id WHERE t.tenant_id=? AND t.system_kind=? AND v.revision=1))
           """,tenant,id,target.employeeId(),author.accountId(),kind,status,approver.employeeId(),binding,original,leaveBucket,from,to,UUID.randomUUID(),tenant,kind.equals("ATTENDANCE_CORRECTION")?"ATTENDANCE_CORRECTION":"ANNUAL_LEAVE");
         if(effectStatus!=null)db.update("INSERT INTO tna.request_effect(tenant_id,id,request_id,employee_id,effect_kind,effect_status,created_by) VALUES (?,?,?,?,'LEAVE',?,?)",tenant,UUID.randomUUID(),id,target.employeeId(),effectStatus,approver.accountId());return id;
+    }
+    private UUID rawFormRequest(String kind,String outsideKind){
+        UUID formVersion=db.queryForObject("""
+            SELECT v.id FROM tna.request_form_version v JOIN tna.request_form f ON f.tenant_id=v.tenant_id AND f.id=v.form_id
+            WHERE f.tenant_id=? AND f.kind=? ORDER BY v.revision DESC LIMIT 1
+            """,UUID.class,tenant,kind);
+        UUID id=UUID.randomUUID();
+        db.update("""
+            INSERT INTO tna.approval_request(tenant_id,id,target_employee_id,author_account_id,kind,current_approver_id,
+              approver_assignment_id,approver_assignment_version,reason,from_date,to_date,client_command_id,form_version_id,outside_work_kind)
+            VALUES (?,?,?,?,?,?,?,0,'합성 신청',?,?,?,?,?)
+            """,tenant,id,worker.employeeId(),worker.accountId(),kind,approver.employeeId(),binding,today,today,UUID.randomUUID(),formVersion,outsideKind);
+        return id;
     }
     private TnaPrincipal member(Set<String> roles){UUID e=UUID.randomUUID(),a=UUID.randomUUID();db.update("INSERT INTO tna.employee(tenant_id,id,employee_no,display_name,joined_on) VALUES (?,?,?,'합성 사원',?)",tenant,e,"E-"+e,today.minusYears(10));db.update("INSERT INTO tna.tenant_account(tenant_id,id,employee_id,email,password_hash) VALUES (?,?,?,?,'synthetic-unused-password-hash')",tenant,a,e,a+"@example.test");for(String role:roles)db.update("INSERT INTO tna.role_grant(tenant_id,account_id,role) VALUES (?,?,?)",tenant,a,role);return new TnaPrincipal(tenant,a,e,1,roles,Instant.now());}
 }

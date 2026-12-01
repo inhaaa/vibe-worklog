@@ -26,6 +26,11 @@ public interface LeaveWorkflowMapper extends FormStepMapper, ClosedAttendanceMon
     int attachCheckoutResponse(@Param("tenantId") UUID tenantId, @Param("employeeId") UUID employeeId,
             @Param("workDate") LocalDate workDate, @Param("requestId") UUID requestId);
 
+    String REQUEST_FORM_CODE="""
+        COALESCE(fm.code,CASE r.kind WHEN 'LEAVE_DAY' THEN 'L01' WHEN 'CANCEL_LEAVE' THEN 'L02'
+          WHEN 'ATTENDANCE_CORRECTION' THEN 'A01' WHEN 'OVERTIME' THEN 'O01' WHEN 'CANCEL_OVERTIME' THEN 'O02'
+          WHEN 'OUTSIDE_WORK' THEN 'E01' WHEN 'CANCEL_OUTSIDE_WORK' THEN 'E02' END)
+        """;
     String REQUEST_SELECT="""
         SELECT r.id,r.target_employee_id,e.display_name AS target_employee_name,r.author_account_id,
           r.kind,r.status,r.current_approver_id,p.display_name AS approver_name,r.approver_assignment_id,
@@ -34,8 +39,10 @@ public interface LeaveWorkflowMapper extends FormStepMapper, ClosedAttendanceMon
           COALESCE(f.effect_status,'NONE') AS effect_status,
           COALESCE(leave_info.quantity_days,0) AS quantity_days,
           r.route_snapshot_id,r.attendance_type_version_id,
-          COALESCE(fm.code,CASE r.kind WHEN 'LEAVE_DAY' THEN 'L01' WHEN 'CANCEL_LEAVE' THEN 'L02' ELSE 'A01' END) AS form_code,
-          COALESCE(fv.name,CASE r.kind WHEN 'LEAVE_DAY' THEN '휴가 신청서' WHEN 'CANCEL_LEAVE' THEN '휴가 취소 신청서' ELSE '출퇴근 정정 신청서' END) AS form_name,
+          """ + REQUEST_FORM_CODE + " AS form_code,\n" + """
+          COALESCE(fv.name,CASE r.kind WHEN 'LEAVE_DAY' THEN '휴가 신청서' WHEN 'CANCEL_LEAVE' THEN '휴가 취소 신청서'
+            WHEN 'ATTENDANCE_CORRECTION' THEN '출퇴근 정정 신청서' WHEN 'OVERTIME' THEN '연장근무 신청서' WHEN 'CANCEL_OVERTIME' THEN '연장근무 취소 신청서'
+            WHEN 'OUTSIDE_WORK' THEN '사외 근무 신청서' WHEN 'CANCEL_OUTSIDE_WORK' THEN '사외 근무 취소 신청서' END) AS form_name,
           r.current_step,r.total_steps,(r.form_version_id IS NULL) AS legacy_form,
           CASE WHEN r.kind IN ('LEAVE_DAY','CANCEL_LEAVE') THEN COALESCE(leave_info.leave_part,'FULL') END AS leave_part,
           company_leave.name AS company_leave_name,

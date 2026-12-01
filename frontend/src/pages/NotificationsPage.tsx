@@ -1,6 +1,7 @@
 import { Form } from '../ui';
 import { PageHeader } from '../components/PageHeader';
 import { WorklogSheet, sheetColumn } from '../components/WorklogSheet';
+import { ViewDetailsLink } from '../components/ViewDetailsLink';
 
 const kinds = { APPROVAL_REQUESTED: ['결재 요청', 'blue'], APPROVED: ['승인', 'green'], REJECTED: ['반려', 'amber'] } as const;
 
@@ -25,7 +26,8 @@ export function NotificationsPage({ rows, unreadCount = 0 }: { rows: Notificatio
             (row) => <span className={`t-tag ${kinds[row.kind][1]}`}>{kinds[row.kind][0]}</span>),
           { colId: 'requesterName', headerName: '신청자', valueGetter: ({ data }) => data?.requesterName, minWidth: 110 },
           sheetColumn<NotificationRow>({ colId: 'summary', headerName: '신청 내용', valueGetter: ({ data }) => data?.summary, minWidth: 200, flex: 1 },
-            (row) => <a href={`/requests/${row.requestId}`}>{row.summary}</a>),
+            (row) => <span className="wl-detail-summary"><span title={row.summary}>{row.summary}</span>
+              <ViewDetailsLink href={`/requests/${row.requestId}`} label={row.summary} /></span>),
           { colId: 'createdAt', headerName: '시각', valueGetter: ({ data }) => data?.createdAt, minWidth: 150 },
           sheetColumn<NotificationRow>({ colId: 'read', headerName: '읽음', valueGetter: ({ data }) => (data?.read ? '읽음' : '안 읽음'), minWidth: 90 },
             (row) => row.read ? <span className="t-subtle">읽음</span> : <strong>안 읽음</strong>),

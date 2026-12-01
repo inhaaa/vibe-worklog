@@ -13,7 +13,7 @@ describe('업무 메뉴 계약', () => {
   it('업무별 메뉴와 승인된 실제 경로를 3단계로 제공한다', () => {
     expect(getNavigation(allRoles).map(group => group.label)).toEqual(['내 업무', '결재', '인사관리', '조직관리', '근태 운영', '휴가관리', '급여', '시스템 설정']);
     expect(links(allRoles).map(item => item.href)).toEqual([
-      '/me/profile', '/me/attendance', '/me/schedule', '/me/worktime', '/me/requests/correction', '/me/attendance/follow-ups', '/me/overtime', '/me/outside-work', '/me/requests/new?kind=LEAVE_DAY', '/me/requests', '/me/notifications',
+      '/me/profile', '/me/attendance', '/me/schedule', '/me/worktime', '/me/attendance/follow-ups', '/me/requests/apply', '/me/requests', '/me/notifications',
       '/approvals', '/approvals/completed',
       '/admin/employees', '/admin/employees/bulk-edit', '/admin/employees/onboarding', '/admin/employees/import',
       '/admin/organizations', '/admin/organization-heads?chart=true', '/company/organizations',
@@ -23,7 +23,7 @@ describe('업무 메뉴 계약', () => {
       '/admin/payroll/handoffs', '/payroll/handoffs',
       '/admin/access', '/admin/accounts', '/admin/common-codes', '/admin/request-forms', '/admin/approval-routes', '/admin/approval-route-assignments', '/admin/networks', '/admin/audit',
     ]);
-    expect(new Set(links(allRoles).map(item => item.id)).size).toBe(43);
+    expect(new Set(links(allRoles).map(item => item.id)).size).toBe(40);
     expect(getNavigationContext('org/request-forms', '/admin/request-forms')?.breadcrumbs.at(-1)?.label).toBe('신청서코드 관리');
     expect(getNavigationContext('org/personnel-home', '/admin/employees')?.href).toBe('/admin/employees');
     expect(getNavigationContext('org/employees', '/admin/employees/bulk-edit')?.href).toBe('/admin/employees/bulk-edit');
@@ -34,7 +34,7 @@ describe('업무 메뉴 계약', () => {
 
   it('일반 사원은 본인 업무만 보고 허용 자식이 없는 부모는 제거한다', () => {
     expect(getNavigation(['EMPLOYEE']).map(group => group.label)).toEqual(['내 업무']);
-    expect(links(['EMPLOYEE'])).toHaveLength(11);
+    expect(links(['EMPLOYEE'])).toHaveLength(8);
     expect(getNavigation([])).toEqual([]);
   });
 
@@ -103,12 +103,15 @@ const hrefs = (roles: string[]) => getNavigation(roles)
   .flatMap(group => group.children.flatMap(section => section.children.map(item => item.href)));
 
 describe('업무별 메뉴', () => {
-  it('직원은 본인 기록에서 정정과 휴가 신청을 각각 찾을 수 있다', () => {
+  it('직원은 모든 신청을 한 메뉴에서 찾고 기존 작성 주소도 같은 메뉴로 연결한다', () => {
     expect(hrefs(['EMPLOYEE'])).toEqual(expect.arrayContaining([
-      '/me/attendance', '/me/requests/correction', '/me/overtime', '/me/requests/new?kind=LEAVE_DAY', '/me/requests', '/me/notifications',
+      '/me/attendance', '/me/requests/apply', '/me/requests', '/me/notifications',
     ]));
     expect(getNavigationContext('clock/period', '/me/attendance?view=period')?.itemId).toBe('attendance');
-    expect(getNavigationContext('request/mine', '/me/requests/new?kind=LEAVE_DAY')?.itemId).toBe('new-leave');
+    expect(getNavigationContext('request/mine', '/me/requests/new?kind=LEAVE_DAY')?.itemId).toBe('apply');
+    expect(getNavigationContext('request/correction', '/me/requests/correction')?.itemId).toBe('apply');
+    expect(getNavigationContext('overtime/employee', '/me/overtime')?.itemId).toBe('apply');
+    expect(getNavigationContext('request/mine', '/me/requests/apply?year=2026&kind=OVERTIME')?.itemId).toBe('apply');
   });
 
   it('직원과 담당자를 겸하는 경우에도 내 업무의 근태 보완 요청으로 직접 들어갈 수 있다', () => {
@@ -116,8 +119,7 @@ describe('업무별 메뉴', () => {
     for (const selectedRole of ['EMPLOYEE', 'ATTENDANCE_ADMIN']) {
       const section = getNavigation(allRoles, selectedRole).find(group => group.id === 'mine')?.children
         .find(child => child.id === 'my-attendance');
-      const position = section!.children.findIndex(leaf => leaf.href === '/me/requests/correction');
-      expect(section!.children[position + 1]).toMatchObject({href:path, label:'내 근태 보완 요청'});
+      expect(section!.children.find(leaf => leaf.href === path)).toMatchObject({href:path, label:'내 근태 보완 요청'});
     }
     expect(getNavigationContext('attendance/follow-ups', path + '?page=1')?.breadcrumbs.map(crumb => crumb.label))
       .toEqual(['내 업무','근태관리','내 근태 보완 요청']);
@@ -153,9 +155,9 @@ describe('업무별 메뉴', () => {
   });
   it('사외 근무 신청과 상세는 신청 화면과 신청현황 범위로 돌아간다', () => {
     expect(getNavigationContext('outside-work/employee', '/me/outside-work')?.breadcrumbs.map(crumb => crumb.label))
-      .toEqual(['내 업무', '근태관리', '사외 근무 신청']);
+      .toEqual(['내 업무', '신청·이력', '근태·근무 신청']);
     expect(getNavigationContext('request/detail', '/requests/a', { request: { kind: 'OUTSIDE_WORK' }, ownRequest: true })?.href)
-      .toBe('/me/outside-work');
+      .toBe('/me/requests');
     expect(getNavigationContext('request/detail', '/requests/a', { request: { kind: 'CANCEL_OUTSIDE_WORK' }, admin: true })?.href)
       .toBe('/admin/requests?scope=OUTSIDE_WORK');
     expect(getNavigationContext('request/list', '/admin/requests?scope=OUTSIDE_WORK', { requestScope: 'OUTSIDE_WORK' })?.breadcrumbs.at(-1)?.label)

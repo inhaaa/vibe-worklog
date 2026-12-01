@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { PageHeader } from '../components/PageHeader';
 import type { CsrfToken, PageProps } from '../types';
 import { Form } from '../ui';
+import { RequestTypeChange } from './RequestApplicationLinks';
 import './OvertimePage.css';
 
 interface Interval { start: string; end: string }
@@ -75,7 +76,7 @@ function Compose({day, csrf}: {day: Day; csrf: CsrfToken}) {
       }
     } finally { inflight.current = false; setBusy(false); }
   }
-  return <section className="wl-section ot-compose"><h2>신청 시간</h2>
+  return <section className="wl-section ot-compose" data-unsaved-changes={String(Boolean(reason))} data-modal-busy={String(busy)}><h2>신청 시간</h2>
     {day.groupName && <p>{day.groupName}{day.workCode && ' · '+day.workCode}</p>}
     {day.unavailableReason || !selected ? <p role="status">{day.unavailableReason || '이 근무일에는 연장 허용 구간이 없습니다.'}</p>
       : <form onSubmit={e=>{e.preventDefault();void run(false);}}>
@@ -155,6 +156,7 @@ export function OvertimePage({page,data,csrf}: PageProps) {
   const m=data.overtime as Model;
   const admin=page==='overtime/admin';
   return <div className="ot-page"><PageHeader title={admin?'연장근무 신청현황':'연장근무 신청'}/>
+    {!admin && <RequestTypeChange current="OVERTIME"/>}
     {admin ? <AdminFilters key={[m.from,m.to,m.status,m.q].join('/')} m={m}/> : <EmployeeDay key={m.date} m={m} csrf={csrf}/>}
     <Results m={m} admin={admin}/>
   </div>;

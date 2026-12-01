@@ -25,6 +25,11 @@ export interface PersonalDetailsModel {
 interface Identity { employeeName: string; joinedOn: string; birthDate?: string | null }
 const tabs = ['기본사항', '발령내역', '가족사항', '학력사항', '자격사항', '어학사항', '주소·연락처'] as const;
 
+function appointmentEndDate(exclusiveEnd: string) {
+  const date = new Date(`${exclusiveEnd}T00:00:00Z`);
+  date.setUTCDate(date.getUTCDate() - 1);
+  return date.toISOString().slice(0, 10);
+}
 
 const kinds = ['FAMILY', 'EDUCATION', 'QUALIFICATION', 'LANGUAGE'];
 const choices: Record<string, string> = {
@@ -129,11 +134,11 @@ export function PersonalDetailsTabs({ model: m, identity, selectedTab, onSelectT
       {tab === 1 && (m.appointments.length ? (
         <div className="t-personal-table t-sheet-compact" role="region" aria-label="발령내역 표" tabIndex={0}>
           <table aria-label="발령내역">
-            <thead><tr><th scope="col">발령일</th><th scope="col">종료일 (미포함)</th><th scope="col">소속</th></tr></thead>
+            <thead><tr><th scope="col">발령일</th><th scope="col">종료일</th><th scope="col">소속</th></tr></thead>
             <tbody>{m.appointments.map(appointment => (
               <tr key={appointment.id}>
                 <td>{appointment.validFrom}</td>
-                <td>{appointment.validTo ?? <span className="t-personal-current">{today && appointment.validFrom > today ? '예정' : '현재'}</span>}</td>
+                <td>{appointment.validTo ? appointmentEndDate(appointment.validTo) : <span className="t-personal-current">{today && appointment.validFrom > today ? '예정' : '현재'}</span>}</td>
                 <td><strong>{appointment.organizationName}</strong>{appointment.initial && <> <span className="t-tag blue">입사</span></>}</td>
               </tr>
             ))}</tbody>

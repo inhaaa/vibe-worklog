@@ -1,6 +1,6 @@
 /* WorkLog workspace shell: light sidebar, 56px top bar, centred main area. Markup lives in App.tsx and WorkspaceNavigation.tsx. */
 .t-app-shell {
-  display: grid; grid-template-columns: 232px minmax(0, 1fr); grid-template-rows: 56px 1fr;
+  display: grid; grid-template-columns: 232px minmax(0, 1fr); grid-template-rows: auto 1fr;
   grid-template-areas: "side top" "side main"; min-height: 100vh;
   background: var(--g0); color: var(--g900); font-size: 14px;
 }
@@ -60,9 +60,11 @@
 .t-sidebar-bottom .t-demo-label { color: var(--g800); font-weight: 700; }
 .t-sidebar-bottom a { color: var(--link); }
 
-.t-topbar {
-  grid-area: top; display: flex; align-items: center; justify-content: space-between; gap: 12px;
-  min-height: 56px; padding: 0 var(--page-pad); border-bottom: 1px solid var(--g150); background: var(--g0);
+.t-topbar { grid-area: top; display: block; min-width: 0; }
+#tna-app .t-app-shell .t-topbar { min-height: 0; padding: 0; }
+.wl-topbar-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  min-height: 56px; padding: 6px var(--page-pad);
 }
 .t-breadcrumb { display: flex; align-items: center; gap: 8px; min-width: 0; color: var(--g600); font-size: 13px; }
 .t-topbar .t-brand-button { display: none; }
@@ -80,12 +82,51 @@
 }
 .t-profile-copy { max-width: 180px; color: var(--g900); font-size: 13px; font-weight: 600; line-height: 1.3; text-align: right; text-decoration: none; overflow-wrap: anywhere; }
 .t-profile-copy small { display: block; color: var(--g600); font-size: 12px; font-weight: 500; }
-.t-topbar .t-btn {
-  display: inline-flex; align-items: center; gap: 6px; min-height: 30px; height: auto; padding: 0 10px;
-  border: 1px solid var(--g300); border-radius: var(--r-ctl); background: var(--g0); color: var(--g800);
-  box-shadow: none; font: 600 12.5px/1.2 var(--font-ui); white-space: nowrap;
+.wl-header-action {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  min-width: 36px; min-height: 36px; padding: 0 8px;
+  border: 0; border-radius: var(--r-ctl); background: transparent; color: var(--g700);
+  font: 600 13px/1.2 var(--font-ui); white-space: nowrap; cursor: pointer;
 }
-.t-topbar .t-btn:hover:not(:disabled) { background: var(--g50); border-color: var(--g400); }
+.wl-header-action:hover:not(:disabled) { background: var(--g100); color: var(--g900); }
+.wl-header-action:disabled { cursor: wait; opacity: .65; }
+.wl-header-action svg { width: 18px; height: 18px; flex: none; }
+
+#tna-app .t-topbar :is(.t-theme-picker, .t-role-picker) select:not([multiple], [size]) {
+  min-height: 36px; padding-block: 0; padding-inline: 9px 24px;
+  border: 1px solid var(--g200); border-radius: var(--r-ctl);
+  background-color: var(--g50); color: var(--g900);
+  font-size: 13px; font-weight: 600;
+  background-position: right 12px center, right 8px center;
+  background-size: 4px 4px;
+}
+#tna-app .t-topbar :is(.t-theme-picker, .t-role-picker) select:hover { background-color: var(--g100); }
+#tna-app .t-topbar :is(a, button, select):focus-visible { outline: 2px solid var(--t-focus); outline-offset: 1px; }
+.wl-workspace-tabs { border-top: 1px solid var(--g150); background: var(--g50); padding-inline: var(--page-pad); }
+.wl-workspace-tabs-list {
+  display: flex; gap: 4px; margin: 0; padding: 4px 3px 0; list-style: none;
+  overflow-x: auto; overscroll-behavior-inline: contain; scrollbar-width: thin;
+}
+.wl-workspace-tabs-list li {
+  display: flex; flex: none; align-items: center; padding-inline-end: 3px;
+  border: 1px solid transparent; border-block-end: 2px solid transparent;
+  border-radius: var(--r-ctl) var(--r-ctl) 0 0;
+}
+.wl-workspace-tabs-list li:hover { background: var(--g100); }
+.wl-workspace-tabs-list li[data-active="true"] {
+  border-color: var(--g200); border-bottom-color: var(--brand); background: var(--g0);
+}
+.wl-workspace-tabs-list a {
+  display: flex; align-items: center; min-height: 36px; padding-inline: 10px;
+  color: var(--g700); font-size: 13px; white-space: nowrap; text-decoration: none;
+}
+.wl-workspace-tabs-list a[aria-current="page"] { color: var(--g900); font-weight: 700; }
+.wl-workspace-tabs-list button {
+  display: grid; place-items: center; width: 26px; height: 26px; padding: 0; border: 0;
+  border-radius: var(--r-ctl); background: transparent; color: var(--g600); cursor: pointer;
+}
+.wl-workspace-tabs-list button:hover { background: var(--g100); color: var(--g900); }
+.wl-workspace-tabs-list button svg { width: 14px; height: 14px; }
 .t-main { grid-area: main; width: 100%; max-width: var(--container, 1440px); min-width: 0; margin: 0 auto; padding: 22px var(--page-pad) 40px; }
 .t-mobile-menu { display: none; }
 .t-sidebar-toggle {
@@ -113,7 +154,7 @@
   .t-app-shell[data-menu-open="true"] .t-sidebar { display: flex; }
   .t-sidebar .t-brand-button { display: none; }
   .t-sidebar-toggle { display: none; }
-  .t-topbar { flex-wrap: wrap; padding-block: 6px; }
+  .wl-topbar-row { flex-wrap: wrap; }
   .t-topbar .t-brand-button { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; color: var(--g900); font-weight: 800; text-decoration: none; }
   .t-topbar .t-brand-sub { display: none; }
   .t-mobile-menu {
@@ -122,9 +163,21 @@
   }
 }
 @media (max-width: 600px), (pointer: coarse) {
-  .t-topbar .t-btn, .t-theme-picker select, .t-role-picker select { min-height: 44px; }
+  #tna-app .t-topbar :is(.t-theme-picker, .t-role-picker) select:not([multiple], [size]) { min-height: 44px; font-size: 16px; }
+  .wl-header-action, .wl-workspace-tabs-list a { min-height: 44px; }
+  .wl-header-action, .wl-workspace-tabs-list button { min-width: 44px; min-height: 44px; }
+  .t-topbar .t-notification-bell { min-width: 44px; min-height: 44px; }
 }
 @media (max-width: 680px) {
+  #tna-app .wl-topbar-row .t-profile { justify-content: flex-start; gap: 4px; }
+  #tna-app .wl-topbar-row .t-profile-copy { max-width: 56px; margin-inline-start: auto; }
   .t-theme-picker > span, .t-role-picker > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .t-profile-copy small { display: none; }
+  .wl-header-action > span { display: none; }
+}
+@media (forced-colors: active) {
+  #tna-app .t-topbar :is(.t-theme-picker, .t-role-picker) select:not([multiple], [size]) {
+    appearance: auto; background-image: none; padding-inline-end: 9px;
+  }
+  .wl-workspace-tabs-list li[data-active="true"] { border-bottom-color: Highlight; }
 }

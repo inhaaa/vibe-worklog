@@ -24,6 +24,43 @@ beforeEach(()=>{history.replaceState(null,'','/me/requests?year=2026');Object.de
 afterEach(()=>{cleanup();vi.restoreAllMocks();vi.unstubAllGlobals();});
 
 describe('연도별 본인 현황과 모달 신청',()=>{
+ it('근태 신청은 네 카드로 시작하고 선택 전에는 이력과 작성 버튼을 숨긴다',()=>{
+  const initial=envelope();
+  const view=render(<AnnualRequestPage {...initial} data={{...initial.data,applicationHub:true}} reload={()=>{}}/>);
+  const cards=within(view.getByRole('navigation',{name:'신청 유형'}));
+  for(const [name,kind] of [['휴가','LEAVE_DAY'],['출퇴근 정정','ATTENDANCE_CORRECTION'],['연장근무','OVERTIME'],['사외 근무','OUTSIDE_WORK']]){
+   const card=cards.getByRole('link',{name});
+   expect(card.getAttribute('href')).toContain(`kind=${kind}`);
+   expect(card.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
+  }
+  expect(view.queryByRole('table')).toBeNull();
+  expect(view.queryByRole('link',{name:/신청서 작성/})).toBeNull();
+ });
+ it('선택한 사외 근무의 실제 목록과 기존 작성 화면을 연결한다',()=>{
+  const initial=envelope({requests:[{...request,kind:'OUTSIDE_WORK',outsideWorkKind:'FIELD'}]});
+  const view=render(<AnnualRequestPage {...initial} data={{...initial.data,applicationHub:true,applicationKind:'OUTSIDE_WORK'}} reload={()=>{}}/>);
+  expect(view.getByRole('link',{name:'사외 근무'}).getAttribute('aria-current')).toBe('page');
+  expect(view.getByRole('link',{name:'사외 근무 신청서 작성'}).getAttribute('href')).toContain('/me/outside-work');
+  expect(view.getByRole('link',{name:'외근(사외 근무) 상세'}).getAttribute('href')).toBe('/requests/request-1');
+ });
+ it('전체 신청 이력은 저장된 신청서 코드로 서버 조회하고 네 유형을 표시한다',()=>{
+  const initial=envelope({bySubmission:true,submittedYears:[2024],hasNext:true,formCode:'E01',formCodes:[{code:'E01',name:'사외 근무 신청서'}],requests:[
+   request,{...request,id:'correction',kind:'ATTENDANCE_CORRECTION'},
+   {...request,id:'overtime',kind:'OVERTIME'}, {...request,id:'outside',kind:'OUTSIDE_WORK',outsideWorkKind:'REMOTE'},
+  ]});
+  const view=render(<AnnualRequestPage {...initial} reload={()=>{}}/>);
+  const filter=view.getByRole('search',{name:'연도별 근태 조회'}) as HTMLFormElement;
+  expect(new FormData(filter).get('submittedYear')).toBe('2026');
+  expect(new FormData(filter).get('formCode')).toBe('E01');
+  const year=within(filter).getByRole('combobox',{name:'조회 연도'});
+  expect(within(year).getAllByRole('option').map(option=>option.textContent)).toEqual(['2026년','2024년']);
+  expect(view.getByRole('link',{name:'다음'}).getAttribute('href')).toContain('submittedYear=2026');
+  expect(within(filter).getByRole('option',{name:'E01 · 사외 근무 신청서'})).toBeTruthy();
+  expect(view.getByRole('link',{name:'종일 연차 상세'})).toBeTruthy();
+  expect(view.getByRole('link',{name:'출퇴근·휴게 정정 상세'})).toBeTruthy();
+  expect(view.getByRole('link',{name:'연장근무 상세'})).toBeTruthy();
+  expect(view.getByRole('link',{name:'재택(사외 근무) 상세'})).toBeTruthy();
+ });
  it('고객사 휴가를 선택해 연차 묶음 없이 미리보고 같은 정책 버전으로 신청한다',async()=>{
   const company={id:'company-type',versionId:'company-v2',code:'L11',name:'경조휴가',systemKind:null,unit:'DAY',payKind:'PAID',deductionRule:'NONE'};
   const annualType={...company,id:'annual',versionId:'annual-v1',code:'A01',name:'연차',systemKind:'ANNUAL_LEAVE',deductionRule:'LEAVE_DAY'};
@@ -144,7 +181,7 @@ describe('연도별 본인 현황과 모달 신청',()=>{
   initial.data.employeeHeader={employeeName:'합성 직원',employeeNo:'24001',organizationName:'제품팀'};
   const view=render(<AnnualRequestPage {...initial} reload={()=>{}} onClose={onClose}/>);
   expect(view.queryByRole('dialog')).toBeNull();
-  expect(view.queryByRole('heading',{name:'내 근태현황·신청'})).toBeNull();
+  expect(view.queryByRole('heading',{name:'내 신청 이력'})).toBeNull();
   expect(view.queryByRole('heading',{name:'근태 신청'})).toBeNull();
   const route=within(view.getByRole('region',{name:'결재선'}));
   expect(route.getByText('조직장 결재선')).toBeTruthy();
@@ -285,8 +322,8 @@ describe('연도별 본인 현황과 모달 신청',()=>{
  });
  it('페이지 제목 옆에서 신청을 시작하고 조회 필터와 분리한다',()=>{
   const view=render(<App initial={envelope()}/>);
-  const head=view.getByRole('heading',{name:'내 근태현황·신청'}).closest('header')!;
-  expect(within(head).getByRole('button',{name:'신청'}).getAttribute('href')).toContain('/me/requests/new?year=2026');
+  const head=view.getByRole('heading',{name:'내 신청 이력'}).closest('header')!;
+  expect(within(head).getByRole('button',{name:'신청'}).getAttribute('href')).toContain('/me/requests/apply?year=2026');
   expect(within(view.getByRole('search',{name:'연도별 근태 조회'})).queryByRole('button',{name:'신청'})).toBeNull();
  });
  it('연차 내용 단계는 중복 날짜 조회를 숨기고 정정은 근거 날짜 조회를 유지한다',()=>{
@@ -480,11 +517,11 @@ describe('연도별 본인 현황과 모달 신청',()=>{
  });
  it('연도별 조회를 먼저 제공하고 기본 화면에 즉시 제출 폼을 두지 않는다',()=>{
   const view=render(<App initial={envelope()}/>);
-  expect(view.getByRole('heading',{name:'내 근태현황·신청'})).toBeTruthy();
+  expect(view.getByRole('heading',{name:'내 신청 이력'})).toBeTruthy();
   expect(view.getByRole('link',{name:'내 연차 내역'}).getAttribute('href')).toBe('/me/leave-ledger');
   expect(view.getByText('등록·부여·이월·조정')).toBeTruthy();
   expect(view.getByText('연도별 연차 잔여')).toBeTruthy();
-  expect(view.getByRole('button',{name:'신청'}).getAttribute('href')).toContain('/me/requests/new?year=2026');
+  expect(view.getByRole('button',{name:'신청'}).getAttribute('href')).toContain('/me/requests/apply?year=2026');
   expect(view.container.querySelector('form[action="/me/requests/leave"]')).toBeNull();
   expect(view.getByLabelText('조회 연도')).toBeTruthy();
   expect(view.getAllByText(/적용 연도 미확인/)[0]).toBeTruthy();

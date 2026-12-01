@@ -19,21 +19,52 @@ public interface AnnualRequestMapper {
         """;
     @Select(TYPE_SELECT+" ORDER BY t.code,t.id") List<TypeChoice> types(@Param("tenantId") UUID tenantId);
     @Select(TYPE_SELECT+" AND t.id=#{id}") TypeChoice type(@Param("tenantId") UUID tenantId,@Param("id") UUID id);
+    String YEAR_PERIOD="""
+        AND (CASE WHEN #{bySubmission} THEN
+          r.submitted_at >= (CAST(#{from} AS timestamp) AT TIME ZONE 'Asia/Seoul')
+          AND r.submitted_at < (CAST(#{to} AS timestamp) AT TIME ZONE 'Asia/Seoul')
+          ELSE r.from_date<#{to} AND r.to_date>=#{from} END)
+        """;
     @Select(LeaveWorkflowMapper.REQUEST_SELECT+"""
-        WHERE r.tenant_id=#{tenantId} AND r.target_employee_id=#{employeeId} AND r.kind IN ('LEAVE_DAY','CANCEL_LEAVE','ATTENDANCE_CORRECTION') AND r.from_date<#{to} AND r.to_date>=#{from}
+        WHERE r.tenant_id=#{tenantId} AND r.target_employee_id=#{employeeId}
+        """+YEAR_PERIOD+"""
           AND(#{status}='' OR r.status=#{status})
           AND(#{typeId}::uuid IS NULL OR EXISTS(SELECT 1 FROM tna.attendance_type_version v WHERE v.tenant_id=r.tenant_id AND v.id=r.attendance_type_version_id AND v.type_id=#{typeId}))
+          AND(#{kind}='' OR r.kind=#{kind} OR r.kind=CASE #{kind}
+            WHEN 'LEAVE_DAY' THEN 'CANCEL_LEAVE' WHEN 'OVERTIME' THEN 'CANCEL_OVERTIME' WHEN 'OUTSIDE_WORK' THEN 'CANCEL_OUTSIDE_WORK' END)
+          AND (#{formCode}='' OR
+        """+LeaveWorkflowMapper.REQUEST_FORM_CODE+" = #{formCode})\n"+"""
         ORDER BY r.from_date DESC,r.submitted_at DESC,r.id LIMIT 51 OFFSET #{offset}
         """)
     List<RequestView> requests(@Param("tenantId") UUID tenantId,@Param("employeeId") UUID employeeId,
-            @Param("from") LocalDate from,@Param("to") LocalDate to,@Param("typeId") UUID typeId,@Param("status") String status,@Param("offset") int offset);
+            @Param("from") LocalDate from,@Param("to") LocalDate to,@Param("typeId") UUID typeId,@Param("status") String status,
+            @Param("formCode") String formCode,@Param("kind") String kind,@Param("bySubmission") boolean bySubmission,@Param("offset") int offset);
     @Select(LeaveWorkflowMapper.REQUEST_SELECT+"""
         WHERE r.tenant_id=#{tenantId} AND r.author_account_id=#{accountId} AND r.target_employee_id<>#{employeeId}
-          AND r.from_date<#{to} AND r.to_date>=#{from}
+        """+YEAR_PERIOD+"""
+          AND (#{formCode}='' OR
+        """+LeaveWorkflowMapper.REQUEST_FORM_CODE+" = #{formCode})\n"+"""
         ORDER BY r.from_date DESC,r.submitted_at DESC,r.id LIMIT 51 OFFSET #{offset}
         """)
     List<RequestView> authored(@Param("tenantId") UUID tenantId,@Param("accountId") UUID accountId,@Param("employeeId") UUID employeeId,
-            @Param("from") LocalDate from,@Param("to") LocalDate to,@Param("offset") int offset);
+            @Param("from") LocalDate from,@Param("to") LocalDate to,@Param("formCode") String formCode,
+            @Param("bySubmission") boolean bySubmission,@Param("offset") int offset);
+    @Select("""
+        SELECT DISTINCT ON (forms_for_year.form_code) forms_for_year.form_code AS code, forms_for_year.form_name AS name FROM (
+        """ + LeaveWorkflowMapper.REQUEST_SELECT + """
+        WHERE r.tenant_id=#{tenantId} AND (r.target_employee_id=#{employeeId} OR r.author_account_id=#{accountId})
+        """ + YEAR_PERIOD + """
+        ) forms_for_year ORDER BY forms_for_year.form_code,forms_for_year.submitted_at DESC,forms_for_year.id
+        """)
+    List<FormChoice> forms(@Param("tenantId") UUID tenantId,@Param("employeeId") UUID employeeId,@Param("accountId") UUID accountId,
+            @Param("from") LocalDate from,@Param("to") LocalDate to,@Param("bySubmission") boolean bySubmission);
+    @Select("""
+        SELECT DISTINCT EXTRACT(YEAR FROM r.submitted_at AT TIME ZONE 'Asia/Seoul')::int AS submitted_year
+        FROM tna.approval_request r
+        WHERE r.tenant_id=#{tenantId} AND (r.target_employee_id=#{employeeId} OR r.author_account_id=#{accountId})
+        ORDER BY submitted_year DESC
+        """)
+    List<Integer> submittedYears(@Param("tenantId") UUID tenantId,@Param("employeeId") UUID employeeId,@Param("accountId") UUID accountId);
     @Select("""
         SELECT t.id AS type_id,t.code,
           CASE WHEN t.system_kind IS NULL THEN (array_agg(v.name ORDER BY v.revision DESC))[1] ELSE display.name END AS name,

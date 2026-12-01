@@ -8,21 +8,22 @@ import type { AnnualModel, AnnualView, ApprovalPreview, AttributionView, Compose
 import { RequestBreakEditor } from '../components/RequestBreakEditor';
 import { RequestDateTimeInput } from '../components/RequestDateTimeInput';
 import { PageHeader } from '../components/PageHeader';
+import { ViewDetailsLink } from '../components/ViewDetailsLink';
 import { RequestPeriodSheet, requestPeriodIssue } from '../components/RequestPeriodSheet';
 import './RequestWorkspace.css';
 import { RequestApprovalPreview } from './RequestApprovalPreview';
 import { Notice } from '../components/Notice';
 import { leavePartNames, requestKindName } from './leavePart';
 import { useLeaveTypes } from './useLeaveTypes';
+import { ApplicationCards, ApplicationIcon, applicationNames, isApplicationKind, requestFormHref } from './RequestApplicationLinks';
+import type { ApplicationKind } from './RequestApplicationLinks';
 
 const statusName = (status: string) => ({ PENDING: '결재 대기', APPROVED: '승인', REJECTED: '반려', WITHDRAWN: '철회', CANCELED: '취소 완료', SUPERSEDED: '후속 정정으로 대체' }[status] ?? status);
 const currentRequestStatus = (row: RequestView) => row.effectStatus === 'CANCELED' || row.effectStatus === 'SUPERSEDED' ? row.effectStatus : row.status;
 const actionName = (action: string) => ({ KEEP: '유지', SET: '시각 수정', CLEAR: '누락으로 정정' }[action] ?? '확인 필요');
 const hidden = (name: string, value: string | number | boolean | null | undefined) => <input type="hidden" name={name} value={value == null ? '' : String(value)} />;
-function RequestIcon({ kind }: { kind: 'CLOSE' | ComposeView['kind'] }) {
-  return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-    {kind === 'CLOSE' ? <path d="m6 6 12 12M18 6 6 18"/> : kind === 'LEAVE_DAY' ? <><rect x="4" y="5" width="16" height="16" rx="3"/><path d="M8 3v4m8-4v4M4 11h16m-9 4h2v3h-2z"/></> : <><circle cx="12" cy="12" r="8"/><path d="M12 7v5l3 2M18 3l3 3M3 18l3 3"/></>}
-  </svg>;
+function CloseIcon() {
+  return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>;
 }
 function url(path: string, values: Record<string, string | number | null | undefined>) {
   const query = new URLSearchParams();
@@ -34,7 +35,7 @@ function RequestTable({ label, rows, year, canResubmit = [] }: { label: string; 
     <table>
       <thead><tr><th scope="col">신청 유형</th><th scope="col">대상</th><th scope="col">시작일</th><th scope="col">종료일</th><th scope="col">일수</th><th scope="col">결재자</th><th scope="col">상태</th><th scope="col">상세</th></tr></thead>
       <tbody>{rows.length ? rows.map(row => {
-        const kind = requestKindName(row.kind, row.leavePart, row.companyLeaveName);
+        const kind = requestKindName(row.kind, row.leavePart, row.companyLeaveName, row.outsideWorkKind);
         const status = currentRequestStatus(row);
         const step = status === 'PENDING' && row.currentStep && (row.totalSteps ?? 0) > 1 ? ` · ${row.currentStep}/${row.totalSteps}단계` : '';
         const days = (row.kind === 'LEAVE_DAY' || row.kind === 'CANCEL_LEAVE') && row.quantityDays != null ? `${row.quantityDays}일` : '—';
@@ -49,11 +50,7 @@ function RequestTable({ label, rows, year, canResubmit = [] }: { label: string; 
           <td>{row.approverName || '미지정'}</td>
           <td><span className={`t-request-status t-request-status-${status.toLowerCase()}`}>{statusName(status)}{step}</span></td>
           <td><span className="t-request-row-actions">
-            <a className="t-request-detail" href={`/requests/${row.id}`} aria-label={detail} title={detail}>
-              <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6-10-6-10-6Z"/><circle cx="12" cy="12" r="2.5"/>
-              </svg>
-            </a>
+            <ViewDetailsLink href={`/requests/${row.id}`} label={detail}/>
             {resubmittable && <a className="t-request-resubmit" href={url('/me/requests/new', { year, kind: row.kind, date: row.fromDate, predecessorRequestId: row.id })}>재신청</a>}
           </span></td>
         </tr>;
@@ -61,11 +58,13 @@ function RequestTable({ label, rows, year, canResubmit = [] }: { label: string; 
     </table>
   </div>;
 }
-function Pages({ annual: a, authored = false }: { annual: AnnualView; authored?: boolean }) {
+function Pages({ annual: a, authored = false, applicationKind }: { annual: AnnualView; authored?: boolean; applicationKind?: ApplicationKind }) {
   const page = authored ? a.authoredPage : a.page, next = authored ? a.authoredHasNext : a.hasNext;
   if (page === 0 && !next) return null;
-  const values = { year: a.year, typeId: a.typeId, status: a.status, page: a.page, authoredPage: a.authoredPage };
-  return <nav className="actions pagination" aria-label={authored ? '대리 작성 페이지' : '내 신청 페이지'}><span>{page + 1}페이지</span>{page > 0 && <a href={url('/me/requests', { ...values, [authored ? 'authoredPage' : 'page']: page - 1 })}>이전</a>}{next && <a href={url('/me/requests', { ...values, [authored ? 'authoredPage' : 'page']: page + 1 })}>다음</a>}</nav>;
+  const path = applicationKind ? '/me/requests/apply' : '/me/requests';
+  const values = applicationKind ? { year: a.year, kind: applicationKind, page: a.page }
+    : { [a.bySubmission ? 'submittedYear' : 'year']: a.year, typeId: a.typeId, formCode: a.formCode, status: a.status, page: a.page, authoredPage: a.authoredPage };
+  return <nav className="actions pagination" aria-label={authored ? '대리 작성 페이지' : '내 신청 페이지'}><span>{page + 1}페이지</span>{page > 0 && <a href={url(path, { ...values, [authored ? 'authoredPage' : 'page']: page - 1 })}>이전</a>}{next && <a href={url(path, { ...values, [authored ? 'authoredPage' : 'page']: page + 1 })}>다음</a>}</nav>;
 }
 function useUnload(dirty: boolean) {
   useEffect(() => {
@@ -250,7 +249,7 @@ function RequestComposer({ initial, model, onClose, submitting, embedded = false
     {deductsAnnual && <Notice>연차는 최종 승인되면 차감됩니다.</Notice>}
   </aside>;
   const content = <>
-    {!embedded && <header className="wl-compose-head"><div><h2 id="annual-compose-title">근태 신청</h2><p className="wl-compose-year">{model.annual.year}년 신청</p></div><p id="annual-compose-description" className="t-sr-only">필요한 내용을 차례로 작성하고, 제출 전에 한 번 더 확인하세요.</p><button type="button" className="t-btn t-request-close" aria-label="신청 창 닫기" onClick={close} disabled={locked}><RequestIcon kind="CLOSE"/></button></header>}
+    {!embedded && <header className="wl-compose-head"><div><h2 id="annual-compose-title">근태 신청</h2><p className="wl-compose-year">{model.annual.year}년 신청</p></div><p id="annual-compose-description" className="t-sr-only">필요한 내용을 차례로 작성하고, 제출 전에 한 번 더 확인하세요.</p><button type="button" className="t-btn t-request-close" aria-label="신청 창 닫기" onClick={close} disabled={locked}><CloseIcon/></button></header>}
     <nav className="wl-steps" aria-label="신청 작성 단계"><ol>{(['TYPE','CONTENT','REVIEW'] as const).map((value,index)=><li key={value} data-complete={String(index < ['TYPE','CONTENT','REVIEW'].indexOf(step))}><span className="wl-step-number" aria-hidden="true">{index+1}</span><span aria-current={step===value?'step':undefined}>{['신청 유형','내용 작성','제출 전 확인'][index]}</span></li>)}</ol></nav>
     <div className="wl-compose-context"><ApprovalLine approval={approval} checked={step==='REVIEW'} applicant={applicant} /><ApplicantFacts model={model} /></div>
     <section className="wl-compose-main" aria-label={step==='CONTENT'?'신청 내용':undefined}>
@@ -263,7 +262,8 @@ function RequestComposer({ initial, model, onClose, submitting, embedded = false
       {hidden('year', model.annual.year)}{hidden('mode', modal ? 'MODAL' : 'PAGE')}
       {kind === compose.kind && current.predecessorRequestId && hidden('predecessorRequestId', current.predecessorRequestId)}
       <fieldset ref={typePicker} className="t-request-type-picker" hidden={step!=='TYPE'} disabled={locked}><legend>어떤 신청을 하시겠어요?</legend><div className="t-request-type-cards">
-        {(['LEAVE_DAY','ATTENDANCE_CORRECTION'] as const).map(value=><label className="t-request-type-card" key={value} data-selected={String(kind===value)}><input type="radio" name="kind" value={value} checked={kind===value} onChange={()=>{setKind(value);setDate(lookupDates.current[value]);}} data-error-focus={!preserveOpeningFocus&&step==='TYPE'&&kind===value&&!error?'true':undefined}/><span className="t-request-type-icon"><RequestIcon kind={value}/></span><strong>{value==='LEAVE_DAY'?'휴가 신청':requestKindName(value)}</strong><small>{value==='LEAVE_DAY'?'휴가 종류와 사용 날짜를 선택해요.':'출퇴근 시각과 실제 휴게를 바로잡아요.'}</small></label>)}
+        {(['LEAVE_DAY','ATTENDANCE_CORRECTION'] as const).map(value=><label className="t-request-type-card" key={value} data-selected={String(kind===value)}><input type="radio" name="kind" value={value} checked={kind===value} onChange={()=>{setKind(value);setDate(lookupDates.current[value]);}} data-error-focus={!preserveOpeningFocus&&step==='TYPE'&&kind===value&&!error?'true':undefined}/><span className="t-request-type-icon"><ApplicationIcon kind={value}/></span><strong>{value==='LEAVE_DAY'?'휴가 신청':requestKindName(value)}</strong><small>{value==='LEAVE_DAY'?'휴가 종류와 사용 날짜를 선택해요.':'출퇴근 시각과 실제 휴게를 바로잡아요.'}</small></label>)}
+        {(['OVERTIME','OUTSIDE_WORK'] as const).map(value=><a className="t-request-type-card" key={value} href={requestFormHref(value)}><span className="t-request-type-icon"><ApplicationIcon kind={value}/></span><strong>{applicationNames[value]}</strong></a>)}
       </div></fieldset>
       <div className="wl-form-table wl-compose-date"><div className="wl-form-row">
         <label className="wl-form-label wl-required" htmlFor="annual-date">{kind === 'LEAVE_DAY' ? '신청 날짜' : '정정할 날짜'}</label>
@@ -382,9 +382,11 @@ function RequestComposer({ initial, model, onClose, submitting, embedded = false
 }
 function Annual({ model: m, submitting, admin }: { model: AnnualModel; submitting: boolean; admin: boolean }) {
   const a=m.annual, [open,setOpen]=useState(Boolean(m.compose)), trigger=useRef<HTMLAnchorElement>(null);
+  const years = [...new Set([a.year, Number(a.today.slice(0,4)), ...(a.submittedYears ?? [])])]
+    .filter(year => year >= 1900 && year <= 9998).sort((a,b) => b-a);
   const [search,setSearch]=useState('');
   const query=search.trim().toLocaleLowerCase('ko-KR');
-  const requests=query?a.requests.filter(row=>[requestKindName(row.kind,row.leavePart,row.companyLeaveName),row.targetEmployeeName,row.reason,row.fromDate,row.toDate,statusName(row.status),statusName(currentRequestStatus(row)),row.approverName].some(value=>value?.toLocaleLowerCase('ko-KR').includes(query))):a.requests;
+  const requests=query?a.requests.filter(row=>[requestKindName(row.kind,row.leavePart,row.companyLeaveName,row.outsideWorkKind),row.targetEmployeeName,row.reason,row.fromDate,row.toDate,statusName(row.status),statusName(currentRequestStatus(row)),row.approverName].some(value=>value?.toLocaleLowerCase('ko-KR').includes(query))):a.requests;
   const missing=a.coverage==='NO_REGISTERED_DATA';
   const annualTypeId = a.types.find(type => type.systemKind === 'ANNUAL_LEAVE')?.id;
   const summaryKindName = ({ typeId, kind }: TypeSummary) => {
@@ -403,13 +405,33 @@ function Annual({ model: m, submitting, admin }: { model: AnnualModel; submittin
     ['등록·부여·이월·조정', days(a.registeredDays)],
     ['연도별 연차 잔여', days(a.attributedBalanceDays)],
   ];
-  return <section className="t-annual-page"><PageHeader title="내 근태현황·신청" help={`${a.year}년 사용·예정·대기는 모든 휴가의 일수입니다. 사용 가능 연차는 오늘 기준입니다.`} actions={<a ref={trigger} role="button" className="t-btn primary t-request-start" href={url('/me/requests/new',{year:a.year})} onKeyDown={event=>{if(event.key===' '){event.preventDefault();event.currentTarget.click();}}}><span aria-hidden="true">＋</span> 신청</a>} />
+  return <section className="t-annual-page"><PageHeader title="내 신청 이력" help={`${a.year}년 사용·예정·대기는 모든 휴가의 일수입니다. 사용 가능 연차는 오늘 기준입니다. 조회 연도를 선택하면 서울 시각의 신청일을 기준으로 이력을 보여 줍니다.`} actions={<a ref={trigger} role="button" className="t-btn primary t-request-start" href={url('/me/requests/apply',{year:a.year})} onKeyDown={event=>{if(event.key===' '){event.preventDefault();event.currentTarget.click();}}}><span aria-hidden="true">＋</span> 신청</a>} />
     {a.createdId&&<section className="t-request-success" role="status" aria-label="신청 접수 결과"><span className="t-request-success-icon" aria-hidden="true">✓</span><div><h2>신청을 접수했습니다.</h2><p>승인 결과는 신청 상세에서 확인할 수 있어요.</p>{a.outsideYear&&<p>신청 기간이 조회 연도 밖입니다. <a href={url('/me/requests',{year:a.outsideYear})}>{a.outsideYear}년 현황 보기</a></p>}</div><a className="t-btn" href={`/requests/${a.createdId}`}>생성한 신청 상세 </a></section>}
     <div className="t-annual-metrics">{[metrics[3],...metrics.slice(0,3)].map(([label,value])=><section className={`t-card${label==='현재 사용 가능 연차'?' t-request-available':''}`} key={label}><h2>{label}</h2><strong>{value}</strong>
       {label==='현재 사용 가능 연차'&&<a href="/me/leave-ledger" className="annual-ledger-link">내 연차 내역</a>}</section>)}</div>
     <dl className="t-request-balance-basis">{metrics.slice(4).map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
     {a.unknownBucketCount>0&&<p className="notice">적용 연도를 확인할 연차 내역이 {a.unknownBucketCount}건 있습니다.</p>}
-    <Form action="/me/requests" method="get" className="wl-querybar t-annual-filters" role="search" aria-label="연도별 근태 조회"><div className="t-request-filter-field"><label htmlFor="annual-year">조회 연도</label><input id="annual-year" className="t-input" name="year" type="number" min="1900" max="9998" defaultValue={a.year} required /></div><div className="t-request-filter-field"><label htmlFor="annual-type-filter">근태유형</label><select id="annual-type-filter" name="typeId" className="t-select" defaultValue={a.typeId??''}><option value="">전체 유형</option>{a.types.map(type=><option key={type.id} value={type.id}>{type.name}{!type.supported?' (신청 미지원)':''}</option>)}</select></div><div className="t-request-filter-field"><label htmlFor="annual-status">상태</label><select id="annual-status" name="status" className="t-select" defaultValue={a.status}><option value="">전체 상태</option>{['PENDING','APPROVED','REJECTED','WITHDRAWN'].map(status=><option key={status} value={status}>{statusName(status)}</option>)}</select></div><div className="wl-querybar-actions"><button className="t-btn wl-query-submit">조회</button></div></Form>
+    <Form action="/me/requests" method="get" className="wl-querybar t-annual-filters" role="search" aria-label="연도별 근태 조회">
+      <div className="t-request-filter-field"><label htmlFor="annual-year">조회 연도</label>
+        <select id="annual-year" name="submittedYear" className="t-select" defaultValue={a.year}>
+          {years.map(year=><option key={year} value={year}>{year}년</option>)}
+        </select>
+      </div>
+      <div className="t-request-filter-field"><label htmlFor="annual-form-filter">신청서 코드</label>
+        <select id="annual-form-filter" name="formCode" className="t-select" defaultValue={a.formCode??''}>
+          <option value="">전체 신청서</option>
+          {a.formCodes?.map(form=><option key={form.code} value={form.code}>{form.code} · {form.name}</option>)}
+          {a.formCode&&!a.formCodes?.some(form=>form.code===a.formCode)&&<option value={a.formCode}>{a.formCode}</option>}
+        </select>
+      </div>
+      <div className="t-request-filter-field"><label htmlFor="annual-status">상태</label>
+        <select id="annual-status" name="status" className="t-select" defaultValue={a.status}>
+          <option value="">전체 상태</option>
+          {['PENDING','APPROVED','REJECTED','WITHDRAWN'].map(status=><option key={status} value={status}>{statusName(status)}</option>)}
+        </select>
+      </div>
+      <div className="wl-querybar-actions"><button className="t-btn wl-query-submit">조회</button></div>
+    </Form>
     <section className="wl-section" aria-labelledby="annual-request-history"><header className="t-request-list-head"><h2 id="annual-request-history">내 대상 신청 이력</h2><label className="t-request-list-search">현재 페이지 신청 검색<input className="t-input" type="search" value={search} placeholder="유형, 사유, 날짜 검색" onChange={event=>setSearch(event.target.value)}/></label></header><RequestTable label="신청 이력 표" rows={requests} year={a.year} canResubmit={a.canResubmitRequestIds ?? []}/><Pages annual={a}/></section>
     {(admin || a.authoredRequests.length > 0) && <section className="wl-section" aria-labelledby="annual-authored-history"><h2 id="annual-authored-history">내가 대리 작성한 이력</h2><RequestTable label="대리 작성 이력 표" rows={a.authoredRequests}/><Pages annual={a} authored/></section>}
     <section className="wl-section"><h2 id="annual-bucket-summary">연차 잔여 내역</h2>
@@ -441,7 +463,20 @@ function Annual({ model: m, submitting, admin }: { model: AnnualModel; submittin
     {open&&m.compose&&<RequestComposer initial={m.compose} model={m} submitting={submitting} onClose={()=>setOpen(false)}/>}
   </section>;
 }
+function RequestApplication({ annual, choice }: { annual: AnnualView; choice?: ApplicationKind }) {
+  return <section className="t-annual-page">
+    <PageHeader title="근태·근무 신청" actions={<a className="t-btn" href={url('/me/requests',{submittedYear:annual.year})}>내 신청 이력</a>}/>
+    <ApplicationCards current={choice} year={annual.year}/>
+    {choice&&<section className="wl-section" aria-labelledby="application-history">
+      <header className="wl-section-head"><h2 id="application-history">{applicationNames[choice]} 신청 이력</h2><a className="t-btn primary" href={requestFormHref(choice,annual.year)}>{applicationNames[choice]} 신청서 작성</a></header>
+      <RequestTable rows={annual.requests} label={`${applicationNames[choice]} 신청 이력 표`} year={annual.year} canResubmit={annual.canResubmitRequestIds ?? []}/>
+      <Pages annual={annual} applicationKind={choice}/>
+    </section>}
+  </section>;
+}
+
 export function AnnualRequestPage({ page,data,busy,onClose }:PageProps) {
+  if(page==='request/mine'&&data.annual&&data.applicationHub===true)return <RequestApplication annual={data.annual as AnnualView} choice={isApplicationKind(data.applicationKind)?data.applicationKind:undefined}/>;
   if(page==='request/mine'&&data.annual&&data.compose&&onClose) return <RequestComposer initial={data.compose as ComposeView} model={data as unknown as AnnualModel} submitting={Boolean(busy)} onClose={onClose} embedded/>;
   return page==='request/mine'&&data.annual?<Annual model={data as unknown as AnnualModel} submitting={Boolean(busy)}
     admin={((data.workspacePrincipal as { roles?: string[] } | undefined)?.roles ?? []).includes('ATTENDANCE_ADMIN')}/>:null;

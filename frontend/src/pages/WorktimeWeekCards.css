@@ -1,0 +1,20 @@
+#tna-app .t-worktime-weeks {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 13rem), 1fr));
+  gap: 8px;
+}
+
+#tna-app .t-worktime-week {
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--g200);
+  border-radius: var(--r-pop);
+  background: var(--g0);
+  font-variant-numeric: tabular-nums;
+}
+
+#tna-app .t-worktime-week h3 { margin: 0 0 8px; color: var(--g900); font-size: 13px; }
+#tna-app .t-worktime-week dl { display: grid; gap: 4px; margin: 0; font-size: 12.5px; }
+#tna-app .t-worktime-week dl > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 8px; }
+#tna-app .t-worktime-week dt { color: var(--g600); }
+#tna-app .t-worktime-week dd { margin: 0; color: var(--g900); font-weight: 600; }

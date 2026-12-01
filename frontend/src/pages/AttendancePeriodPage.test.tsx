@@ -28,10 +28,10 @@ it('보이는 기간과 누락 조건을 URL에 유지하고 날짜 상세와 �
     },
   }} />);
 
-  expect(screen.getByRole('link', { name: '이번 달' }).getAttribute('href'))
-    .toBe('/me/attendance?view=period&from=2026-11-01&to=2026-11-17&missingOnly=true');
-  expect(screen.getByRole('link', { name: '지난달' }).getAttribute('href'))
-    .toBe('/me/attendance?view=period&from=2026-10-01&to=2026-10-31&missingOnly=true');
+  expect(screen.getByRole('link', { name: '오늘' }).getAttribute('href'))
+    .toBe('/me/attendance?view=period&from=2026-11-17&to=2026-11-17&missingOnly=true');
+  expect(screen.getByRole('link', { name: '일주일' }).getAttribute('href'))
+    .toBe('/me/attendance?view=period&from=2026-10-01&to=2026-10-07&missingOnly=true');
   expect((screen.getByLabelText('시작일') as HTMLInputElement).value).toBe('2026-10-01');
   expect((screen.getByLabelText('종료일') as HTMLInputElement).value).toBe('2026-10-31');
   expect((screen.getByRole('checkbox', { name: '출퇴근 누락만' }) as HTMLInputElement).checked).toBe(true);
@@ -50,20 +50,41 @@ it('빈 누락 결과를 알리고 오늘 상세를 여는 링크를 제공한�
   expect(screen.getByRole('link', { name: '오늘 기록' }).getAttribute('href')).toBe('/me/attendance');
 });
 
-it('이번 달과 지난달은 조회 버튼을 누르기 전 바꾼 누락 조건을 사용한다', () => {
+it('빠른 조회는 편집 중인 시작일과 누락 조건을 사용하고 종료일을 오늘까지로 제한한다', () => {
   render(<WorkflowPages page="clock/period" csrf={csrf} reload={() => {}} data={{
     attendancePeriod: { today: '2026-11-17', from: '2026-08-18', to: '2026-11-17', missingOnly: false, rows: [] },
   }} />);
   const filter = screen.getByRole('checkbox', { name: '출퇴근 누락만' });
-  const thisMonth = screen.getByRole('link', { name: '이번 달' });
-  const lastMonth = screen.getByRole('link', { name: '지난달' });
+  const start = screen.getByLabelText('시작일');
+  const oneWeek = screen.getByRole('link', { name: '일주일' });
+  const oneMonth = screen.getByRole('link', { name: '한달' });
+  const today = screen.getByRole('link', { name: '오늘' });
 
+  fireEvent.change(start, { target: { value: '2026-01-31' } });
   fireEvent.click(filter);
-  expect(thisMonth.getAttribute('href')).toBe('/me/attendance?view=period&from=2026-11-01&to=2026-11-17&missingOnly=true');
-  expect(lastMonth.getAttribute('href')).toBe('/me/attendance?view=period&from=2026-10-01&to=2026-10-31&missingOnly=true');
+  expect(oneWeek.getAttribute('href')).toBe('/me/attendance?view=period&from=2026-01-31&to=2026-02-06&missingOnly=true');
+  expect(oneMonth.getAttribute('href')).toBe('/me/attendance?view=period&from=2026-01-31&to=2026-02-28&missingOnly=true');
+  expect(today.getAttribute('href')).toBe('/me/attendance?view=period&from=2026-11-17&to=2026-11-17&missingOnly=true');
+  fireEvent.change(start, { target: { value: '2026-11-15' } });
   fireEvent.click(filter);
-  expect(thisMonth.getAttribute('href')).toBe('/me/attendance?view=period&from=2026-11-01&to=2026-11-17');
-  expect(lastMonth.getAttribute('href')).toBe('/me/attendance?view=period&from=2026-10-01&to=2026-10-31');
+  expect(oneWeek.getAttribute('href')).toBe('/me/attendance?view=period&from=2026-11-15&to=2026-11-17');
+  expect(oneMonth.getAttribute('href')).toBe('/me/attendance?view=period&from=2026-11-15&to=2026-11-17');
+  fireEvent.change(start, { target: { value: '' } });
+  expect(oneWeek.hasAttribute('href')).toBe(false);
+  expect(oneMonth.hasAttribute('href')).toBe(false);
+});
+
+it('고른 시작일과 종료일을 수동 GET 조회에 제출한다', () => {
+  render(<WorkflowPages page="clock/period" csrf={csrf} reload={() => {}} data={{
+    attendancePeriod: { today: '2026-11-17', from: '2026-11-11', to: '2026-11-17', missingOnly: false, rows: [] },
+  }} />);
+  const start = screen.getByLabelText('시작일');
+  fireEvent.change(start, { target: { value: '2026-11-01' } });
+  fireEvent.change(screen.getByLabelText('종료일'), { target: { value: '2026-11-08' } });
+  const form = start.closest('form')!;
+  expect(form.getAttribute('action')).toBe('/me/attendance');
+  expect(form.method).toBe('get');
+  expect(Object.fromEntries(new FormData(form))).toEqual({ view: 'period', from: '2026-11-01', to: '2026-11-08' });
 });
 
 it('근태 열에 서버가 정한 문구를 보이고 판정이 없으면 대시를 보인다', () => {

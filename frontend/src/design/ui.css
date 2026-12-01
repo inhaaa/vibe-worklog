@@ -290,3 +290,14 @@ dl.wl-form-table dd { min-width: 0; margin: 0; padding: 9px 12px; border-bottom:
 .wl-inline-form { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .wl-inline-form > label { margin: 0; color: var(--g700); font: 500 12.5px/1.4 var(--font-ui); }
 .wl-inline-form > .t-input { width: 220px; }
+.wl-view-details {
+  display: inline-grid; place-items: center; width: 34px; height: 34px; flex: none;
+  border-radius: var(--r-ctl); color: var(--g700); text-decoration: none;
+}
+.wl-view-details:hover { background: var(--g100); color: var(--g900); }
+.wl-view-details svg { width: 17px; height: 17px; }
+.wl-detail-summary { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.wl-detail-summary > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 600px), (pointer: coarse) {
+  .wl-view-details { width: 44px; height: 44px; }
+}

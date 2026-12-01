@@ -629,7 +629,16 @@ describe('WorkflowPages', () => {
     expect(target?.textContent).toContain(employee.displayName);
     expect(body(focused, '/admin/calculations').get('settlementReturn')).toBe(origin);
     focused.unmount();
-    expect((await render('worktime/month', { ...data, admin: false })).container.querySelector('form[action="/admin/calculations"]')).toBeNull();
+    const personal = await render('worktime/month', { ...data, admin: false });
+    const weekly = personal.getByRole('region', { name: '주간 근로시간' });
+    expect(within(weekly).getByRole('heading', { name: '2026-10-26 ~ 2026-11-01' })).toBeTruthy();
+    expect(within(weekly).getByText('8:05:10')).toBeTruthy();
+    expect(within(weekly).getByText('6:00:00')).toBeTruthy();
+    expect(within(weekly).getByText('2일')).toBeTruthy();
+    expect(within(weekly).getByText('-')).toBeTruthy();
+    expect(weekly.compareDocumentPosition(personal.getByRole('grid', { name: '일별 근로시간' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(personal.queryByRole('grid', { name: '주간 근로시간' })).toBeNull();
+    expect(personal.container.querySelector('form[action="/admin/calculations"]')).toBeNull();
   });
   it('계산 상세는 저장 근거가 없으면 현재값으로 대체하지 않고 미확인으로 표시한다', async () => {
     const view = await render('worktime/result', {
@@ -808,6 +817,22 @@ describe('WorkflowPages', () => {
     const origin = '/me/worktime?month=2026-11&settlementPeriod=ISO_WEEK&settlementFrom=2026-10-26';
     const view = await render('clock/history', { day: confirmable, eventTimes: {}, confirmationForm, settlementReturn: origin });
     expect(view.getByRole('link', { name: '선택근무 정산으로' }).getAttribute('href')).toBe(origin);
+  });
+  it('출퇴근 기본 화면에 오늘 기록 버튼과 최근 7일 기간 조회를 함께 표시한다', async () => {
+    const today = confirmable.workDate;
+    const view = await render('clock/history', {
+      day: { ...confirmable, events: confirmable.events.filter(event => event.kind === 'IN') }, today, isToday: true, outCommand: 'out-cmd',
+      attendancePeriod: {
+        today, from: '2026-10-20', to: today, missingOnly: false,
+        rows: [{ workDate: today, scheduleKind: 'WORKDAY', recordStatus: 'PRESENT', workStatus: 'ABSENT' }],
+      },
+    });
+    expect(within(view.getByRole('region', { name: '오늘 출퇴근' })).getByRole('button', { name: '퇴근 기록' })).toBeTruthy();
+    expect((view.getByLabelText('시작일') as HTMLInputElement).value).toBe('2026-10-20');
+    expect((view.getByLabelText('종료일') as HTMLInputElement).value).toBe(today);
+    const period = view.getByRole('table', { name: '기간별 출퇴근 기록' });
+    expect(within(period).getByRole('link', { name: today }).getAttribute('href')).toBe('/me/attendance?date=' + today);
+    expect(view.queryByRole('grid', { name: '출퇴근 기록' })).toBeNull();
   });
   it('근무 확인 양식 없이 정정 반영 기록과 자동 적용 안내를 보인다', async () => {
     const view = await render('clock/history', { day: confirmable, eventTimes: {}, confirmationForm });

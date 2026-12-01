@@ -26,13 +26,10 @@ const navigation: NavigationGroup[] = [
       item('attendance', '출퇴근 기록', '/me/attendance', employee, 'clock/history', 'clock/day', 'clock/period', 'today'),
       item('schedule', '근무 일정', '/me/schedule', employee, 'workspace/schedule'),
       item('worktime', '근로시간', '/me/worktime', employee, 'worktime/month'),
-      item('correction', '출퇴근 정정 신청', '/me/requests/correction', employee, 'request/correction'),
       item('attendance-follow-ups', '내 근태 보완 요청', '/me/attendance/follow-ups', employee, 'attendance/follow-ups'),
-      item('overtime', '연장근무 신청', '/me/overtime', employee, 'overtime/employee'),
-      item('outside-work', '사외 근무 신청', '/me/outside-work', employee, 'outside-work/employee'),
     ] },
-    { id: 'my-requests', label: '휴가·신청', children: [
-      item('new-leave', '휴가 신청', '/me/requests/new?kind=LEAVE_DAY', employee),
+    { id: 'my-requests', label: '신청·이력', children: [
+      item('apply', '근태·근무 신청', '/me/requests/apply', employee, 'request/correction', 'overtime/employee', 'outside-work/employee'),
       item('requests', '내 신청 이력', '/me/requests', employee, 'request/mine', 'request/personal-ledger'),
       item('notifications', '알림', '/me/notifications', employee, 'notification/list'),
     ] },
@@ -161,8 +158,8 @@ export function getNavigationContext(page: string, location: string, data: Recor
     const sourcePath = source.split('?')[0];
     const overtime = request?.kind === 'OVERTIME' || request?.kind === 'CANCEL_OVERTIME';
     const outside = request?.kind === 'OUTSIDE_WORK' || request?.kind === 'CANCEL_OUTSIDE_WORK';
-    href = ['/me/overtime', '/me/outside-work', '/admin/overtime', '/me/requests', '/me/attendance/follow-ups', '/approvals', '/approvals/completed', '/admin/requests', '/company/requests'].includes(sourcePath)
-      ? source : mine ? (overtime ? '/me/overtime' : outside ? '/me/outside-work' : '/me/requests') : data.canDecide === true ? '/approvals' : data.admin === true
+    href = ['/me/requests/apply', '/admin/overtime', '/me/requests', '/me/attendance/follow-ups', '/approvals', '/approvals/completed', '/admin/requests', '/company/requests'].includes(sourcePath)
+      ? source : mine ? '/me/requests' : data.canDecide === true ? '/approvals' : data.admin === true
         ? overtime ? '/admin/overtime' : requestHref('/admin/requests', outside ? 'OUTSIDE_WORK' : request?.kind === 'ATTENDANCE_CORRECTION' ? 'CORRECTION' : 'LEAVE')
         : request?.status && request.status !== 'PENDING' ? '/approvals/completed' : '/approvals';
   } else if (page === 'request/list') {
@@ -173,8 +170,8 @@ export function getNavigationContext(page: string, location: string, data: Recor
     href = requestHref('/company/requests', model?.scope ?? searchParams.get('scope'));
   } else if (page === 'request/correction' && (pathname.startsWith('/admin/') || data.exceptional === true)) {
     href = '/admin/requests?scope=CORRECTION';
-  } else if (page === 'request/mine' && pathname === '/me/requests/new') {
-    href = searchParams.get('kind') === 'ATTENDANCE_CORRECTION' ? '/me/requests/correction' : '/me/requests/new?kind=LEAVE_DAY';
+  } else if (page === 'request/mine' && (pathname === '/me/requests/new' || pathname === '/me/requests/apply')) {
+    href = '/me/requests/apply';
   } else if (page === 'worktime/result') {
     href = ['/me/worktime', '/admin/attendance', '/company/attendance'].includes(source)
       ? source : data.admin === true ? '/admin/attendance' : '/me/worktime';

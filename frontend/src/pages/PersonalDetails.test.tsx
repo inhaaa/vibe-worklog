@@ -40,7 +40,7 @@ it('발령과 자격 이력의 전체 폭 표는 키보드로 스크롤할 수 �
   expect(sheet.classList.contains('t-sheet-compact')).toBe(true);
   expect(sheet.classList.contains('t-sheet-compact-narrow')).toBe(false);
   const appointments = within(sheet).getByRole('table', { name: '발령내역' });
-  expect(within(appointments).getByRole('columnheader', { name: '종료일 (미포함)' })).toBeTruthy();
+  expect(within(appointments).getByRole('columnheader', { name: /^종료일$/ })).toBeTruthy();
   expect(within(appointments).getByText('현재')).toBeTruthy();
   expect(view.getByText('총 1건')).toBeTruthy();
   fireEvent.click(view.getByRole('tab', { name: '자격사항' }));
@@ -50,6 +50,17 @@ it('발령과 자격 이력의 전체 폭 표는 키보드로 스크롤할 수 �
   fireEvent.click(view.getByRole('tab', { name: '가족사항' }));
   expect(view.queryByRole('table')).toBeNull();
   expect(view.getByText('등록된 가족사항이 없습니다.')).toBeTruthy();
+});
+
+it('발령 종료일은 다음 발령 전 마지막 포함 날짜로 표시한다', () => {
+  const view = render(<PersonalDetailsTabs model={{ ...model, appointments: [
+    { id: 'a', organizationName: '합성팀', validFrom: '2023-01-01', validTo: '2024-01-01' },
+    { id: 'b', organizationName: '새 팀', validFrom: '2024-01-01', validTo: '2024-03-01' },
+  ] }} identity={{ employeeName: '합성사원', joinedOn: '2023-01-01' }} />);
+  fireEvent.click(view.getByRole('tab', { name: '발령내역' }));
+  const table = within(view.getByRole('table', { name: '발령내역' }));
+  expect(table.getByRole('cell', { name: '2023-12-31' })).toBeTruthy();
+  expect(table.getByRole('cell', { name: '2024-02-29' })).toBeTruthy();
 });
 
 it('0개월과 비해당·미등록을 구분하고 모든 탭을 키보드로 순환하며 원문은 이스케이프한다', () => {

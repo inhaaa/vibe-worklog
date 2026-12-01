@@ -65,11 +65,19 @@ public class AttendanceController {
             return page.addObject("attendancePeriod", new AttendanceHistory.Period(today, from, to, missing, List.of()))
                     .addObject("error", invalid.getMessage());
         }
+        return page.addObject("attendancePeriod", period(actor, range, missing));
+    }
+    private AttendanceHistory.Period period(TnaPrincipal actor, AttendanceHistory.Range range, boolean missing) {
         var rows = worktime.attendanceHistory(actor, range);
         if (missing) rows = rows.stream().filter(row -> row.recordStatus() == AttendanceHistory.RecordStatus.MISSING).toList();
-        return page.addObject("attendancePeriod", new AttendanceHistory.Period(today, range.from(), range.to(), missing, rows));
+        return new AttendanceHistory.Period(range.today(), range.from(), range.to(), missing, rows);
     }
-    ModelAndView history(TnaPrincipal actor, LocalDate date) {return dayPage(actor,date==null?commands.today():date);}
+    ModelAndView history(TnaPrincipal actor, LocalDate date) {
+        LocalDate today = commands.today();
+        if (date != null) return dayPage(actor, date, today);
+        return dayPage(actor, today, today)
+                .addObject("attendancePeriod", period(actor, AttendanceHistory.Range.of(today, null, null), false));
+    }
     /** 허용망 밖 거절(403)은 화면을 지우지 않도록 같은 화면으로 돌려보내고 서버 문구를 한 번만 넘긴다. */
     @PostMapping("/me/attendance/events") ModelAndView event(@AuthenticationPrincipal TnaPrincipal actor,@RequestParam String eventKind,@RequestParam UUID commandId,@RequestParam(required=false) String returnTo,HttpServletRequest request){
         boolean home="home".equals(returnTo);
@@ -95,11 +103,11 @@ public class AttendanceController {
         String origin = settlements.employee(actor, settlementReturn, form.workDate());
         return submit(() -> { UUID id = clocks.confirm(actor,form); calculate(actor,form); return id; },
                 origin != null ? origin : "/me/attendance?date=" + form.workDate(),
-                () -> SelectiveSettlementReturn.attach(dayPage(actor,form.workDate()), origin));
+                () -> SelectiveSettlementReturn.attach(history(actor,form.workDate()), origin));
     }
     private ModelAndView networkPage(TnaPrincipal actor,NetworkForm form){return new ModelAndView("clock/networks").addObject("pageCommand",UUID.randomUUID()).addObject("networks",settings.networks(actor)).addObject("form",form!=null?form:new NetworkForm("","",false,"",UUID.randomUUID()));}
-    private ModelAndView dayPage(TnaPrincipal actor,LocalDate date){
-        var d=clocks.day(actor,date);LocalDate today=commands.today();boolean isToday=today.equals(d.workDate());
+    private ModelAndView dayPage(TnaPrincipal actor,LocalDate date,LocalDate today){
+        var d=clocks.day(actor,date);boolean isToday=today.equals(d.workDate());
         boolean canConfirm=clocks.canConfirm(d);
         var page=new ModelAndView("clock/history").addObject("day",d).addObject("eventTimes",times(d))
                 .addObject("today",today).addObject("isToday",isToday);

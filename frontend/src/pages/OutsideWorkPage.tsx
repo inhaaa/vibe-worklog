@@ -3,6 +3,7 @@ import { PageHeader } from '../components/PageHeader';
 import type { CsrfToken, PageProps } from '../types';
 import { fmtDate } from '../ui';
 import { outsideWorkNames, requestKindName } from './leavePart';
+import { RequestTypeChange } from './RequestApplicationLinks';
 import './OvertimePage.css';
 
 interface Row { id: string; kind: string; outsideWorkKind?: string | null; fromDate: string; toDate: string;
@@ -62,7 +63,8 @@ function Compose({ today, csrf }: { today: string; csrf: CsrfToken }) {
       } else { clear(); setError(e.message); }
     } finally { setBusy(false); }
   }
-  return <section className="wl-section ot-compose"><h2>신청서</h2>
+  return <section className="wl-section ot-compose" data-unsaved-changes={String(Boolean(reason))} data-modal-busy={String(busy)}><h2>신청서</h2>
+    <RequestTypeChange current="OUTSIDE_WORK"/>
     <form onSubmit={e => { e.preventDefault(); void preview(); }}>
       <fieldset disabled={busy || uncertain} onChange={clear}>
         <label>근무 종류<select className="t-select" value={kind} onChange={e => setKind(e.target.value)}>

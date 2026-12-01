@@ -25,7 +25,7 @@ class AttendanceHistoryTest {
 
     @Test void inclusiveRangeUsesTheClosingDateToHandleLeapYearsAndMonthEnds() {
         var defaults = AttendanceHistory.Range.of(TODAY, null, null);
-        assertEquals(LocalDate.of(2026, 8, 18), defaults.from());
+        assertEquals(LocalDate.of(2026, 11, 11), defaults.from());
         assertEquals(TODAY, defaults.to());
         var end = LocalDate.of(2024, 5, 30);
         assertEquals(LocalDate.of(2024, 2, 29), AttendanceHistory.Range.of(TODAY, LocalDate.of(2024, 2, 29), end).from());

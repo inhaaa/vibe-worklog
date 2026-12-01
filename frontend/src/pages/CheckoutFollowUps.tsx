@@ -1,4 +1,5 @@
 import { PageHeader } from '../components/PageHeader';
+import { ViewDetailsLink } from '../components/ViewDetailsLink';
 import { ErrorNotice } from '../ui';
 import './CheckoutFollowUps.css';
 
@@ -35,8 +36,8 @@ function FollowUpRows({ rows }: { rows: CheckoutFollowUp[] }) {
       <div className="actions">
         {(row.status === 'REQUESTED' || row.status === 'NEEDS_CONFIRMATION') &&
           <a className="t-btn" href={'/me/requests/correction?date=' + row.workDate}>정정 신청</a>}
-        {row.approvalRequestId && <a className="t-btn" href={'/requests/' + encodeURIComponent(row.approvalRequestId)}>
-          {row.status === 'REQUESTED' ? '이전 정정 상세' : '정정 상세'}</a>}
+        {row.approvalRequestId && <ViewDetailsLink href={'/requests/' + encodeURIComponent(row.approvalRequestId)}
+          label={row.status === 'REQUESTED' ? '이전 정정 상세' : '정정 상세'} />}
       </div>
     </li>)}
   </ul>;

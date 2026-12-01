@@ -44,11 +44,18 @@ function periodLink(from: string, to: string, missingOnly: boolean) {
   return `${attendance}?${params}`;
 }
 
-function previousMonth(currentStart: string) {
-  const end = new Date(`${currentStart}T00:00:00Z`);
-  end.setUTCDate(0);
-  const lastDay = end.toISOString().slice(0, 10);
-  return { from: `${lastDay.slice(0, 7)}-01`, to: lastDay };
+function shortcutEnd(start: string, period: 'week' | 'month', today: string) {
+  const end = new Date(`${start}T00:00:00Z`);
+  const day = end.getUTCDate();
+  if (period === 'week') {
+    end.setUTCDate(day + 6);
+  } else {
+    const nextMonthEnd = new Date(end);
+    nextMonthEnd.setUTCMonth(end.getUTCMonth() + 2, 0);
+    end.setUTCMonth(end.getUTCMonth() + 1, Math.min(day - 1, nextMonthEnd.getUTCDate()));
+  }
+  const limit = end.toISOString().slice(0, 10);
+  return limit > today ? today : limit;
 }
 
 /** 서버가 정한 근태 문구(정상·지각·조퇴·결근·미출근)를 기존 상태 태그 색으로 보인다. */
@@ -58,32 +65,45 @@ export function AttendanceTag({ label }: { label: string }) {
 
 const clock = (value: string | null) => value ? fmtDateTime(value).slice(11) : '-';
 
-function AttendancePeriodFilter({ model, error }: { model: AttendancePeriod; error?: string }) {
+export function AttendancePeriodFilter({ model, error }: {
+  model: Pick<AttendancePeriod, 'today' | 'from' | 'to' | 'missingOnly'>; error?: string;
+}) {
   const { today, from, to } = model;
+  const [start, setStart] = useState(from);
   const [missingOnly, setMissingOnly] = useState(model.missingOnly);
-  const thisMonthStart = `${today.slice(0, 7)}-01`;
-  const lastMonth = previousMonth(thisMonthStart);
+  const validStart = start.length === 10 && start <= today;
 
   return <Form action={attendance} method="get" className="wl-querybar attendance-period-filter">
       <input type="hidden" name="view" value="period" />
-      <label>시작일<input className="t-input" name="from" type="date" defaultValue={from} max={today} required
-        data-error-focus={error ? 'true' : undefined} aria-invalid={Boolean(error)} aria-describedby={error ? 'attendance-period-error' : undefined} /></label>
-      <label>종료일<input className="t-input" name="to" type="date" defaultValue={to} max={today} required
-        aria-invalid={Boolean(error)} aria-describedby={error ? 'attendance-period-error' : undefined} /></label>
+      <div className="attendance-period-range">
+        <label>시작일<input className="t-input" name="from" type="date" value={start} max={today} required
+          onChange={event => setStart(event.currentTarget.value)}
+          data-error-focus={error ? 'true' : undefined} aria-invalid={Boolean(error)} aria-describedby={error ? 'attendance-period-error' : undefined} /></label>
+        <span aria-hidden="true">~</span>
+        <label>종료일<input className="t-input" name="to" type="date" defaultValue={to} max={today} required
+          aria-invalid={Boolean(error)} aria-describedby={error ? 'attendance-period-error' : undefined} /></label>
+      </div>
+      <div className="attendance-period-shortcuts">
+        <a className="t-btn" href={periodLink(today, today, missingOnly)}>오늘</a>
+        {([['week', '일주일'], ['month', '한달']] as const).map(([period, label]) =>
+          <a key={period} className="t-btn" aria-disabled={!validStart || undefined}
+            href={validStart ? periodLink(start, shortcutEnd(start, period, today), missingOnly) : undefined}>{label}</a>
+        )}
+      </div>
       <label className="attendance-period-toggle"><input type="checkbox" name="missingOnly" value="true" checked={missingOnly}
         onChange={event => setMissingOnly(event.currentTarget.checked)} />출퇴근 누락만</label>
-      <button className="t-btn wl-query-submit">조회</button>
-      <div className="attendance-period-shortcuts">
-        <a className="t-btn" href={periodLink(thisMonthStart, today, missingOnly)}>이번 달</a>
-        <a className="t-btn" href={periodLink(lastMonth.from, lastMonth.to, missingOnly)}>지난달</a>
+      <div className="wl-querybar-actions">
+        <button className="t-btn wl-query-submit">조회</button>
       </div>
     </Form>;
 }
 
-export function AttendancePeriodPage({ model, error }: { model: AttendancePeriod; error?: string }) {
+export function AttendancePeriodPage({ model, error, showHeader = true }: {
+  model: AttendancePeriod; error?: string; showHeader?: boolean;
+}) {
   const { from, to, missingOnly, rows } = model;
   return <section className="attendance-period">
-    <PageHeader title="출퇴근 기간 조회" actions={<a className="t-btn" href={attendance}>오늘 기록</a>} />
+    {showHeader && <PageHeader title="출퇴근 기간 조회" actions={<a className="t-btn" href={attendance}>오늘 기록</a>} />}
     <AttendancePeriodFilter key={`${from}/${to}/${missingOnly}`} model={model} error={error} />
     {error ? <p id="attendance-period-error" className="notice" role="alert">{error}</p>
       : rows.length === 0 ? <p role="status">{missingOnly ? '선택한 기간에 출퇴근 누락이 없습니다.' : '선택한 기간에 출퇴근 기록이 없습니다.'}</p>

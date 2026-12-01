@@ -30,6 +30,7 @@ import type { NotificationRow } from './pages/NotificationsPage';
 import { EmployeeHeader } from './components/EmployeeHeader';
 import type { EmployeeHeaderData } from './components/EmployeeHeader';
 import { Breadcrumbs, WorkspaceNavigation } from './components/WorkspaceNavigation';
+import { WorkspaceTabs } from './components/WorkspaceTabs';
 import { getNavigation, getNavigationContext, getWorkspaceMenuRoles, getWorkspaceRoles, selectWorkspaceRole } from './navigation';
 import { Modal } from './components/Modal';
 import { ThemeSwitcher } from './ThemeSwitcher';
@@ -47,7 +48,7 @@ function isTaskUrl(url: URL) {
   return /^\/admin\/employees\/[^/]+(?:\/(?:access|schedule))?$/.test(url.pathname)
     || /^\/admin\/(?:organizations|schedules)\/[^/]+$/.test(url.pathname)
     || (url.pathname === '/admin/organization-heads' && url.searchParams.has('organizationId') && url.searchParams.get('chart') !== 'true')
-    || /^\/(?:me\/requests\/(?:new|correction)|admin\/requests\/exceptions\/new|admin\/approval-route-assignments)$/.test(url.pathname)
+    || /^\/(?:me\/requests\/correction|admin\/requests\/exceptions\/new|admin\/approval-route-assignments)$/.test(url.pathname)
     || (url.pathname === '/admin/work-policies' && url.searchParams.has('employeeId'))
     || /^\/requests\/[^/]+$/.test(url.pathname)
     || /^\/admin\/leave-balances\/buckets\/[^/]+(?:\/attributions)?$/.test(url.pathname)
@@ -118,7 +119,7 @@ const titles: Record<string, string> = {
   'payroll/admin-handoffs': '급여 인계 관리',
   'payroll/handoffs': '급여 인계함',
   'payroll/handoff-detail': '급여 인계 상세',
-  'request/mine': '내 근태현황·신청',
+  'request/mine': '내 신청 이력',
   'request/attributions': '기초 묶음 귀속연도',
   'request/detail': '신청 상세',
   'request/correction': '기록 정정 신청',
@@ -155,6 +156,7 @@ function Icon({ name }: { name: string }) {
     menu: 'M4 6h16M4 12h16M4 18h16',
     chevron: 'm9 5 7 7-7 7',
     bell: 'M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9 M10 21a2 2 0 0 0 4 0',
+    logout: 'M10 4H5a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h5m4-12 4 4-4 4m-5-4h9',
   };
   return (
     <svg
@@ -163,6 +165,7 @@ function Icon({ name }: { name: string }) {
       stroke="currentColor"
       strokeLinecap="round"
       strokeLinejoin="round"
+      strokeWidth="1.7"
       aria-hidden="true"
       focusable="false"
     >
@@ -177,6 +180,7 @@ function Workspace({
   title,
   children,
   busy,
+  onTabNavigate,
 }: {
   data: Record<string, unknown>;
   page: string;
@@ -184,9 +188,11 @@ function Workspace({
   title: string;
   children: ReactNode;
   busy: boolean;
+  onTabNavigate: (href: string) => Promise<boolean | undefined>;
 }) {
   const [open, setOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
+  const mobileMenu = useRef<HTMLButtonElement>(null);
   const employee = data.workspaceEmployee as
     { employeeName: string; companyName: string } | undefined;
   const publicDemo = data.workspacePublicDemo === true;
@@ -196,12 +202,20 @@ function Workspace({
   const demo = data.workspaceDemo === true;
   const unread = Number(data.workspaceNotifications ?? 0);
   const workspaceName = demo ? 'WorkLog 데모' : (employee?.companyName ?? '워크스페이스');
+  const context = getNavigationContext(page, pageUrl, data);
+  const contextHref = context?.href;
+  const tabUrl = new URL(pageUrl, location.origin);
   const [selectedRole, setSelectedRole] = useState(() => {
-    const href = getNavigationContext(page, pageUrl, data)?.href;
-    return roleOptions.find(role => getNavigation([role.value], undefined, publicDemo).some(group => group.children.some(section => section.children.some(item => item.href === href))))?.value
+    return roleOptions.find(role => getNavigation([role.value], undefined, publicDemo).some(group => group.children.some(section => section.children.some(item => item.href === contextHref))))?.value
       ?? (demo && roles.includes('ATTENDANCE_ADMIN') ? 'ATTENDANCE_ADMIN' : undefined);
   });
   const activeRole = selectWorkspaceRole(roles, selectedRole);
+  useEffect(() => {
+    if (!contextHref) return;
+    const canSee = (role?: string) => getNavigation(getWorkspaceMenuRoles(roles, role), undefined, publicDemo)
+      .some(group => group.children.some(section => section.children.some(item => item.href === contextHref)));
+    setSelectedRole(selected => canSee(selected) ? selected : roleOptions.find(role => canSee(role.value))?.value ?? selected);
+  }, [contextHref]);
   const employeeHeader = data.employeeHeader as EmployeeHeaderData | undefined;
   const headerEmployee = employeeHeader ?? employee;
   const brand = (
@@ -212,12 +226,15 @@ function Workspace({
     </a>
   );
   useEffect(() => {
+    if (!open) return;
     const close = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setOpen(false);
+      if (event.key !== 'Escape') return;
+      if (document.activeElement?.closest('#workspace-menu')) mobileMenu.current?.focus();
+      setOpen(false);
     };
     document.addEventListener('keydown', close);
     return () => document.removeEventListener('keydown', close);
-  }, []);
+  }, [open]);
   return (
     <div className="t-app-shell" data-menu-open={String(open)} data-sidebar-collapsed={String(collapsed)}>
       <a className="t-skip-link" href="#workspace-content" onClick={event => { event.preventDefault(); document.getElementById('workspace-content')?.focus(); }}>본문으로 건너뛰기</a>
@@ -245,54 +262,62 @@ function Workspace({
         </div>
       </aside>
       <header className="t-topbar">
-        <div className="t-breadcrumb">
-          <button
-            type="button"
-            className="t-mobile-menu"
-            aria-label={open ? '업무 메뉴 닫기' : '업무 메뉴 열기'}
-            aria-controls="workspace-menu"
-            aria-expanded={open}
-            onClick={() => setOpen(!open)}
-          >
-            <Icon name="menu" />
-          </button>
-          <button
-            type="button"
-            className="t-sidebar-toggle"
-            aria-label={collapsed ? '사이드 메뉴 열기' : '사이드 메뉴 닫기'}
-            aria-controls="workspace-menu"
-            aria-expanded={!collapsed}
-            onClick={() => setCollapsed(!collapsed)}
-          >
-            <Icon name="menu" />
-          </button>
-          {brand}
-          <Breadcrumbs page={page} data={data} pathname={pageUrl} />
+        <div className="wl-topbar-row">
+          <div className="t-breadcrumb">
+            <button
+              ref={mobileMenu}
+              type="button"
+              className="t-mobile-menu"
+              aria-label={open ? '업무 메뉴 닫기' : '업무 메뉴 열기'}
+              aria-controls="workspace-menu"
+              aria-expanded={open}
+              onClick={() => setOpen(!open)}
+            >
+              <Icon name="menu" />
+            </button>
+            <button
+              type="button"
+              className="t-sidebar-toggle"
+              aria-label={collapsed ? '사이드 메뉴 열기' : '사이드 메뉴 닫기'}
+              aria-controls="workspace-menu"
+              aria-expanded={!collapsed}
+              onClick={() => setCollapsed(!collapsed)}
+            >
+              <Icon name="menu" />
+            </button>
+            {brand}
+            <Breadcrumbs page={page} data={data} pathname={pageUrl} />
+          </div>
+          <div className="t-profile">
+            <ThemeSwitcher />
+            <a className="t-notification-bell" href="/me/notifications" aria-label={unread > 99 ? '알림 99건 이상 안 읽음' : unread > 0 ? `알림 ${unread}건 안 읽음` : '알림'}>
+              <Icon name="bell" />
+              {unread > 0 && <span className="t-notification-count" aria-hidden="true">{unread > 99 ? '99+' : unread}</span>}
+            </a>
+            {roleOptions.length > 0 && <label className="t-role-picker">
+              <span>업무 권한</span>
+              <select aria-label="업무 권한" value={activeRole} onChange={event => setSelectedRole(selectWorkspaceRole(roles, event.target.value))}>
+                {roleOptions.map(role => <option key={role.value} value={role.value}>{role.label}</option>)}
+              </select>
+            </label>}
+            <a className="t-profile-copy" href="/me/profile">
+              <span>{employee?.employeeName ?? '직원'}</span>
+              <small>{workspaceName}</small>
+            </a>
+            <span className="t-avatar blue" aria-hidden="true">
+              {employee?.employeeName?.slice(0, 1) ?? 'W'}
+            </span>
+            {demo && <DemoAccountSwitcher busy={busy} currentEmployeeNo={tabUrl.pathname.startsWith('/me/') ? employeeHeader?.employeeNo : undefined} />}
+            <Form action="/logout">
+              <button className="t-logout wl-header-action" aria-label="로그아웃" title="로그아웃"><Icon name="logout" /></button>
+            </Form>
+          </div>
         </div>
-        <div className="t-profile">
-          <ThemeSwitcher />
-          <a className="t-notification-bell" href="/me/notifications" aria-label={unread > 99 ? '알림 99건 이상 안 읽음' : unread > 0 ? `알림 ${unread}건 안 읽음` : '알림'}>
-            <Icon name="bell" />
-            {unread > 0 && <span className="t-notification-count" aria-hidden="true">{unread > 99 ? '99+' : unread}</span>}
-          </a>
-          {roleOptions.length > 0 && <label className="t-role-picker">
-            <span>업무 권한</span>
-            <select aria-label="업무 권한" value={activeRole} onChange={event => setSelectedRole(selectWorkspaceRole(roles, event.target.value))}>
-              {roleOptions.map(role => <option key={role.value} value={role.value}>{role.label}</option>)}
-            </select>
-          </label>}
-          <a className="t-profile-copy" href="/me/profile">
-            <span>{employee?.employeeName ?? '직원'}</span>
-            <small>{workspaceName}</small>
-          </a>
-          <span className="t-avatar blue" aria-hidden="true">
-            {employee?.employeeName?.slice(0, 1) ?? 'W'}
-          </span>
-          {demo && <DemoAccountSwitcher busy={busy} currentEmployeeNo={location.pathname.startsWith('/me/') ? employeeHeader?.employeeNo : undefined} />}
-          <Form action="/logout">
-            <button className="t-btn t-logout">로그아웃</button>
-          </Form>
-        </div>
+        <WorkspaceTabs active={{
+          id: contextHref ?? tabUrl.pathname,
+          href: tabUrl.pathname + tabUrl.search + tabUrl.hash,
+          label: context?.breadcrumbs[2]?.label ?? title,
+        }} onNavigate={onTabNavigate} />
       </header>
       <main className="t-main" id="workspace-content" tabIndex={-1} aria-label={title}>
         {page === 'workspace/home' && !demo && roles.includes('ATTENDANCE_ADMIN') && (
@@ -434,8 +459,9 @@ export function App({ initial }: { initial: PageEnvelope }) {
           throw new PageRequestError(400, '이동할 주소를 확인할 수 없습니다.');
         const activeBackground = backgroundRef.current;
         const isPost = options.method?.toUpperCase() === 'POST';
-        const task = !result.envelope.data.settlementReturn && !publicPages.has(result.envelope.page) && (isTaskUrl(destination) ||
-          Boolean(activeBackground && formError));
+        const task = !result.envelope.data.settlementReturn && !publicPages.has(result.envelope.page) &&
+          (isTaskUrl(destination) || (destination.pathname === '/me/requests/new' && Boolean(result.envelope.data.compose)) ||
+            Boolean(activeBackground && formError));
         if (activeBackground && isPost && !formError && !publicPages.has(result.envelope.page)) {
           // 저장된 값은 배경 목록에도 반영하고, 갱신 중 권한 회수 역시 검사한다.
           let refreshFailed = false;
@@ -490,6 +516,7 @@ export function App({ initial }: { initial: PageEnvelope }) {
           && result.envelope.page === 'workspace/home';
         if (!refreshingHome) setRevision((value) => value + 1);
         modalDirty.current = formError;
+        return result.status < 400 && !publicPages.has(result.envelope.page);
       } catch (error) {
         if (requestId !== serial.current || controller.signal.aborted) return;
         if (error instanceof PageDownload) {
@@ -608,7 +635,7 @@ export function App({ initial }: { initial: PageEnvelope }) {
     return () => { observer.disconnect(); window.removeEventListener('beforeunload', beforeUnload); };
   }, [background, revision]);
   useEffect(() => {
-    document.title = `${titles[envelope.page] ?? 'WorkLog'} · WorkLog`;
+    document.title = `${envelope.data.applicationHub === true ? '근태·근무 신청' : titles[envelope.page] ?? 'WorkLog'} · WorkLog`;
     document.body.className = workspace
       ? 'workspace-body'
       : envelope.page === 'demo'
@@ -739,8 +766,9 @@ export function App({ initial }: { initial: PageEnvelope }) {
             data={background ? { ...base.data, workspaceNotifications: envelope.data.workspaceNotifications ?? base.data.workspaceNotifications } : base.data}
             page={base.page}
             pageUrl={background?.url ?? currentUrl.current}
-            title={titles[base.page] ?? '업무'}
+            title={base.data.applicationHub === true ? '근태·근무 신청' : titles[base.page] ?? '업무'}
             busy={busy}
+            onTabNavigate={href => navigate(href, {}, 'push', false, false)}
           >
             {content}
           </Workspace>

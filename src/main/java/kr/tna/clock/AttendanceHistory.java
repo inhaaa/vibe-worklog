@@ -25,7 +25,7 @@ public final class AttendanceHistory {
         }
 
         public static Range of(LocalDate today, LocalDate from, LocalDate to) {
-            return from == null && to == null ? new Range(today, earliest(today), today) : new Range(today, from, to);
+            return from == null && to == null ? new Range(today, today.minusDays(6), today) : new Range(today, from, to);
         }
 
         private static LocalDate earliest(LocalDate end) {

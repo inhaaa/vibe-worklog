@@ -6,14 +6,14 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { AttendanceRecord } from './WorkflowPages';
 import { AttendanceTag } from './AttendancePeriodPage';
 import type { DaySnapshot } from './WorkflowTypes';
-import type { LeavePart } from './leavePart';
+import { combinedLeavePart, type LeavePart } from './leavePart';
 import { Form, fmtDate, fmtTime, fmtDateTime } from '../ui';
 import { WorklogSheet, sheetColumn } from '../components/WorklogSheet';
 import { PageHeader } from '../components/PageHeader';
 import './ScheduleCalendar.css';
 
 interface RequestItem {
-  request: { id: string; fromDate: string; toDate: string; leavePart?: LeavePart | null };
+  request: { id: string; fromDate: string; toDate: string; kind?: string; leavePart?: LeavePart | null; companyLeaveName?: string | null };
   kindLabel: string;
   statusLabel: string;
   tone: string;
@@ -341,6 +341,27 @@ function Bar({ kind, className = '', children }: { kind: BarKind; className?: st
 const shortDate = (date: string) =>
   `${date.slice(5, 7)}.${date.slice(8, 10)} (${weekdays[(new Date(`${date}T00:00:00Z`).getUTCDay() + 6) % 7]})`;
 
+const approvedAnnualLeave = (item: RequestItem) => item.effectiveLeave && !item.request.companyLeaveName;
+const calendarRequestStatus = (item: RequestItem) => item.tone === 'amber' ? '결재 처리 중' : item.statusLabel;
+
+function calendarPlan(entry: WorkspaceDay): { kind: BarKind; label: string } {
+  const { dayKind, schedule } = entry.snapshot;
+  if (dayKind === 'HOLIDAY' || dayKind === 'NON_WORKDAY') return { kind: 'off', label: '휴일' };
+  const leave = combinedLeavePart(entry.requests.filter(approvedAnnualLeave).map(item => item.request.leavePart));
+  if (leave === 'FULL') return { kind: 'leave', label: '연차' };
+  if (dayKind === 'UNCONFIRMED' || !schedule) return { kind: 'unknown', label: '미확인' };
+  if (!schedule.workday) return { kind: 'off', label: '휴일' };
+  return { kind: 'work', label: entry.scheduleText };
+}
+
+function calendarRequests(entry: WorkspaceDay, plan: BarKind) {
+  return entry.requests.filter(item => {
+    if (item.tone === 'amber') return true;
+    if (plan === 'off' && (item.effectiveLeave || (item.request.kind === 'LEAVE_DAY' && item.tone === 'green'))) return false;
+    return plan !== 'leave' || !approvedAnnualLeave(item);
+  });
+}
+
 function Schedule({ data }: PageProps) {
   const calendar = data.workspaceCalendar as Calendar;
   const selected = calendar.selectedDay;
@@ -358,17 +379,13 @@ function Schedule({ data }: PageProps) {
   const weekTally = tally(week.days);
   const hasSelectiveDays = (days: WorkspaceDay[]) => days.some(day => day.snapshot.schedule?.workMode === 'SELECTIVE');
   const todo = [
-    ...pending.map(({ item, date }) => ({ key: `request-${item.request.id}`, date, label: item.kindLabel, state: item.statusLabel, tone: 'amber', href: `/requests/${item.request.id}` })),
+    ...pending.map(({ item, date }) => ({ key: `request-${item.request.id}`, date, label: item.kindLabel, state: calendarRequestStatus(item), tone: 'amber', href: `/requests/${item.request.id}` })),
     ...calendar.days.filter(entry => dayClass(entry) === 'unknown').map(entry => ({
-      key: `day-${entry.snapshot.workDate}`, date: entry.snapshot.workDate, label: entry.snapshot.schedule ? '캘린더 미확인' : '근무 미배정',
-      state: '담당자 확인', tone: '', href: `/me/schedule?month=${calendar.month}&date=${entry.snapshot.workDate}`,
+      key: `day-${entry.snapshot.workDate}`, date: entry.snapshot.workDate, label: entry.snapshot.schedule ? '휴일 캘린더' : '근무 미배정',
+      state: '미확인', tone: '', href: `/me/schedule?month=${calendar.month}&date=${entry.snapshot.workDate}`,
     })),
   ].sort((a, b) => a.date.localeCompare(b.date));
-  const planKind = (entry: WorkspaceDay): BarKind => {
-    const schedule = entry.snapshot.schedule;
-    if (!schedule) return 'unknown';
-    return !schedule.workday || ['HOLIDAY', 'NON_WORKDAY'].includes(entry.snapshot.dayKind) ? 'off' : 'work';
-  };
+  const selectedPlan = calendarPlan(selected);
 
   function openMenu(date: string, trigger: HTMLElement, detail = false) {
     opener.current = trigger;
@@ -439,8 +456,8 @@ function Schedule({ data }: PageProps) {
       <dl className="wl-summary" aria-label={`${year}년 ${Number(month)}월 요약`}>
         <div><dt>{hasSelectiveDays(calendar.days) ? '근무 기준시간' : '예정 근무'}</dt><dd>{summary.workDays}일 · {formatMinutes(summary.workMinutes)}</dd></div>
         <div><dt>승인 휴가</dt><dd>{summary.leaveDays}일</dd></div>
-        <div data-tone={pending.length ? 'warn' : undefined}><dt>검토 중</dt><dd>{pending.length}건</dd></div>
-        <div data-tone={summary.unknownDays ? 'danger' : undefined}><dt>확인 필요</dt><dd>{summary.unknownDays}일</dd></div>
+        <div data-tone={pending.length ? 'warn' : undefined}><dt>결재 처리 중</dt><dd>{pending.length}건</dd></div>
+        <div data-tone={summary.unknownDays ? 'danger' : undefined}><dt>미확인</dt><dd>{summary.unknownDays}일</dd></div>
       </dl>
       <div className="t-attendance-calendar">
         <section className="t-card t-calendar-card t-attendance-board" aria-label="월별 근무 일정">
@@ -460,7 +477,7 @@ function Schedule({ data }: PageProps) {
               )}
             </div>
             <div className="t-calendar-legend">
-              {([['work', '예정 근무'], ['off', '비근로일·휴일'], ['leave', '승인 휴가'], ['wait', '검토 중'], ['unknown', '미배정·미확인']] as const)
+              {([['work', '예정 근무'], ['off', '휴일'], ['leave', '승인 휴가'], ['wait', '결재 처리 중'], ['unknown', '미확인']] as const)
                 .map(([kind, label]) => <span key={kind}><i className="wl-legend-swatch" data-kind={kind} aria-hidden="true" />{label}</span>)}
               <span className="t-attendance-hint">날짜 우클릭 또는 ⋯로 신청</span>
             </div>
@@ -478,6 +495,9 @@ function Schedule({ data }: PageProps) {
               const date = entry.snapshot.workDate;
               const weekday = new Date(`${date}T00:00:00Z`).getUTCDay();
               const weekend = weekday === 0 || weekday === 6;
+              const plan = calendarPlan(entry);
+              const requests = calendarRequests(entry, plan.kind);
+              const attendance = entry.attendanceLabel === '확인 필요' ? '미확인' : entry.attendanceLabel;
               return (
                 <div className="t-attendance-slot" key={date} onContextMenu={event => {
                   if (menu.current?.contains(event.target as Node)) return;
@@ -489,7 +509,7 @@ function Schedule({ data }: PageProps) {
                     data-weekend={weekday === 6 ? 'sat' : weekday === 0 ? 'sun' : undefined}
                     href={`/me/schedule?month=${calendar.month}&date=${date}`}
                     aria-current={entry.today ? 'date' : undefined}
-                    aria-label={`${date} · ${entry.scheduleText}${entry.selected ? ' · 선택한 날짜' : ''}`}
+                    aria-label={`${date} · ${plan.label}${entry.selected ? ' · 선택한 날짜' : ''}`}
                     onKeyDown={event => {
                       if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) {
                         event.preventDefault();
@@ -498,19 +518,15 @@ function Schedule({ data }: PageProps) {
                     }}
                   >
                     <time className="t-day-number" dateTime={date}>{Number(date.slice(-2))}</time>
-                    <Bar kind={planKind(entry)} className="t-attendance-plan">
-                      {entry.snapshot.schedule == null ? '미배정' : entry.scheduleText}
-                    </Bar>
-                    {entry.snapshot.dayKind === 'UNCONFIRMED' && <Bar kind="unknown" className="warning">미확인</Bar>}
-                    {entry.snapshot.dayKind === 'HOLIDAY' && <Bar kind="off">확인된 휴일</Bar>}
-                    {entry.attendanceLabel && <Bar kind={entry.attendanceLabel === '정상' ? 'work' : 'wait'}>{entry.attendanceLabel}</Bar>}
-                    {entry.requests.slice(0, 2).map(item => (
-                      <Bar key={item.request.id} kind={item.effectiveLeave ? 'leave' : item.tone === 'amber' ? 'wait' : 'other'}
-                        className={item.effectiveLeave ? 'leave' : item.tone === 'amber' ? 'warning' : ''}>
-                        {item.kindLabel} · {item.statusLabel}
+                    <Bar kind={plan.kind} className={`t-attendance-plan${plan.kind === 'leave' ? ' leave' : ''}`}>{plan.label}</Bar>
+                    {attendance && attendance !== plan.label && <Bar kind={attendance === '정상' ? 'work' : attendance === '미확인' ? 'unknown' : 'wait'}>{attendance}</Bar>}
+                    {requests.slice(0, 2).map(item => (
+                      <Bar key={item.request.id} kind={item.tone === 'amber' ? 'wait' : item.effectiveLeave ? 'leave' : 'other'}
+                        className={item.tone === 'amber' ? 'warning' : item.effectiveLeave ? 'leave' : ''}>
+                        {item.kindLabel} · {calendarRequestStatus(item)}
                       </Bar>
                     ))}
-                    {entry.requests.length > 2 && <Bar kind="other">+{entry.requests.length - 2}건, 날짜 상세</Bar>}
+                    {requests.length > 2 && <Bar kind="other">+{requests.length - 2}건, 날짜 상세</Bar>}
                   </a>
                   <button type="button" className="t-icon-button t-attendance-more"
                     aria-label={`${date} 신청 메뉴`} aria-expanded={requestDate === date && !request?.detail}
@@ -539,8 +555,8 @@ function Schedule({ data }: PageProps) {
                 <dl className="wl-side-facts">
                   <div data-kind="work"><dt>예정 근무</dt><dd>{weekTally.workDays}일</dd></div>
                   <div data-kind="leave"><dt>승인 휴가</dt><dd>{weekTally.leaveDays}일</dd></div>
-                  <div data-kind="off"><dt>비근로일·휴일</dt><dd>{weekTally.offDays}일</dd></div>
-                  {weekTally.unknownDays > 0 && <div data-kind="unknown"><dt>확인 필요</dt><dd>{weekTally.unknownDays}일</dd></div>}
+                  <div data-kind="off"><dt>휴일</dt><dd>{weekTally.offDays}일</dd></div>
+                  {weekTally.unknownDays > 0 && <div data-kind="unknown"><dt>미확인</dt><dd>{weekTally.unknownDays}일</dd></div>}
                 </dl>
               </section>
             )}
@@ -574,7 +590,7 @@ function Schedule({ data }: PageProps) {
           <dl className="wl-info-grid">
             <div>
               <dt>근무 일정</dt>
-              <dd>{selected.scheduleText}</dd>
+              <dd>{selectedPlan.label}</dd>
             </div>
             {calendar.assignment && <div>
               <dt>{calendar.assignment.group ? '근무조' : '기존 고정배정'}</dt>
@@ -603,10 +619,10 @@ function Schedule({ data }: PageProps) {
               </dd>
             </div>}
 
-            <div>
+            {selectedPlan.kind !== 'off' && selected.snapshot.dayKind === 'WORKDAY' && <div>
               <dt>휴일 확인</dt>
               <dd>{selected.calendarText}</dd>
-            </div>
+            </div>}
             <div>
               <dt>실제 근로</dt>
               <dd>{selected.confirmationText}</dd>
@@ -626,7 +642,7 @@ function Schedule({ data }: PageProps) {
               {selected.requests.length ? selected.requests.map(item => (
                 <div className="t-listrow" key={item.request.id}>
                   <a href={`/requests/${item.request.id}`}>{item.kindLabel}</a>
-                  <span className={`t-tag ${item.tone}`} data-effective-leave={item.effectiveLeave || undefined}>{item.statusLabel}</span>
+                  <span className={`t-tag ${item.tone}`} data-effective-leave={item.effectiveLeave || undefined}>{calendarRequestStatus(item)}</span>
                 </div>
               )) : <p className="t-muted">이 날짜에 조회된 본인 대상 신청이 없습니다.</p>}
             </div>

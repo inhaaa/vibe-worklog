@@ -22,7 +22,6 @@
 #tna-app .t-sidebar-bottom .t-demo-label { color: var(--t-nav-ink); }
 #tna-app .t-sidebar-bottom a { color: var(--t-nav-work); }
 #tna-app .t-main { max-width: var(--container); padding: 32px var(--space-xl) var(--space-2xl); margin-inline: auto; }
-#tna-app .t-topbar { padding: var(--space-sm) 32px; gap: var(--space-lg); min-height: 72px; }
 #tna-app .t-wordmark { font-size: 24px; gap: var(--space-sm); font-weight: 600; white-space: nowrap; }
 #tna-app .t-logo { width: 36px; height: 36px; border-radius: 8px; font-size: 28px; background: var(--t-blue); }
 #tna-app .t-brand-sub { font-size: 12px; margin-top: var(--space-2xs); }
@@ -105,7 +104,6 @@
 }
 @media (max-width: 1200px) {
   #tna-app .t-main { padding-inline: var(--space-lg); }
-  #tna-app .t-topbar { flex-wrap: wrap; padding-inline: var(--space-lg); gap: var(--space-sm); }
   #tna-app .t-topbar .t-profile { margin-left: auto; }
 }
 @media (max-width: 960px) {
@@ -124,7 +122,6 @@
 }
 @media (max-width: 680px) {
   #tna-app .t-main { padding: var(--space-lg) var(--space-md) var(--space-xl); }
-  #tna-app .t-topbar { padding: var(--space-sm) var(--space-md); gap: var(--space-xs); }
   #tna-app .t-topbar .t-breadcrumb { flex-basis: 100%; }
   #tna-app .t-topbar .t-profile { width: 100%; gap: var(--space-2xs); }
   #tna-app .t-role-picker > span { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; }
@@ -153,7 +150,6 @@
   background-repeat: no-repeat;
 }
 #tna-app :is(.t-app-shell, .t-modal) select:not([disabled], [multiple], [size], .w-sheet-editor) { cursor: pointer; }
-#tna-app .t-topbar select:not([multiple], [size]) { border-radius: 22px; }
 @media (forced-colors: active) {
   #tna-app :is(.t-app-shell, .t-modal) select:not([multiple], [size], .w-sheet-editor) { appearance: auto; background-image: none; padding-inline-end: var(--space-sm); }
 }

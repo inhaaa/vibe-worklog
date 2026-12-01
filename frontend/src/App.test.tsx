@@ -157,6 +157,42 @@ afterEach(() => {
 });
 
 describe('React 앱 탐색과 제출', () => {
+  it('열어 둔 업무 탭을 바꾸면 사이드 메뉴에서 현재 페이지를 다시 선택한다', async () => {
+    const data = { workspacePrincipal: { roles: ['EMPLOYEE', 'ATTENDANCE_ADMIN'] } };
+    const profile: PageEnvelope = { page: 'workspace/profile', csrf, data: {
+      ...data, profile: { employeeName: '합성 직원', joinedOn: '2026-01-01' },
+    } };
+    const admin: PageEnvelope = { page: 'org/personnel-home', csrf, data };
+    window.history.replaceState(null, '', '/me/profile');
+    vi.stubGlobal('fetch', vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(response(admin, '/admin/employees'))
+      .mockResolvedValueOnce(response(profile, '/me/profile'))
+      .mockResolvedValueOnce(response(admin, '/admin/employees')));
+    render(<App initial={profile} />);
+    const menu = within(screen.getByRole('navigation', { name: '업무 메뉴' }));
+    const tabs = within(screen.getByRole('navigation', { name: '열린 업무 탭' }));
+    expect(tabs.getByRole('link', { name: '내 정보 탭' }).getAttribute('aria-current')).toBe('page');
+    fireEvent.change(screen.getByRole('combobox', { name: '업무 권한' }), { target: { value: 'ATTENDANCE_ADMIN' } });
+    fireEvent.click(menu.getByRole('button', { name: '모두 펼치기' }));
+    fireEvent.click(menu.getByRole('link', { name: '인사기본' }));
+    await waitFor(() => expect(tabs.getByRole('link', { name: '인사기본 탭' }).getAttribute('aria-current')).toBe('page'));
+    expect(menu.getByRole('link', { name: '인사기본' }).getAttribute('aria-current')).toBe('page');
+    fireEvent.click(tabs.getByRole('link', { name: '내 정보 탭' }));
+    await waitFor(() => expect(menu.getByRole('link', { name: '내 정보' }).getAttribute('aria-current')).toBe('page'));
+    expect(tabs.getByRole('link', { name: '인사기본 탭' })).toBeTruthy();
+    fireEvent.click(tabs.getByRole('button', { name: '내 정보 탭 닫기' }));
+    await waitFor(() => expect(tabs.queryByRole('link', { name: '내 정보 탭' })).toBeNull());
+    expect(menu.getByRole('link', { name: '인사기본' }).getAttribute('aria-current')).toBe('page');
+  });
+
+  it('상단 로그아웃 아이콘은 텍스트 이름과 기존 제출 동작을 유지한다', () => {
+    render(<App initial={today} />);
+    const logout = screen.getByRole('button', { name: '로그아웃' });
+    expect(logout.textContent).toBe('');
+    expect(logout.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
+    expect(logout.closest('form')?.getAttribute('action')).toBe('/logout');
+  });
+
   it('첫 담당자가 홈에서 회사 초기 설정을 열면 담당자 메뉴로 전환하고 첫 출근에 필요한 화면을 순서대로 안내한다', () => {
     window.history.replaceState(null, '', '/me/home');
     render(<App initial={{ ...today, page: 'workspace/home', data: { ...today.data,

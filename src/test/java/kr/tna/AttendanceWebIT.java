@@ -33,6 +33,13 @@ class AttendanceWebIT {
                 .andExpect(ReactPageAssertions.page()).andExpect(ReactPageAssertions.data("/isToday",true))
                 .andExpect(r->assertTrue(ReactPageAssertions.envelope(r).at("/data/canConfirm").isMissingNode(),"수동 근무 확인 값은 화면에 보내지 않습니다."))
                 .andExpect(ReactPageAssertions.dataPresent("/inCommand")).andExpect(ReactPageAssertions.dataPresent("/outCommand"))
+                .andExpect(result -> {
+                    var data = ReactPageAssertions.envelope(result).at("/data");
+                    var today = java.time.LocalDate.parse(data.get("today").asText());
+                    assertEquals(today.minusDays(6).toString(), data.at("/attendancePeriod/from").asText());
+                    assertEquals(today.toString(), data.at("/attendancePeriod/to").asText());
+                    assertEquals(7, data.at("/attendancePeriod/rows").size());
+                })
                 .andExpect(r->assertTrue(ReactPageAssertions.envelope(r).at("/data/actualWorkMillis").isNull(),"화면별 허용 키에 실근로가 있어야 합니다."));
         mvc.perform(get("/me/attendance").session(s).param("date","2026-01-01"))
                 .andExpect(status().isOk()).andExpect(ReactPageAssertions.data("/isToday",false))

@@ -24,7 +24,7 @@ import org.springframework.web.util.UriComponentsBuilder;
 
 @Controller
 public final class AnnualRequestController {
-    private static final Set<String> QUERY=Set.of("year","typeId","status","page","authoredPage","createdId");
+    private static final Set<String> QUERY=Set.of("year","submittedYear","typeId","status","page","authoredPage","createdId","formCode");
     private static final Set<String> CONTEXT=Set.of("year","typeId","status","page","authoredPage","mode","kind","_csrf");
     private static final Set<String> LEAVE=Set.of("routeToken","bucketId","from","to","leavePart","predecessorRequestId","reason","commandId","attendanceTypeId","expectedAttendanceTypeVersionId");
     private static final Set<String> CORRECTION=Set.of("routeToken","workDate","baseInputRevision","sourceFingerprint","inAction","requestedInAt","outAction","requestedOutAt","presenceAsWork","breaksConfirmed","_presenceAsWork","_breaksConfirmed","actualBreaks","replacesRequestId","predecessorRequestId","reason","commandId");
@@ -42,9 +42,23 @@ public final class AnnualRequestController {
 
     @GetMapping("/me/requests")
     ModelAndView annual(@AuthenticationPrincipal TnaPrincipal actor,@RequestParam(required=false) Integer year,
+            @RequestParam(required=false) Integer submittedYear,
             @RequestParam(required=false) UUID typeId,@RequestParam(defaultValue="") String status,@RequestParam(defaultValue="0") int page,
             @RequestParam(defaultValue="0") int authoredPage,@RequestParam(required=false) UUID createdId,HttpServletRequest request){
-        parameters(request,QUERY);return model(service.view(actor,new Filter(year,typeId,status,page,authoredPage),null,createdId));
+        parameters(request,QUERY);
+        if(year!=null&&submittedYear!=null)throw malformed();
+        return model(service.view(actor,new Filter(submittedYear==null?year:submittedYear,typeId,status,page,authoredPage,
+                value(request,"formCode",""),"",year==null),null,createdId));
+    }
+    @GetMapping("/me/requests/apply")
+    ModelAndView apply(@AuthenticationPrincipal TnaPrincipal actor,@RequestParam(required=false) Integer year,
+            @RequestParam(defaultValue="") String kind,@RequestParam(defaultValue="0") int page,HttpServletRequest request){
+        parameters(request,Set.of("year","kind","page"));
+        return apply(actor,year,kind,page);
+    }
+    private ModelAndView apply(TnaPrincipal actor,Integer year,String kind,int page){
+        return model(service.view(actor,new Filter(year,null,"",page,0,"",kind,false),null,null))
+                .addObject("applicationHub",true).addObject("applicationKind",kind);
     }
     @GetMapping("/me/requests/new")
     ModelAndView compose(@AuthenticationPrincipal TnaPrincipal actor,@RequestParam(required=false) Integer year,
@@ -53,6 +67,7 @@ public final class AnnualRequestController {
             @RequestParam(defaultValue="LEAVE_DAY") String kind,@RequestParam(required=false) @DateTimeFormat(iso=DateTimeFormat.ISO.DATE) LocalDate date,
             @RequestParam(required=false) UUID predecessorRequestId,HttpServletRequest request){
         parameters(request,union(CONTEXT,Set.of("kind","date","predecessorRequestId")));
+        if(request.getParameter("kind")==null&&date==null&&predecessorRequestId==null)return apply(actor,year,"",page);
         var draft=new Draft(mode,kind,date,predecessorRequestId,null,null,false,false);service.validateNewContext(draft);
         return model(service.view(actor,new Filter(year,typeId,status,page,authoredPage),draft,null));
     }

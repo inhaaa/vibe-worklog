@@ -142,11 +142,11 @@ describe('개인 홈과 일정', () => {
       />,
     );
     expect(html).toContain('2026-10-26');
-    expect(html).toContain('취소 검토 중');
+    expect(html).toContain('결재 처리 중');
     expect(html).toContain('month=2026-11');
     expect(html).toContain('/me/attendance?date=2026-10-26');
   });
-  it('요약 줄·막대·오른쪽 패널은 이번 달 자료로 예정 근무·연차·검토 중·확인 필요와 선택한 주를 계산한다', () => {
+  it('요약 줄·막대·오른쪽 패널은 이번 달 자료로 예정 근무·연차·결재 처리 중·미확인과 선택한 주를 계산한다', () => {
     const work = { workday: true, startTime: '09:00', endTime: '18:00', breaks: [{ startTime: '12:00', endTime: '13:00' }] };
     const entry = (date: string, changes: Record<string, unknown> = {}, requests: unknown[] = []) => ({
       ...day, today: false, selected: date === '2026-11-10', requests, scheduleText: '09:00 ~ 18:00',
@@ -163,15 +163,20 @@ describe('개인 홈과 일정', () => {
     const view = render(<CorePages {...props('workspace/schedule', { workspaceCalendar: {
       month: '2026-11', selectedDate: '2026-11-10', days, leadingBlanks: [], previousMonth: null, nextMonth: null, selectedDay: days[1] } })} />);
     const pairs = (root: Element) => [...root.querySelectorAll('dt')].map(term => [term.textContent, term.nextElementSibling?.textContent]);
-    expect(pairs(view.container.querySelector('.wl-summary')!)).toEqual([['예정 근무', '4일 · 32:00'], ['승인 휴가', '1일'], ['검토 중', '1건'], ['확인 필요', '1일']]);
+    expect(pairs(view.container.querySelector('.wl-summary')!)).toEqual([['예정 근무', '4일 · 32:00'], ['승인 휴가', '1일'], ['결재 처리 중', '1건'], ['미확인', '1일']]);
     const panel = view.getByRole('complementary', { name: '주간 근무와 처리할 일' });
     expect(within(panel).getByText('11.09 (월) – 11.15 (일)')).toBeTruthy();
     expect(panel.querySelector('.wl-side-big')?.firstChild?.textContent).toBe('24:00');
-    expect(pairs(panel.querySelector('.wl-side-facts')!)).toEqual([['예정 근무', '3일'], ['승인 휴가', '1일'], ['비근로일·휴일', '1일'], ['확인 필요', '1일']]);
+    expect(pairs(panel.querySelector('.wl-side-facts')!)).toEqual([['예정 근무', '3일'], ['승인 휴가', '1일'], ['휴일', '1일'], ['미확인', '1일']]);
+    expect(within(view.container.querySelector<HTMLElement>('.t-calendar-legend')!).getByText('휴일')).toBeTruthy();
     expect(within(panel).getAllByRole('link').map(link => [link.textContent, link.getAttribute('href')])).toEqual([
       ['11.12 (목) 종일 연차', '/requests/wait'], ['11.13 (금) 근무 미배정', '/me/schedule?month=2026-11&date=2026-11-13'],
     ]);
     const bar = (date: string, selector: string) => view.container.querySelector(`a[href$="date=${date}"] ${selector}`);
+    const bars = (date: string) => [...view.container.querySelectorAll(`a[href$="date=${date}"] .t-day-event`)].map(item => item.textContent);
+    expect(bars('2026-11-11')).toEqual(['연차']);
+    expect(bars('2026-11-12')).toEqual(['09:00 ~ 18:00', '종일 연차 · 결재 처리 중']);
+    expect(bars('2026-11-13')).toEqual(['미확인']);
     expect(bar('2026-11-11', '.t-day-event.leave')?.getAttribute('data-kind')).toBe('leave');
     expect(bar('2026-11-11', '.t-day-event.leave svg')).not.toBeNull();
     expect(bar('2026-11-12', '.t-day-event.warning')?.getAttribute('data-kind')).toBe('wait');
@@ -206,11 +211,11 @@ describe('개인 홈과 일정', () => {
       requests: [
         {
           ...pending,
-          request: { id: 'leave' },
-          kindLabel: '연차',
-          statusLabel: '승인',
+          request: { id: 'leave', kind: 'LEAVE_DAY' },
+          kindLabel: '종일 연차 범위 · 차감 0일',
+          statusLabel: '승인 유효',
           tone: 'green',
-          effectiveLeave: true,
+          effectiveLeave: false,
         },
       ],
     };
@@ -242,18 +247,33 @@ describe('개인 홈과 일정', () => {
     );
     expect(today.getAttribute('aria-current')).toBe('date');
     expect(selected.hasAttribute('aria-current')).toBe(false);
-    expect(today.getAttribute('aria-label')).toBe('2026-10-24 · 근무 일정 미배정');
-    expect(selected.getAttribute('aria-label')).toBe('2026-10-25 · 근무 일정 미배정 · 선택한 날짜');
+    expect(today.getAttribute('aria-label')).toBe('2026-10-24 · 미확인');
+    expect(selected.getAttribute('aria-label')).toBe('2026-10-25 · 휴일 · 선택한 날짜');
     expect(today.querySelector('time.t-day-number')?.getAttribute('datetime')).toBe('2026-10-24');
     expect(today.querySelector('time.t-day-number')?.textContent).toBe('24');
     expect(
-      [...today.querySelectorAll('.t-day-event.warning')].map((item) => item.textContent),
-    ).toEqual(['미확인', '정정 · 검토 중']);
-    expect(selected.querySelector('.t-day-event.leave')?.textContent).toBe('연차 · 승인');
+      [...today.querySelectorAll('.t-day-event')].map((item) => item.textContent),
+    ).toEqual(['미확인', '정정 · 결재 처리 중']);
     expect(
       [...selected.querySelectorAll('.t-day-event')].map((item) => item.textContent),
-    ).toContain('확인된 휴일');
+    ).toEqual(['휴일']);
     expect(doc.querySelector('.t-day-detail h2 time')?.getAttribute('datetime')).toBe('2026-10-25');
+  });
+
+  it.each([
+    { dayKind: 'NON_WORKDAY', schedule: { workday: false, startTime: null, endTime: null, breaks: [] }, scheduleText: '소정 비근로일', calendarText: '확인된 비근로일', status: '휴일' },
+    { dayKind: 'WORKDAY', schedule: null, scheduleText: '근무 일정 미배정', calendarText: '확인된 근로일', status: '미확인' },
+  ])('$dayKind 날짜 칸과 상세에 같은 상태를 쓴다 ($status)', ({ dayKind, schedule, scheduleText, calendarText, status }) => {
+    const selected = { ...day, snapshot: { ...snapshot, dayKind, schedule }, scheduleText, calendarText };
+    const view = render(<CorePages {...props('workspace/schedule', { workspaceCalendar: {
+      month: '2026-10', selectedDate: snapshot.workDate, days: [selected], leadingBlanks: [],
+      previousMonth: null, nextMonth: null, selectedDay: selected,
+    } })} />);
+    const date = view.getByRole('link', { name: `${snapshot.workDate} · ${status} · 선택한 날짜` });
+    expect([...date.querySelectorAll('.t-day-event')].map(item => item.textContent)).toEqual([status]);
+    const detail = within(view.getByRole('region', { name: '선택한 날짜 상세' }));
+    expect(detail.getByText('근무 일정', { selector: 'dt' }).nextElementSibling?.textContent).toBe(status);
+    expect(detail.getAllByText(status)).toHaveLength(1);
   });
 
   it('선택하지 않은 날짜의 우클릭과 더보기에서 같은 날짜와 유형의 신청 링크를 연다', () => {
