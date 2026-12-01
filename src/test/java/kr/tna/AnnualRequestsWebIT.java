@@ -146,7 +146,7 @@ class AnnualRequestsWebIT {
         mvc.perform(as(get("/me/requests/apply").param("kind","LEAVE_DAY").param("date",date),worker))
                 .andExpect(status().isBadRequest());
         mvc.perform(as(get("/me/requests/apply").param("kind","ATTENDANCE_CORRECTION")
-                        .param("date",today.plusDays(1).toString()),worker)).andExpect(status().isBadRequest());
+                        .param("date",today.plusDays(1).toString()),worker)).andExpect(status().isUnprocessableEntity());
     }
     @Test void fiftyRowsHaveASeparateNextPageAndStatisticsUseTheWholeYear() throws Exception {
         for(int i=0;i<51;i++){UUID r=raw("LEAVE_DAY","PENDING",today,today,worker,worker,bucket,null,null);day(r,today,1);}
