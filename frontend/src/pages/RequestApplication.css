@@ -96,7 +96,6 @@
   min-height: var(--h-ctl);
   max-inline-size: 100%;
   padding-block: 0;
-  border: 1px solid var(--g300);
   background-color: var(--g50);
   box-shadow: none;
   font: 400 13px/1.4 var(--font-ui);
@@ -107,12 +106,6 @@
   color: var(--g600);
   cursor: not-allowed;
 }
-.t-annual-compose-form .wl-form-value > .t-leave-select:focus-visible {
-  border-color: var(--brand);
-  outline: 2px solid var(--brand);
-  outline-offset: 2px;
-}
-.t-annual-compose-form .wl-form-value > .t-leave-select[aria-invalid="true"] { border-color: var(--danger); }
 @media (max-width: 600px), (pointer: coarse) {
   .t-annual-compose-form .wl-form-value > .t-leave-select { font-size: 16px; }
 }

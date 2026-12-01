@@ -35,6 +35,23 @@ it('알림 열을 신청일자부터 배치하고 신청 내용은 상세에서�
   expect(cell('n2', 'submittedDate')?.textContent).toBe('-');
 });
 
+it('신청일자 제목은 왼쪽, 날짜 값은 가운데 정렬한다', async () => {
+  render(<NotificationsPage rows={rows} />);
+  const date = await screen.findByText('2026-11-24');
+  expect(screen.getByRole('columnheader', { name: '신청일자' }).classList.contains('w-sheet-left')).toBe(true);
+  expect(date.closest('[role="gridcell"]')?.classList.contains('w-sheet-center')).toBe(true);
+});
+
+it('구분 열은 결재 요청 배지와 필터를 작은 기본 폭에 표시한다', async () => {
+  render(<NotificationsPage rows={rows} />);
+  const badge = await screen.findByText('결재 요청');
+  const header = screen.getByRole('columnheader', { name: '구분' });
+  expect(header.style.width).toBe('96px');
+  expect(header.querySelector('.ag-header-cell-filter-button')).toBeTruthy();
+  expect(header.querySelector('.ag-header-cell-resize')?.classList.contains('ag-hidden')).toBe(false);
+  expect(badge.closest<HTMLElement>('[role="gridcell"]')?.style.width).toBe('96px');
+});
+
 it('상세를 열 수 없는 알림도 목록에서 계속 보여 준다', async () => {
   render(<NotificationsPage rows={[{ ...rows[0], requestId: null }]} />);
   expect(await screen.findByText('연차 신청서')).toBeTruthy();

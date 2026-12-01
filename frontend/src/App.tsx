@@ -304,16 +304,16 @@ function Workspace({
           </div>
           <div className="t-profile">
             <ThemeSwitcher toolbarIcon={<Icon name="palette" />} />
-            <a className="t-notification-bell" href="/me/notifications" aria-label={unread > 99 ? '알림 99건 이상 안 읽음' : unread > 0 ? `알림 ${unread}건 안 읽음` : '알림'}>
-              <Icon name="bell" />
-              {unread > 0 && <span className="t-notification-count" aria-hidden="true">{unread > 99 ? '99+' : unread}</span>}
-            </a>
             {roleOptions.length > 0 && <label className="wl-toolbar-picker" title="업무 권한">
               <Icon name="role" />
               <select aria-label="업무 권한" value={activeRole} onChange={event => setSelectedRole(selectWorkspaceRole(roles, event.target.value))}>
                 {roleOptions.map(role => <option key={role.value} value={role.value}>{role.label}</option>)}
               </select>
             </label>}
+            <a className="t-notification-bell" href="/me/notifications" aria-label={unread > 99 ? '알림 99건 이상 안 읽음' : unread > 0 ? `알림 ${unread}건 안 읽음` : '알림'}>
+              <Icon name="bell" />
+              {unread > 0 && <span className="t-notification-count" aria-hidden="true">{unread > 99 ? '99+' : unread}</span>}
+            </a>
             <a className="t-profile-copy" href="/me/profile">
               <span>{employee?.employeeName ?? '직원'}</span>
               <small>{workspaceName}</small>

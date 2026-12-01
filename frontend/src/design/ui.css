@@ -1,7 +1,6 @@
 /* WorkLog shared controls. Unlayered, so these win over the legacy layer without #tna-app selectors.
    Layout properties (width, flex, margin) stay with each screen.
-   Plain controls only: a control that also carries a component class (class contains " t-", e.g.
-   "t-btn t-request-period-trigger") keeps its component styling until that component moves to this layer. */
+   Component classes keep their own layout. Form select borders also apply to component selects. */
 .t-btn:not([class*=" t-"]) {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px;
   min-height: var(--h-ctl); height: auto; padding: 0 12px;
@@ -32,10 +31,21 @@
 }
 textarea.t-input:not([class*=" t-"]) { padding: 8px 10px; line-height: 1.55; }
 .t-input:not([class*=" t-"])::placeholder { color: var(--g600); }
-.t-select:not([class*=" t-"]) { border-color: var(--g400); }
+.t-select:not([class*=" t-"]),
+:is(.t-main, .t-modal) select:not([multiple], [size], .w-sheet-editor) {
+  border: 1px solid var(--g400);
+  border-radius: var(--r-ctl);
+}
 .t-select:not([class*=" t-"]):disabled { border-color: var(--g300); background-color: var(--g100); color: var(--g600); cursor: not-allowed; }
-:is(.t-input, .t-select):not([class*=" t-"]):focus { border-color: var(--brand); outline: 2px solid var(--brand); outline-offset: 1px; }
-:is(.t-input, .t-select):not([class*=" t-"])[aria-invalid="true"] { border-color: var(--danger); }
+:is(.t-main, .t-modal) select:not([multiple], [size], .w-sheet-editor):disabled { border-color: var(--g300); }
+:is(.t-input, .t-select):not([class*=" t-"]):focus,
+:is(.t-main, .t-modal) select:not([multiple], [size], .w-sheet-editor):focus-visible {
+  border-color: var(--brand);
+  outline: 2px solid var(--brand);
+  outline-offset: 1px;
+}
+:is(.t-input, .t-select):not([class*=" t-"])[aria-invalid="true"],
+:is(.t-main, .t-modal) select:not([multiple], [size], .w-sheet-editor)[aria-invalid="true"] { border-color: var(--danger); }
 
 .t-tag:not([class*=" t-"]) {
   display: inline-flex; align-items: center; gap: 4px; min-height: 22px; padding: 0 7px;

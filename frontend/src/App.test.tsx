@@ -185,6 +185,27 @@ describe('React 앱 탐색과 제출', () => {
     expect(menu.getByRole('link', { name: '인사기본' }).getAttribute('aria-current')).toBe('page');
   });
 
+  it.each([false, true])('상단 조작의 화면과 기본 탭 순서를 일치시킨다 (데모 %s)', workspaceDemo => {
+    const { container } = render(<App initial={{ ...today, data: {
+      ...today.data, workspaceDemo, workspaceNotifications: 3,
+    } }} />);
+    const profile = container.querySelector<HTMLElement>('.t-topbar .t-profile')!;
+    const toolbar = within(profile);
+    const account = toolbar.getByRole('link', { name: `민감직원 ${workspaceDemo ? 'WorkLog 데모' : '합성회사'}` });
+    const switchAccount = toolbar.queryByRole('button', { name: '사번 변경' });
+    expect(Boolean(switchAccount)).toBe(workspaceDemo);
+    const focusable = [...profile.querySelectorAll<HTMLElement>('a[href], button:not(:disabled), select:not(:disabled)')];
+    expect(focusable).toEqual([
+      toolbar.getByRole('combobox', { name: '화면 테마' }),
+      toolbar.getByRole('combobox', { name: '업무 권한' }),
+      toolbar.getByRole('link', { name: '알림 3건 안 읽음' }),
+      account,
+      ...(switchAccount ? [switchAccount] : []),
+      toolbar.getByRole('button', { name: '로그아웃' }),
+    ]);
+    expect(focusable.map(control => control.tabIndex)).toEqual(focusable.map(() => 0));
+  });
+
   it('상단 로그아웃 아이콘은 텍스트 이름과 기존 제출 동작을 유지한다', () => {
     render(<App initial={today} />);
     const logout = screen.getByRole('button', { name: '로그아웃' });
