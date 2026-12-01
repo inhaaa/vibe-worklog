@@ -495,6 +495,7 @@ describe('React 앱 탐색과 제출', () => {
     const menu = screen.getByRole('button', { name: '업무 메뉴 열기' });
     const topbar = within(menu.closest('header')!);
     const sidebar = within(screen.getByRole('complementary', { name: '주 메뉴' }));
+    const tabs = within(screen.getByRole('navigation', { name: '열린 업무 탭' }));
     expect(sidebar.getByRole('link', { name: /WorkLog/ }).getAttribute('href')).toBe('/me/home');
     expect(menu.getAttribute('aria-expanded')).toBe('false');
     expect(screen.getByRole('region', { name: '사원 인사정보' }).textContent).toContain('합성회사');
@@ -502,6 +503,24 @@ describe('React 앱 탐색과 제출', () => {
     await screen.findByRole('heading', { name: '민감직원님, 안녕하세요' });
     expect(location.pathname).toBe('/me/home');
     expect(topbar.getByRole('link', { name: 'WorkLog 홈으로' }).getAttribute('aria-current')).toBe('page');
+    const remainingTabs = tabs.getAllByRole('link');
+    expect(remainingTabs.map(tab => tab.getAttribute('href'))).toEqual(['/admin/employees']);
+    expect(remainingTabs[0].hasAttribute('aria-current')).toBe(false);
+    fireEvent.click(tabs.getByRole('button', { name: /탭 닫기/ }));
+    expect(screen.queryByRole('navigation', { name: '열린 업무 탭' })).toBeNull();
+    expect(fetcher).toHaveBeenCalledOnce();
+  });
+
+  it('활성 상태인 마지막 업무 탭을 닫으면 홈으로 이동한다', async () => {
+    window.history.replaceState(null, '', '/admin/employees');
+    vi.setSystemTime(new Date('2026-10-26T01:00:00Z'));
+    vi.stubGlobal('fetch', vi.fn<typeof fetch>().mockResolvedValue(response(homeOn('2026-10-26'), '/me/home')));
+    render(<App initial={employees} />);
+    const tabs = within(screen.getByRole('navigation', { name: '열린 업무 탭' }));
+    fireEvent.click(tabs.getByRole('button', { name: /탭 닫기/ }));
+    await screen.findByRole('heading', { name: '민감직원님, 안녕하세요' });
+    expect(location.pathname).toBe('/me/home');
+    expect(screen.queryByRole('navigation', { name: '열린 업무 탭' })).toBeNull();
   });
 
   it('데스크톱 상단 버튼으로 사이드 메뉴를 닫고 다시 연다', () => {
@@ -516,10 +535,12 @@ describe('React 앱 탐색과 제출', () => {
   });
 
   it('홈에는 인사 헤더 없이 근무 대시보드만 표시한다', () => {
+    window.history.replaceState(null, '', '/me/home');
     vi.setSystemTime(new Date('2026-10-26T01:00:00Z'));
     render(<App initial={homeOn('2026-10-26')} />);
     expect(screen.getByRole('heading', { name: '민감직원님, 안녕하세요' })).toBeTruthy();
     expect(screen.queryByRole('region', { name: '사원 인사정보' })).toBeNull();
+    expect(screen.queryByRole('navigation', { name: '열린 업무 탭' })).toBeNull();
   });
 
   it.each(['서울 자정', '비활성 탭에서 복귀'])('%s에 홈의 근무일과 출퇴근 명령을 새로 받는다', async trigger => {
@@ -558,14 +579,51 @@ describe('React 앱 탐색과 제출', () => {
     expect(new URL(String(fetcher.mock.calls[0][0]), location.href).search).toBe('');
     assertPageRequest(fetcher.mock.calls[0][1]);
     expect(history.length).toBe(historyLength);
-    const attendance = within(screen.getByRole('region', { name: '오늘 근무' }));
+    const attendance = within(screen.getByRole('region', { name: '내 근무 현황' }));
     expect(attendance.queryByRole('alert')).toBeNull();
-    expect(attendance.getByText('01.01').getAttribute('datetime')).toBe('2027-01-01');
+    expect(attendance.getByText('1월 1일').getAttribute('datetime')).toBe('2027-01-01');
     for (const [name, kind] of [['출근', 'in'], ['퇴근', 'out']]) {
       const button = attendance.getByRole<HTMLButtonElement>('button', { name });
       expect(button.disabled).toBe(false);
       expect(new FormData(button.form!).get('commandId')).toBe(`2027-01-01-${kind}`);
     }
+  });
+
+  it('조직 근태는 30분 후 다시 조회하고 숨긴 탭에서는 복귀 시 갱신한다', async () => {
+    window.history.replaceState(null, '', '/me/home');
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-11-06T02:00:00Z'));
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+    const home = homeOn('2026-11-06');
+    const teamHome = (attendanceLabel: string) => ({
+      ...home, data: { ...home.data, homeTeamAttendance: { entries: [
+        { employeeName: '가상 팀원', scheduleText: '09:00 ~ 18:00', attendanceLabel, requests: [] },
+      ] } },
+    });
+    const fetcher = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(response(teamHome('근무 중'), '/me/home'))
+      .mockResolvedValueOnce(response(teamHome('퇴근 완료'), '/me/home'));
+    vi.stubGlobal('fetch', fetcher);
+    render(<App initial={teamHome('근무 중')} />);
+
+    await act(async () => { await vi.advanceTimersByTimeAsync(30 * 60_000 - 1); });
+    expect(fetcher).not.toHaveBeenCalled();
+    await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+    expect(fetcher).toHaveBeenCalledTimes(1);
+
+    visibility.mockReturnValue('hidden');
+    fireEvent(document, new Event('visibilitychange'));
+    await act(async () => { await vi.advanceTimersByTimeAsync(30 * 60_000); });
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    visibility.mockReturnValue('visible');
+    await act(async () => {
+      fireEvent(document, new Event('visibilitychange'));
+      fireEvent.focus(window);
+    });
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    const status = within(screen.getByRole('region', { name: '내 조직 근태현황' }));
+    expect(status.getByText('퇴근 완료')).toBeTruthy();
+    expect(status.queryByText('근무 중')).toBeNull();
   });
 
   it('대표는 회사 현황을 조회하며 관리자·결재 기능을 자동으로 얻지 않는다', () => {

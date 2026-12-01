@@ -55,4 +55,11 @@ describe('CSS cascade layers', () => {
     expect(css).toContain("@import url('./tokens.css') layer(legacy);");
     expect(css).toContain("@import url('./base.css') layer(legacy);");
   });
+
+  it('uses the active theme tint and light surface for the shared sidebar', () => {
+    const css = code('src/design/shell.css');
+    const sidebar = css.match(/\.t-sidebar\s*\{([^}]+)\}/)?.[1] ?? '';
+    expect(sidebar).toMatch(/--sidebar-surface:\s*color-mix\(in srgb, var\(--brand-tint\) \d+%, var\(--g0\)\)/);
+    expect(sidebar).toContain('background: var(--sidebar-surface)');
+  });
 });

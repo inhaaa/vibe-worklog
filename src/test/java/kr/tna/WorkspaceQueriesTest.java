@@ -86,6 +86,8 @@ class WorkspaceQueriesTest {
         assertEquals(YearMonth.of(2027, 1), month.month());
         assertEquals(LocalDate.of(2027, 1, 1), month.selectedDate());
         assertEquals(LocalDate.of(2027, 1, 1), home.today().snapshot().workDate());
+        assertEquals(LocalDate.of(2026, 12, 27), home.week().getFirst().snapshot().workDate());
+        assertEquals(LocalDate.of(2027, 1, 2), home.week().getLast().snapshot().workDate());
         assertNull(home.availableLeaveDays(), "no opening record must not become a zero-day balance");
         assertEquals("근무 일정 미배정", home.today().scheduleText());
         assertEquals("근로·휴게 자동 확인 전", home.today().confirmationText());
@@ -161,6 +163,20 @@ class WorkspaceQueriesTest {
         assertEquals(1L, home.pendingRequests());
         assertEquals(1, home.recentRequests().size());
         assertEquals("정정 신청", home.recentRequests().getFirst().kindLabel());
+    }
+
+    @Test
+    void homeReturnsFiveLatestRequestsWithoutCappingThePendingTotal() {
+        var day = LocalDate.of(2026, 10, 26);
+        var newestFirst = java.util.stream.IntStream.range(0, 6)
+                .mapToObj(offset -> request("ATTENDANCE_CORRECTION", "PENDING", "NONE", actor.employeeId(),
+                        day.minusDays(offset), day.minusDays(offset), null)).toList();
+        when(leave.mine(actor)).thenReturn(newestFirst);
+
+        var home = queries.home(actor);
+
+        assertEquals(newestFirst.subList(0, 5), home.recentRequests().stream().map(item -> item.request()).toList());
+        assertEquals(6L, home.pendingRequests());
     }
 
     private WorkspaceQueries queryAt(String instant) {

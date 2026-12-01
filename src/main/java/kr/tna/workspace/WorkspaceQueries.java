@@ -46,16 +46,16 @@ public final class WorkspaceQueries {
 
     public HomeView home(TnaPrincipal actor) {
         LocalDate today = today();
-        LocalDate monday = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
+        LocalDate sunday = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.SUNDAY));
         return commands.read(actor, () -> {
-            var data = readDays(actor, monday.datesUntil(monday.plusDays(7)).toList(), today, today);
+            var data = readDays(actor, sunday.datesUntil(sunday.plusDays(7)).toList(), today, today);
             var employee = employees.findSelf(actor.tenantId(), actor.employeeId());
             if (employee == null) throw OrgException.notFound();
             var buckets = leave.buckets(actor, actor.employeeId());
             Double available = buckets.isEmpty() ? null : buckets.stream().mapToDouble(bucket -> bucket.availableDays()).sum();
             return new HomeView(employee, data.days().stream().filter(day -> day.today()).findFirst().orElseThrow(),
                     data.days(), available, data.requests().stream().filter(row -> "PENDING".equals(row.status())).count(),
-                    data.requests().stream().limit(3).map(row -> item(row, null, false)).toList());
+                    data.requests().stream().limit(5).map(row -> item(row, null, false)).toList());
         });
     }
 

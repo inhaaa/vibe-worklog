@@ -4,6 +4,7 @@ import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -17,10 +18,14 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.temporal.TemporalAdjusters;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import kr.tna.clock.ClockData.DaySnapshot;
 import kr.tna.common.auth.PasswordPolicy;
+import kr.tna.common.auth.TnaPrincipal;
+import kr.tna.workspace.WorkspaceTeamAttendance;
+import kr.tna.workspace.WorkspaceAnniversaries;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -42,6 +47,8 @@ class WorkspaceWebIT {
     private UUID tenantId, employeeId, accountId;
     private String companyCode;
     @Autowired MockMvc mvc;
+    @Autowired WorkspaceTeamAttendance teamAttendance;
+    @Autowired WorkspaceAnniversaries anniversaries;
 
     @DynamicPropertySource
     static void database(DynamicPropertyRegistry properties) {
@@ -93,6 +100,82 @@ class WorkspaceWebIT {
                 .andExpect(ReactPageAssertions.page())
                 .andExpect(content().string(not(containsString("32시간"))))
                 .andExpect(content().string(not(containsString("남은 연차 8일"))));
+    }
+
+    @Test
+    void homeWeekStartsOnSundayAndAnUnassignedScheduleHasNoTotal() throws Exception {
+        var result = mvc.perform(get("/me/home").session(login())).andExpect(status().isOk()).andReturn();
+        var home = ReactPageAssertions.envelope(result).at("/data/workspaceHome");
+        var today = LocalDate.parse(home.at("/today/snapshot/workDate").asString());
+        var sunday = today.with(TemporalAdjusters.previousOrSame(java.time.DayOfWeek.SUNDAY));
+        assertEquals(7, home.path("week").size());
+        assertEquals(sunday.toString(), home.at("/week/0/snapshot/workDate").asString());
+        assertEquals(sunday.plusDays(6).toString(), home.at("/week/6/snapshot/workDate").asString());
+        assertTrue(home.path("weeklyScheduledMinutes").isNull());
+    }
+
+    @Test
+    void homeTeamIsLimitedToCurrentDirectOrganizationAndLiveReadAuthority() {
+        var now = java.time.Instant.now();
+        var today = now.atZone(ZoneId.of("Asia/Seoul")).toLocalDate();
+        var ordinary = new TnaPrincipal(tenantId, accountId, employeeId, 1L, Set.of("EMPLOYEE"), now);
+        var approver = new TnaPrincipal(tenantId, accountId, employeeId, 1L, Set.of("EMPLOYEE", "APPROVER"), now);
+        assertNull(teamAttendance.forHome(ordinary, today));
+        assertNull(teamAttendance.forHome(approver, today));
+
+        var db = new JdbcTemplate(DatabaseFixture.start().adminDataSource());
+        db.update("INSERT INTO tna.role_grant(tenant_id,account_id,role) VALUES (?,?,'ATTENDANCE_ADMIN')", tenantId, accountId);
+        var admin = new TnaPrincipal(tenantId, accountId, employeeId, 1L, Set.of("EMPLOYEE", "ATTENDANCE_ADMIN"), now);
+        UUID team = organization(db, "TEAM", null), child = organization(db, "CHILD", team);
+        assign(db, employeeId, team, today.minusDays(4), null);
+        UUID peer = teamEmployee(db, "TEAM-2", "같은 팀원", today);
+        UUID childEmployee = teamEmployee(db, "CHILD-1", "하위 조직 직원", today);
+        assign(db, peer, team, today, null);
+        assign(db, childEmployee, child, today, null);
+        assign(db, teamEmployee(db, "PAST-1", "이전 팀원", today.minusDays(5)), team, today.minusDays(4), today);
+        assign(db, teamEmployee(db, "FUTURE-1", "미래 발령 직원", today), team, today.plusDays(1), null);
+
+        var result = teamAttendance.forHome(admin, today);
+        assertEquals(Set.of("합성 워크스페이스 직원", "같은 팀원"), result.entries().stream()
+                .map(WorkspaceTeamAttendance.Entry::employeeName).collect(java.util.stream.Collectors.toSet()));
+        var json = tools.jackson.databind.json.JsonMapper.builder().build().valueToTree(result);
+        assertEquals(4, json.at("/entries/0").size());
+        assertTrue(json.at("/entries/0/employeeId").isMissingNode());
+        assertTrue(json.at("/entries/0/inRecordedAt").isMissingNode());
+        for (var birthdayEmployee : java.util.List.of(employeeId, peer, childEmployee)) {
+            db.update("INSERT INTO tna.employee_personnel(tenant_id,employee_id,birth_date,version,updated_by) VALUES (?,?,DATE '2000-02-29',1,?)",
+                    tenantId, birthdayEmployee, accountId);
+        }
+        assertEquals(Set.of("합성 워크스페이스 직원", "같은 팀원"), anniversaries.forHome(admin, today).stream()
+                .map(WorkspaceAnniversaries.Entry::employeeName).collect(java.util.stream.Collectors.toSet()));
+        assertEquals(java.util.List.of(new WorkspaceAnniversaries.Entry("합성 워크스페이스 직원", "02-29")),
+                anniversaries.forHome(ordinary, today));
+
+        db.update("UPDATE tna.role_grant SET active=false WHERE tenant_id=? AND account_id=? AND role='ATTENDANCE_ADMIN'", tenantId, accountId);
+        assertNull(teamAttendance.forHome(admin, today));
+        assertEquals(java.util.List.of(new WorkspaceAnniversaries.Entry("합성 워크스페이스 직원", "02-29")),
+                anniversaries.forHome(admin, today));
+    }
+
+    private UUID organization(JdbcTemplate db, String code, UUID parent) {
+        UUID id = UUID.randomUUID();
+        db.update("INSERT INTO tna.organization(tenant_id,id,code,name,parent_id,created_by,updated_by) VALUES (?,?,?,?,?,?,?)",
+                tenantId, id, code, code, parent, accountId, accountId);
+        return id;
+    }
+
+    private UUID teamEmployee(JdbcTemplate db, String number, String name, LocalDate joined) {
+        UUID id = UUID.randomUUID();
+        db.update("INSERT INTO tna.employee(tenant_id,id,employee_no,display_name,joined_on) VALUES (?,?,?,?,?)",
+                tenantId, id, number, name, joined);
+        return id;
+    }
+
+    private void assign(JdbcTemplate db, UUID employee, UUID organization, LocalDate from, LocalDate to) {
+        db.update("""
+                INSERT INTO tna.employee_assignment(tenant_id,id,employee_id,organization_id,valid_from,valid_to,reason,created_by,updated_by)
+                VALUES (?,?,?,?,?,?,'합성 팀 소속',?,?)
+                """, tenantId, UUID.randomUUID(), employee, organization, from, to, accountId, accountId);
     }
 
     @Test

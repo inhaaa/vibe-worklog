@@ -17,9 +17,11 @@ import kr.tna.common.web.DemoController;
 import kr.tna.common.web.ReactPageViewResolver;
 import kr.tna.org.EmployeeOverview;
 import kr.tna.workspace.WorkspaceController;
+import kr.tna.workspace.WorkspaceAnniversaries;
 import kr.tna.workspace.WorkspaceData.DayView;
 import kr.tna.workspace.WorkspaceData.HomeView;
 import kr.tna.workspace.WorkspaceQueries;
+import kr.tna.workspace.WorkspaceTeamAttendance;
 import kr.tna.worktime.CheckoutFollowUpService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -50,6 +52,8 @@ class ReactSecurityTest {
     @MockitoBean LocalDemoLogin demo;
     @MockitoBean WorkspaceWebConfiguration workspace;
     @MockitoBean WorkspaceQueries workspaceQueries;
+    @MockitoBean WorkspaceTeamAttendance teamAttendance;
+    @MockitoBean WorkspaceAnniversaries anniversaries;
     @MockitoBean CheckoutFollowUpService followUps;
 
     @Test
@@ -65,6 +69,8 @@ class ReactSecurityTest {
         when(workspaceQueries.home(principal)).thenReturn(new HomeView(new EmployeeOverview("김직원", "합성회사"),
                 day, List.of(day), null, 2, List.of()));
         when(followUps.mine(principal, 0, 3)).thenReturn(new CheckoutFollowUpService.Inbox(List.of(), 0, false));
+        when(anniversaries.forHome(principal, LocalDate.of(2026, 11, 6))).thenReturn(List.of(
+                new WorkspaceAnniversaries.Entry("김직원", "11-09")));
         mvc.perform(get("/me/home").accept(ReactPageViewResolver.MEDIA_TYPE))
                 .andExpect(status().isUnauthorized());
         mvc.perform(post("/me/home").with(authentication(authentication)).with(csrf()))
@@ -73,9 +79,19 @@ class ReactSecurityTest {
                 .with(authentication(authentication)).accept(ReactPageViewResolver.MEDIA_TYPE))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.page").value("workspace/home"))
                 .andExpect(jsonPath("$.data.checkoutFollowUps.rows").isEmpty())
+                .andExpect(jsonPath("$.data.homeTeamAttendance").doesNotExist())
+                .andExpect(jsonPath("$.data.homeAnniversaries[0].date").value("11-09"))
+                .andExpect(jsonPath("$.data.homeAnniversaries[0].kind").doesNotExist())
                 .andExpect(jsonPath("$.data.workspaceHome.pendingRequests").value(2))
                 .andExpect(jsonPath("$.data.workspaceHome.today.snapshot.workDate").value("2026-11-06"))
                 .andExpect(jsonPath("$.data.workspaceHome.today.snapshot.sourceFingerprint").doesNotExist());
+    }
+
+    @Test
+    void loginDocumentUsesTheWorkLogFavicon() throws Exception {
+        mvc.perform(get("/login").accept(org.springframework.http.MediaType.TEXT_HTML))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("rel=\"icon\" type=\"image/svg+xml\" href=\"/react/worklog-icon.svg\"")));
     }
 
     @Test
