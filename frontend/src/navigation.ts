@@ -18,6 +18,7 @@ export interface NavigationContext {
 const employee = ['EMPLOYEE'];
 const admin = ['ATTENDANCE_ADMIN'];
 const company = ['ATTENDANCE_ADMIN', 'COMPANY_REPRESENTATIVE'];
+export const requestApplicationTitle = '근태/근무 신청';
 const item = (id: string, label: string, href: string, roles: string[], ...pages: string[]): NavigationItem => ({ id, label, href, roles, pages });
 const navigation: NavigationGroup[] = [
   { id: 'mine', label: '내 업무', children: [
@@ -29,7 +30,7 @@ const navigation: NavigationGroup[] = [
       item('attendance-follow-ups', '내 근태 보완 요청', '/me/attendance/follow-ups', employee, 'attendance/follow-ups'),
     ] },
     { id: 'my-requests', label: '신청·이력', children: [
-      item('apply', '근태·근무 신청', '/me/requests/apply', employee, 'request/correction', 'overtime/employee', 'outside-work/employee'),
+      item('apply', requestApplicationTitle, '/me/requests/apply', employee, 'request/correction', 'overtime/employee', 'outside-work/employee'),
       item('requests', '내 신청 이력', '/me/requests', employee, 'request/mine', 'request/personal-ledger'),
       item('notifications', '알림', '/me/notifications', employee, 'notification/list'),
     ] },

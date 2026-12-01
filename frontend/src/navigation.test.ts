@@ -155,7 +155,7 @@ describe('업무별 메뉴', () => {
   });
   it('사외 근무 신청과 상세는 신청 화면과 신청현황 범위로 돌아간다', () => {
     expect(getNavigationContext('outside-work/employee', '/me/outside-work')?.breadcrumbs.map(crumb => crumb.label))
-      .toEqual(['내 업무', '신청·이력', '근태·근무 신청']);
+      .toEqual(['내 업무', '신청·이력', '근태/근무 신청']);
     expect(getNavigationContext('request/detail', '/requests/a', { request: { kind: 'OUTSIDE_WORK' }, ownRequest: true })?.href)
       .toBe('/me/requests');
     expect(getNavigationContext('request/detail', '/requests/a', { request: { kind: 'CANCEL_OUTSIDE_WORK' }, admin: true })?.href)

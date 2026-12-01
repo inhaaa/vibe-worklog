@@ -35,14 +35,17 @@ describe('연도별 본인 현황과 모달 신청',()=>{
   }
   expect(cards.getByRole('link',{name:'출퇴근 정정'}).textContent).toContain('출퇴근 누락·시각 정정');
   expect(cards.getAllByRole('link').every(card=>card.hasAttribute('data-application-kind'))).toBe(true);
-  expect(view.queryByRole('table')).toBeNull();
+  expect(view.getByRole('table',{name:'연차 잔여 내역'})).toBeTruthy();
+  expect(view.queryByRole('table',{name:/신청 이력/})).toBeNull();
   expect(view.queryByRole('link',{name:/신청서 작성/})).toBeNull();
  });
  it('선택한 사외 근무의 실제 목록과 기존 작성 화면을 연결한다',()=>{
   const initial=envelope({requests:[{...request,kind:'OUTSIDE_WORK',outsideWorkKind:'FIELD'}]});
   const view=render(<AnnualRequestPage {...initial} data={{...initial.data,applicationHub:true,applicationKind:'OUTSIDE_WORK'}} reload={()=>{}}/>);
   expect(view.getByRole('link',{name:'사외 근무'}).getAttribute('aria-current')).toBe('page');
-  expect(view.getByRole('link',{name:'사외 근무 신청서 작성'}).getAttribute('href')).toContain('/me/outside-work');
+  const write=view.getByRole('link',{name:'사외 근무 신청서 작성'});
+  expect(write.getAttribute('href')).toContain('/me/outside-work');
+  expect(write.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
   expect(view.getByRole('link',{name:'외근(사외 근무) 상세'}).getAttribute('href')).toBe('/requests/request-1');
  });
  it('전체 신청 이력은 저장된 신청서 코드로 서버 조회하고 네 유형을 표시한다',()=>{
@@ -516,12 +519,15 @@ describe('연도별 본인 현황과 모달 신청',()=>{
   const view=render(<App initial={envelope()}/>);
   expect(view.getByRole('heading',{name:'내 신청 이력'})).toBeTruthy();
   expect(view.getByRole('link',{name:'내 연차 내역'}).getAttribute('href')).toBe('/me/leave-ledger');
-  expect(view.getByText('등록·부여·이월·조정')).toBeTruthy();
-  expect(view.getByText('연도별 연차 잔여')).toBeTruthy();
+  expect(view.queryByText('등록·부여·이월·조정')).toBeNull();
+  expect(view.queryByText('연도별 연차 잔여')).toBeNull();
+  expect([...view.container.querySelectorAll('.t-annual-metrics > section')].map(card=>[card.querySelector('h2')?.textContent,card.getAttribute('data-balance-metric'),card.querySelector('strong')?.textContent])).toEqual([
+   ['현재 사용 가능 연차','available','9일'],['사용','used','3일'],['사용 예정','planned','2일'],['결재 대기','pending','2일'],
+  ]);
   expect(view.getByRole('button',{name:'신청'}).getAttribute('href')).toContain('/me/requests/apply?year=2026');
   expect(view.container.querySelector('form[action="/me/requests/leave"]')).toBeNull();
   expect(view.getByLabelText('조회 연도')).toBeTruthy();
-  expect(view.getAllByText(/적용 연도 미확인/)[0]).toBeTruthy();
+  expect(view.getByText('적용 연도를 확인할 연차 내역이 1건 있습니다.')).toBeTruthy();
   const text=view.container.textContent??'';
   for(const hidden of['기준 시각','목록 필터와 무관한','선택 연도 · 오늘까지 유효한 승인','조회 시점 오늘','대기는 예약·차감하지 않음',
     '본인 대상의 원신청 기간·일수입니다','귀속연도 잔액은 현재 원장 잔액입니다','신청 건수와 휴가 DAY는','오늘 이후 · 승인 시 이미 차감','자동 발생량·연초 잔여가 아님','확인 묶음의 현재 잔액','귀속 확인 자료의 부분합',' DAY'])
@@ -542,12 +548,24 @@ describe('연도별 본인 현황과 모달 신청',()=>{
   expect(view.queryByText('대리 대상')).toBeNull();
   expect(view.getByRole('navigation',{name:'내 신청 페이지'}).querySelector('a')?.getAttribute('href')).toContain('status=PENDING');
  });
- it('귀속 기초·조정과 원장 잔액의 반일 부분합을 표시하고 귀속 자료가 없으면 -를 보인다',()=>{
-  const partial=render(<App initial={envelope({registeredDays:7.5,attributedBalanceDays:3.5,unknownBucketCount:1,attributionPartial:true})}/>);
-  expect([...partial.container.querySelectorAll('.t-request-balance-basis dd')].map(d=>d.textContent)).toEqual(['7.5일 (일부)','3.5일 (일부)']);
-  cleanup();
-  const none=render(<App initial={envelope({registeredDays:null,attributedBalanceDays:null,unknownBucketCount:0,attributionPartial:false})}/>);
-  expect([...none.container.querySelectorAll('.t-request-balance-basis dd')].map(d=>d.textContent)).toEqual(['-','-']);
+ it('신청 화면과 이력은 같은 연차 잔여 표를 보여 주고 일부 귀속 자료를 수치로 추정하지 않는다',()=>{
+  const initial=envelope({registeredDays:7.5,attributedBalanceDays:3.5,unknownBucketCount:1,attributionPartial:true,attributionBuckets:[
+   {bucketId:'known',classificationStatus:'CONFIRMED',entitlementYear:2026,usableFrom:'2026-01-01',usableTo:'2026-12-31',balanceDays:3.5,availableDays:3.5,availability:'CURRENT',basis:'합성 근거'},
+   {bucketId:'unknown',classificationStatus:'UNCLASSIFIED',entitlementYear:null,usableFrom:'2026-01-01',usableTo:null,balanceDays:2,availableDays:0,availability:'NOT_STARTED',basis:null},
+  ]});
+  const history=render(<AnnualRequestPage {...initial} reload={()=>{}}/>);
+  const historyTable=history.getByRole('table',{name:'연차 잔여 내역'}).textContent;
+  expect(history.queryByText('7.5일 (일부)')).toBeNull();
+  expect(history.queryByText('3.5일 (일부)')).toBeNull();
+  history.unmount();
+  const apply=render(<AnnualRequestPage {...initial} data={{...initial.data,applicationHub:true,applicationKind:'LEAVE_DAY'}} reload={()=>{}}/>);
+  const balance=apply.getByRole('table',{name:'연차 잔여 내역'});
+  const write=apply.getByRole('link',{name:'휴가 신청서 작성'});
+  expect(write.compareDocumentPosition(balance) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(balance.textContent).toBe(historyTable);
+  expect(within(balance).getByText('적용 연도 미확인')).toBeTruthy();
+  expect(within(balance).getAllByText('3.5일')).toHaveLength(2);
+  expect(balance.querySelector('input,button,select')).toBeNull();
  });
  it('대리 작성 이력은 직원과 담당자 모두에게 표시하지 않는다',()=>{
   const employeeOnly=render(<App initial={envelope({authoredRequests:[]})}/>);
@@ -664,6 +682,9 @@ describe('연도별 본인 현황과 모달 신청',()=>{
  it('반려·철회한 본인 대상만 연도 문맥과 predecessor를 가진 재신청 링크를 제공한다',()=>{
   const view=render(<App initial={envelope({requests:[{...request,status:'REJECTED'}],authoredRequests:[{...request,id:'proxy',status:'WITHDRAWN'}]})}/>);
   const links=view.getAllByRole('link',{name:'재신청'});expect(links).toHaveLength(1);
+  expect(links[0].getAttribute('title')).toBe('재신청');
+  expect(links[0].textContent).toBe('');
+  expect(links[0].querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
   expect(links[0].getAttribute('href')).toContain('year=2026');expect(links[0].getAttribute('href')).toContain('predecessorRequestId=request-1');
   expect(within(links[0].closest('td')!).getByRole('link',{name:'종일 연차 상세'})).toBeTruthy();
  });

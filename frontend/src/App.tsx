@@ -31,7 +31,7 @@ import { EmployeeHeader } from './components/EmployeeHeader';
 import type { EmployeeHeaderData } from './components/EmployeeHeader';
 import { Breadcrumbs, WorkspaceNavigation } from './components/WorkspaceNavigation';
 import { WorkspaceTabs } from './components/WorkspaceTabs';
-import { getNavigation, getNavigationContext, getWorkspaceMenuRoles, getWorkspaceRoles, selectWorkspaceRole } from './navigation';
+import { getNavigation, getNavigationContext, getWorkspaceMenuRoles, getWorkspaceRoles, requestApplicationTitle, selectWorkspaceRole } from './navigation';
 import { Modal } from './components/Modal';
 import { ThemeSwitcher } from './ThemeSwitcher';
 import { DemoAccountSwitcher } from './components/DemoAccountSwitcher';
@@ -637,7 +637,7 @@ export function App({ initial }: { initial: PageEnvelope }) {
     return () => { observer.disconnect(); window.removeEventListener('beforeunload', beforeUnload); };
   }, [background, revision]);
   useEffect(() => {
-    document.title = `${envelope.data.applicationHub === true ? '근태·근무 신청' : titles[envelope.page] ?? 'WorkLog'} · WorkLog`;
+    document.title = `${envelope.data.applicationHub === true ? requestApplicationTitle : titles[envelope.page] ?? 'WorkLog'} · WorkLog`;
     document.body.className = workspace
       ? 'workspace-body'
       : envelope.page === 'demo'
@@ -768,7 +768,7 @@ export function App({ initial }: { initial: PageEnvelope }) {
             data={background ? { ...base.data, workspaceNotifications: envelope.data.workspaceNotifications ?? base.data.workspaceNotifications } : base.data}
             page={base.page}
             pageUrl={background?.url ?? currentUrl.current}
-            title={base.data.applicationHub === true ? '근태·근무 신청' : titles[base.page] ?? '업무'}
+            title={base.data.applicationHub === true ? requestApplicationTitle : titles[base.page] ?? '업무'}
             busy={busy}
             onTabNavigate={href => navigate(href, {}, 'push', false, false)}
           >

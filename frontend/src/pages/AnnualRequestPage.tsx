@@ -1,6 +1,7 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import type { PageProps } from '../types';
+import { requestApplicationTitle } from '../navigation';
 import { Form, FormRow, FormTable, fmtDate, fmtDateTime, secondsInput } from '../ui';
 import { encodeForm, fetchPage, PageRequestError } from '../transport';
 import type { Bucket, RequestView } from './WorkflowTypes';
@@ -51,7 +52,11 @@ function RequestTable({ label, rows, year, canResubmit = [] }: { label: string; 
           <td><span className={`t-request-status t-request-status-${status.toLowerCase()}`}>{statusName(status)}{step}</span></td>
           <td><span className="t-request-row-actions">
             <ViewDetailsLink href={`/requests/${row.id}`} label={detail}/>
-            {resubmittable && <a className="t-request-resubmit" href={url('/me/requests/new', { year, kind: row.kind, date: row.fromDate, predecessorRequestId: row.id })}>재신청</a>}
+            {resubmittable && <a className="wl-view-details" href={url('/me/requests/new', { year, kind: row.kind, date: row.fromDate, predecessorRequestId: row.id })} aria-label="재신청" title="재신청">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+                <path d="M20 11a8 8 0 1 0-2.3 6M20 5v6h-6"/>
+              </svg>
+            </a>}
           </span></td>
         </tr>;
       }) : <tr><td colSpan={8} className="t-request-empty">조회 조건에 맞는 신청이 없습니다.</td></tr>}</tbody>
@@ -396,6 +401,25 @@ function RequestComposer({ initial, model, onClose, submitting, embedded = false
   </>;
   return modal&&!embedded ? <dialog ref={dialog} className="t-request-dialog" aria-modal="true" aria-labelledby="annual-compose-title" aria-describedby="annual-compose-description" onCancel={event => { event.preventDefault(); close(); }} data-unsaved-changes={String(dirty)}>{content}</dialog> : <section className={`t-request-compose-page${embedded?' t-request-embedded':' t-card'}`} aria-labelledby={embedded?undefined:'annual-compose-title'} data-unsaved-changes={String(dirty)} data-modal-busy={String(locked)}>{content}</section>;
 }
+function AnnualLeaveBalance({ annual }: { annual: AnnualView }) {
+  const title = useId();
+  return <section className="wl-section" aria-labelledby={title}>
+    <h2 id={title}>연차 잔여 내역</h2>
+    {annual.unknownBucketCount > 0 && <p className="notice">적용 연도를 확인할 연차 내역이 {annual.unknownBucketCount}건 있습니다.</p>}
+    <div className="table-scroll t-annual-summary-scroll t-sheet-compact" role="region" aria-label="연차 잔여 내역 표" tabIndex={0}>
+      <table className="t-annual-summary-table" aria-labelledby={title}>
+        <thead><tr><th scope="col">적용 연도</th><th scope="col">사용 기간</th><th scope="col">현재 잔여</th><th scope="col">오늘 사용 가능</th><th scope="col">상태·근거</th></tr></thead>
+        <tbody>{annual.attributionBuckets.length ? annual.attributionBuckets.map(bucket => <tr key={bucket.bucketId}>
+          <td>{bucket.classificationStatus === 'CONFIRMED' ? `${bucket.entitlementYear}년` : '적용 연도 미확인'}</td>
+          <td>{fmtDate(bucket.usableFrom)} ~ {bucket.usableTo ? fmtDate(bucket.usableTo) : '종료 없음'}</td>
+          <td>{bucket.balanceDays}일</td>
+          <td>{bucket.availableDays}일</td>
+          <td>{bucket.availability === 'CURRENT' ? '사용 기간 중' : bucket.availability === 'EXPIRED' ? '기간 만료' : '사용 시작 전'} · <small>{bucket.basis ?? '근거 미등록'}</small></td>
+        </tr>) : <tr><td colSpan={5} className="t-request-empty">표시할 연차 내역이 없습니다.</td></tr>}</tbody>
+      </table>
+    </div>
+  </section>;
+}
 function Annual({ model: m, submitting }: { model: AnnualModel; submitting: boolean }) {
   const a=m.annual, [open,setOpen]=useState(Boolean(m.compose)), trigger=useRef<HTMLAnchorElement>(null);
   const years = [...new Set([a.year, Number(a.today.slice(0,4)), ...(a.submittedYears ?? [])])]
@@ -411,22 +435,18 @@ function Annual({ model: m, submitting }: { model: AnnualModel; submitting: bool
     return requestKindName(kind);
   };
   useEffect(()=>{if(!open&&m.compose)trigger.current?.focus();},[open,m.compose]);
-  const partial = a.attributionPartial ? ' (일부)' : '';
-  const days = (value: number | null | undefined) => (value == null ? (a.unknownBucketCount ? '적용 연도 미확인' : '-') : `${value}일${partial}`);
-  const metrics: [string, ReactNode][] = [
-    ['사용', missing ? '-' : `${a.usedDays}일`],
-    ['사용 예정', missing ? '-' : `${a.plannedDays}일`],
-    ['결재 대기', missing ? '-' : `${a.pendingDays}일`],
-    ['현재 사용 가능 연차', `${a.currentAvailableDays}일`],
-    ['등록·부여·이월·조정', days(a.registeredDays)],
-    ['연도별 연차 잔여', days(a.attributedBalanceDays)],
-  ];
+  const metrics = [
+    ['available', '현재 사용 가능 연차', `${a.currentAvailableDays}일`],
+    ['used', '사용', missing ? '-' : `${a.usedDays}일`],
+    ['planned', '사용 예정', missing ? '-' : `${a.plannedDays}일`],
+    ['pending', '결재 대기', missing ? '-' : `${a.pendingDays}일`],
+  ] as const;
   return <section className="t-annual-page"><PageHeader title="내 신청 이력" help={`${a.year}년 사용·예정·대기는 모든 휴가의 일수입니다. 사용 가능 연차는 오늘 기준입니다. 조회 연도를 선택하면 서울 시각의 신청일을 기준으로 이력을 보여 줍니다.`} actions={<a ref={trigger} role="button" className="t-btn primary t-request-start" href={url('/me/requests/apply',{year:a.year})} onKeyDown={event=>{if(event.key===' '){event.preventDefault();event.currentTarget.click();}}}><span aria-hidden="true">＋</span> 신청</a>} />
     {a.createdId&&<section className="t-request-success" role="status" aria-label="신청 접수 결과"><span className="t-request-success-icon" aria-hidden="true">✓</span><div><h2>신청을 접수했습니다.</h2><p>승인 결과는 신청 상세에서 확인할 수 있어요.</p>{a.outsideYear&&<p>신청 기간이 조회 연도 밖입니다. <a href={url('/me/requests',{year:a.outsideYear})}>{a.outsideYear}년 현황 보기</a></p>}</div><a className="t-btn" href={`/requests/${a.createdId}`}>생성한 신청 상세 </a></section>}
-    <div className="t-annual-metrics">{[metrics[3],...metrics.slice(0,3)].map(([label,value])=><section className={`t-card${label==='현재 사용 가능 연차'?' t-request-available':''}`} key={label}><h2>{label}</h2><strong>{value}</strong>
-      {label==='현재 사용 가능 연차'&&<a href="/me/leave-ledger" className="annual-ledger-link">내 연차 내역</a>}</section>)}</div>
-    <dl className="t-request-balance-basis">{metrics.slice(4).map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
-    {a.unknownBucketCount>0&&<p className="notice">적용 연도를 확인할 연차 내역이 {a.unknownBucketCount}건 있습니다.</p>}
+    <div className="t-annual-metrics">{metrics.map(([metric, label, value]) => <section className="t-card" data-balance-metric={metric} key={metric}>
+      <h2>{label}</h2><strong>{value}</strong>
+      {metric === 'available' && <a href="/me/leave-ledger" className="annual-ledger-link">내 연차 내역</a>}
+    </section>)}</div>
     <Form action="/me/requests" method="get" className="wl-querybar t-annual-filters" role="search" aria-label="연도별 근태 조회">
       <div className="t-request-filter-field"><label htmlFor="annual-year">조회 연도</label>
         <select id="annual-year" name="submittedYear" className="t-select" defaultValue={a.year}>
@@ -449,18 +469,7 @@ function Annual({ model: m, submitting }: { model: AnnualModel; submitting: bool
       <div className="wl-querybar-actions"><button className="t-btn wl-query-submit">조회</button></div>
     </Form>
     <section className="wl-section" aria-labelledby="annual-request-history"><header className="t-request-list-head"><h2 id="annual-request-history">내 대상 신청 이력</h2><label className="t-request-list-search">현재 페이지 신청 검색<input className="t-input" type="search" value={search} placeholder="유형, 사유, 날짜 검색" onChange={event=>setSearch(event.target.value)}/></label></header><RequestTable label="신청 이력 표" rows={requests} year={a.year} canResubmit={a.canResubmitRequestIds ?? []}/><Pages annual={a}/></section>
-    <section className="wl-section"><h2 id="annual-bucket-summary">연차 잔여 내역</h2>
-      <div className="table-scroll t-annual-summary-scroll t-sheet-compact" role="region" aria-label="연차 잔여 내역 표" tabIndex={0}><table className="t-annual-summary-table" aria-labelledby="annual-bucket-summary">
-        <thead><tr><th scope="col">적용 연도</th><th scope="col">사용 기간</th><th scope="col">현재 잔여</th><th scope="col">오늘 사용 가능</th><th scope="col">상태·근거</th></tr></thead>
-        <tbody>{a.attributionBuckets.length ? a.attributionBuckets.map(bucket=><tr key={bucket.bucketId}>
-          <td>{bucket.classificationStatus==='CONFIRMED'?`${bucket.entitlementYear}년`:'적용 연도 미확인'}</td>
-          <td>{fmtDate(bucket.usableFrom)} ~ {bucket.usableTo?fmtDate(bucket.usableTo):'종료 없음'}</td>
-          <td>{bucket.balanceDays}일</td>
-          <td>{bucket.availableDays}일</td>
-          <td>{bucket.availability==='CURRENT'?'사용 기간 중':bucket.availability==='EXPIRED'?'기간 만료':'사용 시작 전'} · <small>{bucket.basis??'근거 미등록'}</small></td>
-        </tr>) : <tr><td colSpan={5} className="t-request-empty">표시할 연차 내역이 없습니다.</td></tr>}</tbody>
-      </table></div>
-    </section>
+    <AnnualLeaveBalance annual={a}/>
     <section className="wl-section"><h2 id="annual-type-summary">유형별 연간 신청</h2>
       <div className="table-scroll t-annual-summary-scroll t-sheet-compact" role="region" aria-label="유형별 연간 신청 표" tabIndex={0}><table className="t-annual-summary-table" aria-labelledby="annual-type-summary">
         <thead><tr><th scope="col">근태유형</th><th scope="col">전체</th><th scope="col">대기</th><th scope="col">승인</th><th scope="col">반려</th><th scope="col">철회</th><th scope="col">휴가(일)</th></tr></thead>
@@ -480,13 +489,22 @@ function Annual({ model: m, submitting }: { model: AnnualModel; submitting: bool
 }
 function RequestApplication({ annual, choice }: { annual: AnnualView; choice?: ApplicationKind }) {
   return <section className="t-annual-page">
-    <PageHeader title="근태·근무 신청" actions={<a className="t-btn" href={url('/me/requests',{submittedYear:annual.year})}>내 신청 이력</a>}/>
+    <PageHeader title={requestApplicationTitle} actions={<a className="t-btn" href={url('/me/requests',{submittedYear:annual.year})}>내 신청 이력</a>}/>
     <ApplicationCards current={choice} year={annual.year}/>
     {choice&&<section className="wl-section" aria-labelledby="application-history">
-      <header className="wl-section-head"><h2 id="application-history">{applicationNames[choice]} 신청 이력</h2><a className="t-btn primary" href={requestFormHref(choice,annual.year)}>{applicationNames[choice]} 신청서 작성</a></header>
+      <header className="wl-section-head t-application-history-head">
+        <h2 id="application-history">{applicationNames[choice]} 신청 이력</h2>
+        <a className="t-btn primary t-application-write" href={requestFormHref(choice,annual.year)}>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+            <path d="M13 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h3m4-18 5 5m-5-5v5h5m0 0v3m-7 7 6.4-6.4a1.4 1.4 0 0 1 2 2L13 20l-3 1 1-3Z"/>
+          </svg>
+          {applicationNames[choice]} 신청서 작성
+        </a>
+      </header>
       <RequestTable rows={annual.requests} label={`${applicationNames[choice]} 신청 이력 표`} year={annual.year} canResubmit={annual.canResubmitRequestIds ?? []}/>
       <Pages annual={annual} applicationKind={choice}/>
     </section>}
+    {(!choice || choice === 'LEAVE_DAY') && <AnnualLeaveBalance annual={annual}/>}
   </section>;
 }
 

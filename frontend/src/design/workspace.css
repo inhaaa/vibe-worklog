@@ -217,18 +217,18 @@ a.t-attendance-request-option:is(:hover, :focus-visible) { background: var(--g50
 
 .t-personal-table :is(.t-personal-current, .t-personal-version) { padding: 2px 7px; font-size: inherit; }
 
-/* 내 근태현황 (T4): one metrics strip, a summary line for the balance basis, flat sections. */
+/* 내 신청 이력: 휴가 요약과 표 */
 .t-annual-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0; margin: 12px 0; overflow: hidden; border: 1px solid var(--g200); border-radius: var(--r-pop); }
 .t-annual-metrics > .t-card { margin: 0; padding: 14px 16px; border: 0; border-left: 1px solid var(--g200); border-radius: 0; background: var(--g0); box-shadow: none; }
 .t-annual-metrics > .t-card:first-child { border-left: 0; }
-.t-annual-metrics > .t-request-available { background: var(--brand-tint); }
 .t-annual-metrics h2 { margin: 0; color: var(--g600); font: 600 12.5px/1.4 var(--font-ui); }
 .t-annual-metrics strong { display: block; margin: 4px 0 2px; color: var(--g900); font: 700 22px/1.25 var(--font-ui); letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
-.t-request-balance-basis { display: flex; flex-wrap: wrap; gap: 6px 0; margin: 0 0 20px; padding: 10px 6px; border: 0; border-radius: var(--r-pop); background: var(--g50); font-size: 13px; }
-.t-request-balance-basis > div { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; padding: 0 14px; border: 0; border-left: 1px solid var(--g200); background: transparent; }
-.t-request-balance-basis > div:first-child { border-left: 0; }
-.t-request-balance-basis dt { color: var(--g700); }
-.t-request-balance-basis dd { margin: 0; color: var(--g900); font-weight: 700; font-variant-numeric: tabular-nums; }
+.t-annual-metrics > [data-balance-metric] { background: var(--balance-surface); }
+.t-annual-metrics > [data-balance-metric] :is(h2, strong) { color: var(--balance-ink); }
+.t-annual-metrics > [data-balance-metric="available"] { --balance-surface: var(--ev-leave); --balance-ink: var(--ev-leave-ink); }
+.t-annual-metrics > [data-balance-metric="used"] { --balance-surface: var(--g100); --balance-ink: var(--g800); }
+.t-annual-metrics > [data-balance-metric="planned"] { --balance-surface: var(--ev-work); --balance-ink: var(--ev-work-ink); }
+.t-annual-metrics > [data-balance-metric="pending"] { --balance-surface: var(--ev-wait); --balance-ink: var(--ev-wait-ink); }
 .t-annual-page .wl-section h2 { margin: 0; color: var(--g900); font: 700 15px/1.4 var(--font-ui); letter-spacing: -.02em; }
 .t-annual-page .wl-section > .t-muted { margin: 2px 0 10px; color: var(--g600); font-size: 12.5px; }
 .t-request-list-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 8px 16px; margin: 0 0 10px; }
@@ -236,7 +236,7 @@ a.t-attendance-request-option:is(:hover, :focus-visible) { background: var(--g50
 .t-request-list-search .t-input { width: 240px; }
 .t-annual-page .pagination { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; margin: 10px 0 0; color: var(--g600); font-size: 12.5px; }
 .t-request-board .t-request-status { padding: 2px 7px; font-size: inherit; }
-.t-request-board :is(.t-request-detail, .t-request-resubmit) {
+.t-request-board .t-request-detail {
   display: inline-flex;
   align-items: center;
   min-height: 24px;
@@ -259,7 +259,7 @@ a.t-attendance-request-option:is(:hover, :focus-visible) { background: var(--g50
 .t-request-row-actions { display: inline-flex; align-items: center; gap: 12px; }
 .t-sheet-compact > table td.t-request-empty { height: 52px; color: var(--g600); text-align: center; }
 @media (max-width: 600px), (pointer: coarse) {
-  .t-request-board :is(.t-request-detail, .t-request-resubmit) { min-height: var(--h-ctl); }
+  .t-request-board .t-request-detail { min-height: var(--h-ctl); }
   .t-request-board .t-request-detail { inline-size: var(--h-ctl); }
 }
 @media (max-width: 900px) {

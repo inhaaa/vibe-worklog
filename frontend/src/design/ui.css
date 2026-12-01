@@ -32,6 +32,8 @@
 }
 textarea.t-input:not([class*=" t-"]) { padding: 8px 10px; line-height: 1.55; }
 .t-input:not([class*=" t-"])::placeholder { color: var(--g600); }
+.t-select:not([class*=" t-"]) { border-color: var(--g400); }
+.t-select:not([class*=" t-"]):disabled { border-color: var(--g300); background-color: var(--g100); color: var(--g600); cursor: not-allowed; }
 :is(.t-input, .t-select):not([class*=" t-"]):focus { border-color: var(--brand); outline: 2px solid var(--brand); outline-offset: 1px; }
 :is(.t-input, .t-select):not([class*=" t-"])[aria-invalid="true"] { border-color: var(--danger); }
 

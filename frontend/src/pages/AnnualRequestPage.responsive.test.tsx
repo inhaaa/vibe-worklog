@@ -38,6 +38,7 @@ it('연간 요약 표의 각 값은 모바일에서도 열 이름과 표 의미�
   expect(within(view.getByRole('table', { name: '연차 잔여 내역' })).getByText('2026년')).toBeTruthy();
   expect(view.getByText('합성 등록 근거')).toBeTruthy();
   expect(within(view.getByRole('table', { name: '연차 잔여 내역' })).getAllByText('9일')).toHaveLength(2);
-  expect([...view.container.querySelectorAll('.t-request-balance-basis dd')].map(d => d.textContent)).toEqual(['15일', '9일']);
+  expect(view.queryByText('등록·부여·이월·조정')).toBeNull();
+  expect(view.queryByText('연도별 연차 잔여')).toBeNull();
   expect(within(view.getByRole('table', { name: '유형별 연간 신청' })).getByText('사용 3 / 예정 2 / 대기 1')).toBeTruthy();
 });
