@@ -29,13 +29,20 @@ export function WorkspaceNavigation({ roles, page, data, pathname = location.pat
   useEffect(() => { setOpen(previous => [...new Set([...previous, ...ancestors])]); }, [current]);
   const toggle = (id: string) => setOpen(previous => previous.includes(id) ? previous.filter(value => value !== id) : [...previous, id]);
   const groups = getNavigation(roles, undefined, data?.workspacePublicDemo === true);
-  const expandAll = () => setOpen(groups.flatMap(group => [group.id, ...group.children.map(section => section.id)]));
+  const groupIds = groups.flatMap(group => [group.id, ...group.children.map(section => section.id)]);
+  const allOpen = groupIds.every(id => open.includes(id));
+  const toolLabel = allOpen ? '모두 접기' : '모두 펼치기';
+  const toolIcon = allOpen
+    ? 'M4 6h9M4 12h9M4 18h9M18 19V5m-3 3 3-3 3 3'
+    : 'M4 6h9M4 12h9M4 18h9M18 5v14m-3-3 3 3 3-3';
   return (
     <nav className="t-workspace-navigation" aria-label="업무 메뉴">
-      <div className="t-navigation-tools">
-        <button type="button" aria-label="모두 펼치기" title="모두 펼치기" onClick={expandAll}><NavigationIcon path="m7 15 5 5 5-5M7 9l5-5 5 5" className="t-navigation-tool-icon" /></button>
-        <button type="button" aria-label="모두 접기" title="모두 접기" onClick={() => setOpen([])}><NavigationIcon path="m7 20 5-5 5 5M7 4l5 5 5-5" className="t-navigation-tool-icon" /></button>
-      </div>
+      {groups.length > 0 && <div className="t-navigation-tools">
+        <button type="button" onClick={() => setOpen(allOpen ? [] : groupIds)}>
+          <NavigationIcon path={toolIcon} className="t-navigation-tool-icon" />
+          {toolLabel}
+        </button>
+      </div>}
       {groups.map(group => (
         <div key={group.id} className="t-navigation-group" data-workspace-group={group.id}>
           <button className="t-nav-item t-navigation-toggle t-navigation-major" type="button" data-active={context?.groupId === group.id} aria-expanded={open.includes(group.id)} aria-controls={`${prefix}-${group.id}`} onClick={() => toggle(group.id)}>

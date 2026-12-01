@@ -45,15 +45,26 @@ describe('업무 트리', () => {
     expect(screen.getByRole('link', { name: '출퇴근 기록' }).getAttribute('aria-current')).toBe('page');
   });
 
-  it('모두 펼치기와 모두 접기로 전체 묶음을 한 번에 연다', () => {
+  it('전체 메뉴 버튼 하나로 펼치고 접으며 다음 동작의 이름과 아이콘을 표시한다', () => {
     render(<WorkspaceNavigation roles={['EMPLOYEE', 'ATTENDANCE_ADMIN']} page="workspace/profile" pathname="/me/profile" />);
     const toggles = () => screen.getAllByRole('button').filter(button => button.hasAttribute('aria-expanded'));
-    fireEvent.click(screen.getByRole('button', { name: '모두 펼치기' }));
+    const button = screen.getByRole('button', { name: '모두 펼치기' });
+    const expandIcon = button.querySelector('path')?.getAttribute('d');
+    expect(screen.queryByRole('button', { name: '모두 접기' })).toBeNull();
+    fireEvent.click(button);
     expect(toggles().every(button => button.getAttribute('aria-expanded') === 'true')).toBe(true);
     expect(screen.getByRole('link', { name: '근태 집계·Excel' })).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: '모두 접기' }));
+    expect(screen.getByRole('button', { name: '모두 접기' })).toBe(button);
+    expect(button.querySelector('path')?.getAttribute('d')).not.toBe(expandIcon);
+
+    fireEvent.click(screen.getByRole('button', { name: '근태관리' }));
+    expect(screen.getByRole('button', { name: '모두 펼치기' })).toBe(button);
+    fireEvent.click(button);
+    expect(screen.getByRole('button', { name: '모두 접기' })).toBe(button);
+    fireEvent.click(button);
     expect(toggles().every(button => button.getAttribute('aria-expanded') === 'false')).toBe(true);
     expect(screen.queryByRole('link', { name: '내 정보' })).toBeNull();
+    expect(screen.getByRole('button', { name: '모두 펼치기' })).toBe(button);
   });
 
   it('묶음을 접고 펼칠 수 있고 화면 이동 시 현재 조상을 다시 연다', () => {
