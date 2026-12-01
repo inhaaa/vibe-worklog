@@ -68,7 +68,6 @@
 .wl-legend-swatch[data-kind="off"] { background: var(--ev-off); box-shadow: inset 0 0 0 1px var(--ev-off-ink); }
 .wl-legend-swatch[data-kind="leave"] { background: var(--ev-leave); box-shadow: inset 0 0 0 1px var(--ev-leave-ink); }
 .wl-legend-swatch[data-kind="wait"] { background: var(--ev-wait); box-shadow: inset 0 0 0 1px var(--ev-wait-line); }
-.wl-legend-swatch[data-kind="unknown"] { background: repeating-linear-gradient(135deg, var(--g0) 0 3px, var(--g200) 3px 4px); box-shadow: inset 0 0 0 1px var(--g300); }
 
 /* Month grid: 2px top line, g50 weekday head (Sat blue, Sun red), 98px day cells. */
 .t-attendance-board .t-weekdays { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); margin: 0; padding: 0; border-top: 2px solid var(--g800); border-bottom: 1px solid var(--g200); background: var(--g50); }
@@ -92,7 +91,7 @@
 .t-attendance-board .t-day[data-weekend="sun"] .t-day-number { color: var(--danger); }
 .t-attendance-board .t-day.today .t-day-number { background: var(--brand); color: var(--g0); }
 
-/* Bars: 22px, 12/600, color + icon + words per kind. Unassigned/unconfirmed are white and hatched. */
+/* Bars: 22px, 12/600, color + icon + words per kind. Unassigned/unconfirmed use the neutral fill. */
 .t-attendance-board .t-day-event {
   display: flex; align-items: center; gap: 4px; min-width: 0; height: 22px; margin: 0; padding: 0 6px; overflow: hidden;
   border: 0; border-radius: var(--r-ctl); background: var(--g100); color: var(--g700); box-shadow: none;
@@ -103,7 +102,6 @@
 .t-attendance-board .t-day-event[data-kind="off"] { background: var(--ev-off); color: var(--ev-off-ink); }
 .t-attendance-board .t-day-event[data-kind="leave"] { background: var(--ev-leave); color: var(--ev-leave-ink); }
 .t-attendance-board .t-day-event[data-kind="wait"] { background: var(--ev-wait); color: var(--ev-wait-ink); box-shadow: inset 0 0 0 1px var(--ev-wait-line); }
-.t-attendance-board .t-day-event[data-kind="unknown"] { background: repeating-linear-gradient(135deg, var(--g0) 0 5px, var(--g100) 5px 6px); color: var(--g600); box-shadow: inset 0 0 0 1px var(--g300); }
 
 /* ⋯ request button: visible on hover, keyboard focus and the selected day; always on touch. */
 .t-attendance-slot .t-attendance-more {
