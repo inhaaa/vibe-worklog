@@ -60,7 +60,7 @@
   font-weight: 650;
   padding: var(--space-xs) 0;
 }
-#tna-app .t-attendance-board .t-weekdays span:nth-child(7) { color: var(--t-muted); }
+#tna-app .t-attendance-board .t-weekdays span[data-weekend="sun"] { color: var(--t-muted); }
 
 #tna-app .t-attendance-board .t-month-grid { gap: 0; border-block-start: 1px solid var(--t-line); }
 #tna-app .t-attendance-slot { position: relative; min-width: 0; display: grid; }

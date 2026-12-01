@@ -118,6 +118,28 @@ class NotificationWebIT {
         mvc.perform(post("/me/notifications/read-all").with(csrf())).andExpect(status().is3xxRedirection());
     }
 
+    @Test void requestFormAndSeoulSubmissionDateAreSeparateFromTheNotificationTime() throws Exception {
+        db.update("""
+                INSERT INTO tna.request_form_version(tenant_id,id,form_id,revision,effective_from,enabled,name,reason,created_by)
+                SELECT tenant_id,?,id,2,?,true,'합성 휴가 신청서','합성 양식 변경',? FROM tna.request_form WHERE tenant_id=? AND code='L01'
+                """, UUID.randomUUID(), today, manager.accountId(), tenant);
+        UUID request = leave(2);
+        var submittedAt = today.atTime(0, 10).atZone(SEOUL).toOffsetDateTime();
+        var notifiedOn = today.plusDays(1);
+        var notifiedAt = notifiedOn.atTime(12, 15).atZone(SEOUL).toOffsetDateTime();
+        db.update("UPDATE tna.approval_request SET submitted_at=? WHERE tenant_id=? AND id=?", submittedAt, tenant, request);
+        db.update("UPDATE tna.notification SET created_at=? WHERE tenant_id=? AND request_id=?", notifiedAt, tenant, request);
+
+        mvc.perform(get("/me/notifications").with(as(approver)).accept(PAGE_JSON))
+                .andExpect(status().isOk())
+                .andExpect(ReactPageAssertions.data("/notifications/0/formName", "합성 휴가 신청서"))
+                .andExpect(ReactPageAssertions.data("/notifications/0/submittedDate", today.toString()))
+                .andExpect(ReactPageAssertions.data("/notifications/0/createdAt", notifiedOn + " 12:15"))
+                .andExpect(jsonPath("$.data.notifications[0].reason").doesNotExist())
+                .andExpect(result -> assertFalse(ReactPageAssertions.envelope(result).at("/data/notifications/0/summary")
+                        .asString().contains("합성 연차")));
+    }
+
     @Test void bellCountStopsAtOneHundred() throws Exception {
         for (int i = 0; i < 101; i++) {
             UUID request = leave(2 + (i % 20));

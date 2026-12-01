@@ -3,6 +3,7 @@ import type { ReactElement } from 'react';
 import { cleanup, fireEvent, render, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { CorePages } from './CorePages';
+import { App } from '../App';
 import type { PageProps } from '../types';
 
 const snapshot = {
@@ -44,6 +45,34 @@ const renderMarkup = async (element: ReactElement) => {
 };
 afterEach(cleanup);
 describe('개인 홈과 일정', () => {
+  it('근태캘린더 이름을 통일하고 일요일부터 날짜와 키보드 신청 메뉴를 배치한다', () => {
+    const originalUrl = location.href;
+    history.replaceState(null, '', '/me/schedule?month=2026-11');
+    const sunday = { ...day, snapshot: { ...snapshot, workDate:'2026-11-01' } };
+    const monday = { ...sunday, selected:false, today:false, snapshot: { ...snapshot, workDate:'2026-11-02' } };
+    try {
+      const view = render(<App initial={{ page:'workspace/schedule', csrf:props('', {}).csrf, data:{
+        workspacePrincipal:{ roles:['EMPLOYEE'] },
+        workspaceCalendar:{ month:'2026-11', selectedDate:sunday.snapshot.workDate, days:[sunday, monday], leadingBlanks:[], selectedDay:sunday },
+      } }} />);
+      expect(view.getByRole('heading', { level:1, name:'근태캘린더' })).toBeTruthy();
+      expect(document.title).toBe('근태캘린더 · WorkLog');
+      expect(view.getByRole('link', { name:'근태캘린더' })).toBeTruthy();
+      expect(view.getByRole('link', { name:'근태캘린더 탭' })).toBeTruthy();
+      expect([...view.container.querySelectorAll('.t-weekdays span')].map(element => element.textContent))
+        .toEqual(['일', '월', '화', '수', '목', '금', '토']);
+      const dates = [...view.container.querySelectorAll<HTMLAnchorElement>('.t-month-grid a.t-day')];
+      expect(dates.map(link => link.querySelector('time')?.dateTime)).toEqual(['2026-11-01', '2026-11-02']);
+      expect(dates[0].dataset.weekend).toBe('sun');
+      fireEvent.keyDown(dates[0], { key:'F10', shiftKey:true });
+      const menu = view.getByRole('group', { name:'2026-11-01 신청 메뉴' });
+      fireEvent.keyDown(menu, { key:'Escape' });
+      expect(document.activeElement).toBe(dates[0]);
+    } finally {
+      history.replaceState(null, '', originalUrl);
+    }
+  });
+
   it('선택근무의 코어·정산 기준을 보여 주고 달력의 시간은 표준 1일 시간으로 합산한다', () => {
     const schedule = { workday: true, workMode: 'SELECTIVE', startTime: '07:00', endTime: '22:00',
       coreStart: '10:00', coreEnd: '15:00', standardMinutes: 450, settlementPeriod: 'ISO_WEEK',
@@ -165,7 +194,7 @@ describe('개인 홈과 일정', () => {
     const pairs = (root: Element) => [...root.querySelectorAll('dt')].map(term => [term.textContent, term.nextElementSibling?.textContent]);
     expect(pairs(view.container.querySelector('.wl-summary')!)).toEqual([['예정 근무', '4일 · 32:00'], ['승인 휴가', '1일'], ['결재 처리 중', '1건'], ['미확인', '1일']]);
     const panel = view.getByRole('complementary', { name: '주간 근무와 처리할 일' });
-    expect(within(panel).getByText('11.09 (월) – 11.15 (일)')).toBeTruthy();
+    expect(within(panel).getByText('11.08 (일) – 11.14 (토)')).toBeTruthy();
     expect(panel.querySelector('.wl-side-big')?.firstChild?.textContent).toBe('24:00');
     expect(pairs(panel.querySelector('.wl-side-facts')!)).toEqual([['예정 근무', '3일'], ['승인 휴가', '1일'], ['휴일', '1일'], ['미확인', '1일']]);
     expect(within(view.container.querySelector<HTMLElement>('.t-calendar-legend')!).getByText('휴일')).toBeTruthy();

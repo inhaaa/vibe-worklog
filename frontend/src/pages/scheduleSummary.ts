@@ -62,12 +62,12 @@ export function tally(days: SummaryDay[]): Tally {
   return result;
 }
 
-/** date가 속한 월~일 한 주 중 달력에 있는 날만 고른다. partial은 그 주가 앞뒤 달에 걸쳤다는 뜻이다. */
+/** date가 속한 일~토 한 주 중 달력에 있는 날만 고른다. partial은 그 주가 앞뒤 달에 걸쳤다는 뜻이다. */
 export function weekOf<D extends SummaryDay>(days: D[], date: string) {
   const time = Date.parse(`${date}T00:00:00Z`);
-  const monday = time - ((new Date(time).getUTCDay() + 6) % 7) * DAY;
-  const from = new Date(monday).toISOString().slice(0, 10);
-  const to = new Date(monday + 6 * DAY).toISOString().slice(0, 10);
+  const sunday = time - new Date(time).getUTCDay() * DAY;
+  const from = new Date(sunday).toISOString().slice(0, 10);
+  const to = new Date(sunday + 6 * DAY).toISOString().slice(0, 10);
   return { from, to, partial: from.slice(0, 7) !== to.slice(0, 7), days: days.filter(day => day.snapshot.workDate >= from && day.snapshot.workDate <= to) };
 }
 

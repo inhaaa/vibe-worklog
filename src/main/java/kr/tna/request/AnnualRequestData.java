@@ -32,7 +32,7 @@ public final class AnnualRequestData {
             long approvedCount,long rejectedCount,long withdrawnCount,double usedDays,double plannedDays,double pendingDays) { }
     public record BucketYear(UUID bucketId,Integer entitlementYear,String classificationStatus,String basis,
             LocalDate usableFrom,LocalDate usableTo,double balanceDays,double availableDays,BigDecimal openingAdjustmentDays,String availability,
-            BigDecimal accruedDays,BigDecimal carriedDays,BigDecimal usedDays) { }
+            BigDecimal accruedDays,BigDecimal carriedDays,BigDecimal usedDays,BigDecimal otherMovementDays) { }
     public record Annual(int year,LocalDate today,Instant asOf,UUID typeId,String status,int page,boolean hasNext,
             int authoredPage,boolean authoredHasNext,String coverage,double usedDays,double plannedDays,double pendingDays,
             double currentAvailableDays,java.math.BigDecimal registeredDays,Double attributedBalanceDays,int unknownBucketCount,

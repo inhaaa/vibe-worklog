@@ -97,7 +97,9 @@ class AttendanceHistoryTest {
         var schedule = new ScheduleData.Day(TODAY.getDayOfWeek().getValue(), true, LocalTime.of(9, 0), LocalTime.of(18, 0), List.of());
         var day = new ClockData.DaySnapshot(UUID.randomUUID(), TODAY, events, schedule, UUID.randomUUID(), UUID.randomUUID(),
                 "WORKDAY", 0, 0, null, "fingerprint", events);
-        var row = AttendanceHistory.row(day, TODAY, false, 0, true, true, false, 5L, true, Attendance.NONE, time);
+        var row = AttendanceHistory.row(day, TODAY, false, 0, true, true, false, 5L, true, Attendance.NONE, time,
+                List.of(new AttendanceHistory.EffectiveLeave("FULL", null)));
+        assertTrue(row.effectiveLeave().isEmpty());
         assertEquals(AttendanceHistory.ScheduleKind.OUTSIDE_EMPLOYMENT, row.scheduleKind());
         assertEquals(AttendanceHistory.RecordStatus.NONE, row.recordStatus());
         assertNull(row.inAt());
@@ -181,6 +183,6 @@ class AttendanceHistoryTest {
         var schedule = new ScheduleData.Day(date.getDayOfWeek().getValue(), true, LocalTime.of(9, 0), LocalTime.of(18, 0), List.of());
         var day = new ClockData.DaySnapshot(UUID.randomUUID(), date, events, schedule, UUID.randomUUID(), UUID.randomUUID(), dayKind,
                 0, 0, null, "fingerprint", events);
-        return AttendanceHistory.row(day, TODAY, true, leaveDays, pending, false, false, null, false, attendance, now);
+        return AttendanceHistory.row(day, TODAY, true, leaveDays, pending, false, false, null, false, attendance, now, List.of());
     }
 }

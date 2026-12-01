@@ -66,21 +66,21 @@ describe('내 근무 일정 요약 계산', () => {
     expect(formatMinutes(3_600_000 / 60_000)).toBe('1:00');
   });
 
-  it('주 경계: 선택한 날짜가 속한 월요일~일요일을 고른다', () => {
+  it('주 경계: 선택한 날짜가 속한 일요일~토요일을 고른다', () => {
     const week = weekOf(november, '2026-11-12');
-    expect([week.from, week.to, week.days.length, week.partial]).toEqual(['2026-11-09', '2026-11-15', 7, false]);
+    expect([week.from, week.to, week.days.length, week.partial]).toEqual(['2026-11-08', '2026-11-14', 7, false]);
     expect(tally(week.days)).toEqual({ workDays: 5, workMinutes: 2400, leaveDays: 0, offDays: 2, unknownDays: 0 });
-    expect(weekOf(november, '2026-11-15').from).toBe('2026-11-09');
-    expect(weekOf(november, '2026-11-16').from).toBe('2026-11-16');
+    expect(weekOf(november, '2026-11-14').from).toBe('2026-11-08');
+    expect(weekOf(november, '2026-11-15').from).toBe('2026-11-15');
   });
 
   it('월 경계: 앞뒤 달에 걸친 주는 이번 달 날짜만 집계하고 걸쳤다고 알린다', () => {
-    const first = weekOf(november, '2026-11-01');
+    const first = weekOf([day('2026-12-01')], '2026-12-01');
     expect([first.from, first.to, first.days.map(entry => entry.snapshot.workDate), first.partial])
-      .toEqual(['2026-10-26', '2026-11-01', ['2026-11-01'], true]);
+      .toEqual(['2026-11-29', '2026-12-05', ['2026-12-01'], true]);
     const last = weekOf(november, '2026-11-30');
     expect([last.from, last.to, last.days.map(entry => entry.snapshot.workDate), last.partial])
-      .toEqual(['2026-11-30', '2026-12-06', ['2026-11-30'], true]);
+      .toEqual(['2026-11-29', '2026-12-05', ['2026-11-29', '2026-11-30'], true]);
     expect(tally(last.days).workDays).toBe(1);
   });
 

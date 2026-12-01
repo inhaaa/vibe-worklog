@@ -168,7 +168,13 @@ class WorkspaceWebIT {
                 .andExpect(ReactPageAssertions.page())
                 .andExpect(content().string(containsString("2026-12-31")))
                 .andExpect(content().string(containsString("2027-01")))
+                .andExpect(result -> assertEquals(2, ReactPageAssertions.envelope(result)
+                        .at("/data/workspaceCalendar/leadingBlanks").size()))
                 .andExpect(ReactPageAssertions.page());
+        mvc.perform(get("/me/schedule").session(login()).param("month", "2026-11"))
+                .andExpect(status().isOk())
+                .andExpect(result -> assertEquals(0, ReactPageAssertions.envelope(result)
+                        .at("/data/workspaceCalendar/leadingBlanks").size()));
     }
 
     @Test

@@ -159,9 +159,10 @@ class AnnualRequestsWebIT {
         assertEquals(19.5,annual.path("registeredDays").asDouble());
         var balance=annual.at("/attributionBuckets/0");
         assertEquals(19.5,balance.path("openingAdjustmentDays").asDouble());
-        assertEquals(0, balance.path("accruedDays").asDouble(-1));
+        assertEquals(20, balance.path("accruedDays").asDouble(-1));
         assertEquals(0, balance.path("carriedDays").asDouble(-1));
         assertEquals(0, balance.path("usedDays").asDouble(-1));
+        assertEquals(-0.5, balance.path("otherMovementDays").asDouble());
         assertEquals(19.5,annual.path("attributedBalanceDays").asDouble());
     }
     @Test void applicationUsesOwnConfirmedEntitlementYearsAlongsideRecentAndSelectedYears() throws Exception {
@@ -192,6 +193,7 @@ class AnnualRequestsWebIT {
         assertTrue(balance.path("accruedDays").isNull());
         assertTrue(balance.path("carriedDays").isNull());
         assertTrue(balance.path("usedDays").isNull());
+        assertTrue(balance.path("otherMovementDays").isNull());
     }
     @Test void historicalSelectionDoesNotTurnCurrentBalanceIntoYearEndBalanceAndLeapDayIsIncluded() throws Exception {
         LocalDate leap=LocalDate.of(2024,2,29);UUID r=raw("LEAVE_DAY","APPROVED",leap,leap,worker,worker,bucket,null,"EFFECTIVE");day(r,leap,1);
@@ -298,12 +300,17 @@ class AnnualRequestsWebIT {
                 .andExpect(status().isSeeOther());
         var pending = annual(get("/me/requests").param("year", year), worker);
         assertEquals(0.5, pending.path("pendingDays").asDouble());
+        assertEquals(0, pending.at("/attributionBuckets/0/usedDays").asDouble(-1));
         var request = pending.at("/requests/0");
         UUID id = UUID.fromString(request.path("id").asString());
         flow.decide(approver, id, new DecisionForm("APPROVE", request.path("version").asLong(), "합성 승인", UUID.randomUUID()));
         var approved = annual(get("/me/requests").param("year", year), worker);
         assertEquals(0.5, approved.path("plannedDays").asDouble());
         assertEquals(19.5, approved.path("currentAvailableDays").asDouble());
+        var annualBucket = approved.at("/attributionBuckets/0");
+        assertEquals(20, annualBucket.path("accruedDays").asDouble(-1));
+        assertEquals(0.5, annualBucket.path("usedDays").asDouble());
+        assertEquals(19.5, annualBucket.path("balanceDays").asDouble());
         assertEquals("PM", approved.at("/requests/0/leavePart").asString());
         var operations = mvc.perform(as(get("/admin/requests").param("scope", "LEAVE").param("status", "APPROVED"), admin))
                 .andExpect(status().isOk()).andReturn();
@@ -320,6 +327,13 @@ class AnnualRequestsWebIT {
         var calendarView = mvc.perform(as(get("/me/schedule").param("month", month.toString()).param("date", date.toString()), worker))
                 .andExpect(status().isOk()).andReturn();
         assertTrue(ReactPageAssertions.envelope(calendarView).toString().contains("오후 반차"));
+        var period = mvc.perform(as(get("/me/attendance").param("view", "period")
+                        .param("from", date.toString()).param("to", date.toString()), worker))
+                .andExpect(status().isOk()).andReturn();
+        var attendance = ReactPageAssertions.envelope(period).at("/data/attendancePeriod/rows/0");
+        assertEquals("WORKDAY", attendance.path("scheduleKind").asString());
+        assertEquals("PM", attendance.at("/effectiveLeave/0/leavePart").asString());
+        assertTrue(attendance.at("/effectiveLeave/0/companyLeaveName").isNull());
     }
 
     private JsonNode annual(MockHttpServletRequestBuilder r,TnaPrincipal actor)throws Exception{return ReactPageAssertions.envelope(mvc.perform(as(r,actor)).andExpect(status().isOk()).andReturn()).at("/data/annual");}

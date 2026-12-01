@@ -99,14 +99,16 @@ public interface AnnualRequestMapper {
           CASE WHEN b.base_date>#{today} OR b.usable_from>#{today} THEN 'NOT_STARTED' WHEN b.usable_to<#{today} THEN 'EXPIRED' ELSE 'CURRENT' END AS availability,
           CASE WHEN l.balance_days IS NOT NULL THEN COALESCE(l.accrued_days,0) END AS accrued_days,
           CASE WHEN l.balance_days IS NOT NULL THEN COALESCE(l.carried_days,0) END AS carried_days,
-          CASE WHEN l.balance_days IS NOT NULL THEN COALESCE(l.used_days,0) END AS used_days
+          CASE WHEN l.balance_days IS NOT NULL THEN COALESCE(l.used_days,0) END AS used_days,
+          CASE WHEN l.balance_days IS NOT NULL THEN COALESCE(l.other_movement_days,0) END AS other_movement_days
         FROM tna.leave_bucket b
         LEFT JOIN LATERAL(SELECT classification_status,entitlement_year,basis FROM tna.leave_bucket_attribution WHERE tenant_id=b.tenant_id AND bucket_id=b.id ORDER BY revision DESC LIMIT 1)a ON true
         LEFT JOIN LATERAL(SELECT sum(signed_quantity_days) AS balance_days,
           sum(signed_quantity_days) FILTER(WHERE entry_kind IN ('OPENING','ADJUSTMENT','GRANT','CARRY_IN','MONTHLY_ACCRUAL')) AS opening_adjustment_days,
-          sum(signed_quantity_days) FILTER(WHERE entry_kind IN ('GRANT','MONTHLY_ACCRUAL') AND effective_on<=#{today}) AS accrued_days,
-          sum(signed_quantity_days) FILTER(WHERE entry_kind='CARRY_IN' AND effective_on<=#{today}) AS carried_days,
-          -(sum(signed_quantity_days) FILTER(WHERE entry_kind IN ('USE','RESTORE') AND leave_date<=#{today})) AS used_days
+          sum(signed_quantity_days) FILTER(WHERE entry_kind IN ('OPENING','GRANT','MONTHLY_ACCRUAL')) AS accrued_days,
+          sum(signed_quantity_days) FILTER(WHERE entry_kind='CARRY_IN') AS carried_days,
+          -(sum(signed_quantity_days) FILTER(WHERE entry_kind IN ('USE','RESTORE'))) AS used_days,
+          sum(signed_quantity_days) FILTER(WHERE entry_kind NOT IN ('OPENING','GRANT','MONTHLY_ACCRUAL','CARRY_IN','USE','RESTORE')) AS other_movement_days
           FROM tna.leave_ledger WHERE tenant_id=b.tenant_id AND bucket_id=b.id)l ON true
         WHERE b.tenant_id=#{tenantId} AND b.employee_id=#{employeeId} ORDER BY b.usable_from,b.id
         """)

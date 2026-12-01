@@ -284,8 +284,8 @@ it('직원의 오늘 사용 가능 연차와 연도별 변동의 일수, 기준 
   expect(screen.getByRole('search', { name: '연차 내역 조회' })).toBeTruthy();
   expect(screen.getByText(/2026년분 연차와 회계기간/)).toBeTruthy();
   expect(screen.queryByText(/묶음/)).toBeNull();
-  expect(field('조회 연도').value).toBe('2026');
-  const form = field('조회 연도').closest('form')!;
+  expect(field('조회년도').value).toBe('2026');
+  const form = field('조회년도').closest('form')!;
   expect(form.getAttribute('action')).toBe('/me/leave-ledger');
   expect(form.method).toBe('get');
   expect(new FormData(form).has('employeeId')).toBe(false);

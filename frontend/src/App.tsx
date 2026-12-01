@@ -31,7 +31,7 @@ import { EmployeeHeader } from './components/EmployeeHeader';
 import type { EmployeeHeaderData } from './components/EmployeeHeader';
 import { Breadcrumbs, WorkspaceNavigation } from './components/WorkspaceNavigation';
 import { WorkspaceTabs } from './components/WorkspaceTabs';
-import { getNavigation, getNavigationContext, getWorkspaceMenuRoles, getWorkspaceRoles, requestApplicationTitle, selectWorkspaceRole } from './navigation';
+import { attendanceCalendarTitle, getNavigation, getNavigationContext, getWorkspaceMenuRoles, getWorkspaceRoles, requestApplicationTitle, selectWorkspaceRole } from './navigation';
 import { Modal } from './components/Modal';
 import { ThemeSwitcher } from './ThemeSwitcher';
 import { DemoAccountSwitcher } from './components/DemoAccountSwitcher';
@@ -96,7 +96,7 @@ const titles: Record<string, string> = {
   'org/personnel': '인사기본',
   'org/personnel-home': '인사기본',
   'workspace/profile': '내 정보',
-  'workspace/schedule': '내 근무 일정',
+  'workspace/schedule': attendanceCalendarTitle,
   'org/employees': '인사정보 일괄관리',
   'org/employee': '직원 상세',
   'org/organizations': '조직 관리',

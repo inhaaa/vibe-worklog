@@ -72,8 +72,8 @@
 /* Month grid: 2px top line, g50 weekday head (Sat blue, Sun red), 98px day cells. */
 .t-attendance-board .t-weekdays { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); margin: 0; padding: 0; border-top: 2px solid var(--g800); border-bottom: 1px solid var(--g200); background: var(--g50); }
 .t-attendance-board .t-weekdays span { display: grid; place-items: center; height: 32px; color: var(--g700); font-size: 12.5px; font-weight: 600; }
-.t-attendance-board .t-weekdays span:nth-child(6) { color: var(--info); }
-.t-attendance-board .t-weekdays span:nth-child(7) { color: var(--danger); }
+.t-attendance-board .t-weekdays span[data-weekend="sat"] { color: var(--info); }
+.t-attendance-board .t-weekdays span[data-weekend="sun"] { color: var(--danger); }
 .t-attendance-board .t-month-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 0; border: 0; border-bottom: 1px solid var(--g200); }
 .t-attendance-slot { position: relative; display: grid; min-width: 0; }
 .t-attendance-board .t-day {
@@ -234,8 +234,6 @@ a.t-attendance-request-option:is(:hover, :focus-visible) { background: var(--g50
 .t-annual-page .wl-section h2 { margin: 0; color: var(--g900); font: 700 15px/1.4 var(--font-ui); letter-spacing: -.02em; }
 .t-annual-page .wl-section > .t-muted { margin: 2px 0 10px; color: var(--g600); font-size: 12.5px; }
 .t-request-list-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 8px 16px; margin: 0 0 10px; }
-.t-request-list-search { display: grid; gap: 4px; margin: 0; color: var(--g700); font: 600 12.5px/1.4 var(--font-ui); }
-.t-request-list-search .t-input { width: 240px; }
 .t-annual-page .pagination { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; margin: 10px 0 0; color: var(--g600); font-size: 12.5px; }
 .t-request-board .t-request-status { padding: 2px 7px; font-size: inherit; }
 .t-request-board .t-request-detail {
@@ -257,8 +255,8 @@ a.t-attendance-request-option:is(:hover, :focus-visible) { background: var(--g50
 .t-request-board .t-request-detail svg { width: 16px; height: 16px; }
 .t-request-board .t-request-detail:is(:hover, :focus-visible) { background: var(--brand-tint); }
 .t-request-board .t-request-detail:focus-visible { outline-offset: -2px; }
-.t-request-board td:has(.t-request-row-actions) { padding-block: 0; }
-.t-request-row-actions { display: inline-flex; align-items: center; gap: 12px; }
+.t-request-board :is(th, td).t-request-action { width: 68px; text-align: center; }
+.t-request-board td.t-request-action { padding-block: 0; }
 .t-sheet-compact > table td.t-request-empty { height: 52px; color: var(--g600); text-align: center; }
 @media (max-width: 600px), (pointer: coarse) {
   .t-request-board .t-request-detail { min-height: var(--h-ctl); }
@@ -268,7 +266,4 @@ a.t-attendance-request-option:is(:hover, :focus-visible) { background: var(--g50
   .t-annual-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .t-annual-metrics > .t-card:nth-child(3) { border-left: 0; }
   .t-annual-metrics > .t-card:nth-child(n + 3) { border-top: 1px solid var(--g200); }
-}
-@media (max-width: 600px) {
-  .t-request-list-search, .t-request-list-search .t-input { width: 100%; }
 }

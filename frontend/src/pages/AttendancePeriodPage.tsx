@@ -2,13 +2,14 @@ import { useState } from 'react';
 import { PageHeader } from '../components/PageHeader';
 import { Form, duration, fmtDateTime, fmtTime } from '../ui';
 import type { WorkMode } from './selectiveSchedule';
+import { calendarLeaveSummary, type EffectiveLeave } from './leavePart';
 import './AttendancePeriodPage.css';
 
 const attendance = '/me/attendance';
 const scheduleBadges = {
   WORKDAY: { label: '근무일', kind: 'work' },
   HOLIDAY: { label: '휴일', kind: 'off' },
-  NON_WORKDAY: { label: '비근무일', kind: 'off' },
+  NON_WORKDAY: { label: '휴일', kind: 'off' },
   NO_SCHEDULE: { label: '근무 일정 미배정', kind: 'unknown' },
   CALENDAR_UNKNOWN: { label: '캘린더 미확인', kind: 'unknown' },
   APPROVED_LEAVE: { label: '승인 휴가', kind: 'leave' },
@@ -37,6 +38,7 @@ interface Row {
   actualWorkMillis: number | null;
   correctionSuggested: boolean;
   attendanceLabel?: string | null;
+  effectiveLeave?: EffectiveLeave[];
 }
 
 export interface AttendancePeriod {
@@ -73,6 +75,15 @@ export function AttendanceTag({ label }: { label: string }) {
 }
 
 const clock = (value: string | null) => value ? fmtDateTime(value).slice(11) : '-';
+
+function PlannedSchedule({ row }: { row: Row }) {
+  const leaveName = calendarLeaveSummary(row.effectiveLeave ?? []);
+  const badge = scheduleBadges[row.scheduleKind];
+  const label = row.scheduleKind === 'WORKDAY' && row.startTime && row.endTime
+    ? (row.workMode === 'SELECTIVE' ? '선택 가능 ' : '') + fmtTime(row.startTime) + ' ~ ' + fmtTime(row.endTime)
+    : badge.label;
+  return <span className="t-tag" data-schedule-kind={leaveName ? 'leave' : badge.kind}>{leaveName || label}</span>;
+}
 
 function RecordStatus({ row, today }: { row: AttendancePeriod['rows'][number]; today: string }) {
   if (row.workDate > today) return '-';
@@ -131,11 +142,7 @@ export function AttendancePeriodPage({ model, error, showHeader = true }: {
             <th scope="col" role="columnheader">실근로</th><th scope="col" role="columnheader">근태</th></tr></thead>
           <tbody role="rowgroup">{rows.map(row => <tr key={row.workDate} role="row">
             <th scope="row" role="rowheader"><a href={`${attendance}?date=${row.workDate}`}>{row.workDate}</a></th>
-            <td role="cell" data-label="예정"><span className="t-tag" data-schedule-kind={scheduleBadges[row.scheduleKind].kind}>
-              {row.scheduleKind === 'WORKDAY' && row.startTime && row.endTime
-                ? (row.workMode === 'SELECTIVE' ? '선택 가능 ' : '') + fmtTime(row.startTime) + ' ~ ' + fmtTime(row.endTime)
-                : scheduleBadges[row.scheduleKind].label}
-            </span></td>
+            <td role="cell" data-label="예정"><PlannedSchedule row={row} /></td>
             <td role="cell" data-label="출근">{clock(row.inAt)}</td>
             <td role="cell" data-label="퇴근">{clock(row.outAt)}</td>
             <td role="cell" data-label="상태" className="attendance-period-status">

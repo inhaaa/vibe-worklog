@@ -37,18 +37,19 @@ public final class AttendanceHistory {
     public enum WorkStatus { AVAILABLE, PENDING, STALE, ABSENT }
 
     public record Period(LocalDate today, LocalDate from, LocalDate to, boolean missingOnly, List<Row> rows) { }
+    public record EffectiveLeave(String leavePart, String companyLeaveName) { }
     public record Row(LocalDate workDate, ScheduleKind scheduleKind, LocalTime startTime, LocalTime endTime,
             Instant inAt, Instant outAt, RecordStatus recordStatus, boolean corrected, boolean pendingCorrection,
             WorkStatus workStatus, Long actualWorkMillis, boolean correctionSuggested, String workMode,
-            String attendanceLabel) { }
+            String attendanceLabel, List<EffectiveLeave> effectiveLeave) { }
 
     public static Row row(DaySnapshot day, LocalDate today, boolean employed, double approvedLeaveDays,
             boolean pendingCorrection, boolean pendingWork, boolean staleWork, Long actualWorkMillis, boolean correctionSuggested,
-            Attendance attendance, Instant now) {
+            Attendance attendance, Instant now, List<EffectiveLeave> effectiveLeave) {
         LocalDate date = day.workDate();
         if (!employed) {
             return new Row(date, ScheduleKind.OUTSIDE_EMPLOYMENT, null, null, null, null,
-                    RecordStatus.NONE, false, false, WorkStatus.ABSENT, null, false, null, null);
+                    RecordStatus.NONE, false, false, WorkStatus.ABSENT, null, false, null, null, List.of());
         }
         var schedule = day.schedule();
         var scheduleKind = scheduleKind(day, approvedLeaveDays >= 1);
@@ -57,7 +58,7 @@ public final class AttendanceHistory {
         String workMode = schedule == null ? null : schedule.workMode();
         if (date.isAfter(today)) {
             return new Row(date, scheduleKind, start, end, null, null, RecordStatus.NONE, false, false,
-                    WorkStatus.ABSENT, null, false, workMode, null);
+                    WorkStatus.ABSENT, null, false, workMode, null, effectiveLeave);
         }
         var events = day.effectiveEvents();
         Instant in = uniqueTime(events.stream().filter(event -> event.kind().equals("IN")).toList());
@@ -69,7 +70,7 @@ public final class AttendanceHistory {
         String label = label(day, today, approvedLeaveDays, pendingCorrection, attendance, now);
         return new Row(date, scheduleKind, start, end,
                 invalid ? null : in, invalid ? null : out, recordStatus, !events.equals(day.events()), pendingCorrection,
-                workStatus, actualWorkMillis, correctionSuggested, workMode, label);
+                workStatus, actualWorkMillis, correctionSuggested, workMode, label, effectiveLeave);
     }
 
     /**

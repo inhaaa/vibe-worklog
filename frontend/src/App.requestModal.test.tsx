@@ -59,11 +59,11 @@ afterEach(() => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks(); vi.unstub
 async function open(fetcher: ReturnType<typeof vi.fn<typeof fetch>>) {
   vi.stubGlobal('fetch', fetcher);
   render(<App initial={envelope()} />);
-  const search = screen.getByRole('searchbox',{name:'현재 페이지 신청 검색'}) as HTMLInputElement;
-  fireEvent.change(search,{target:{value:'검색 유지'}});
+  const status = screen.getByRole('combobox',{name:'상태'}) as HTMLSelectElement;
+  fireEvent.change(status,{target:{value:'PENDING'}});
   const trigger = screen.getByRole('button',{name:'신청'});
   trigger.focus(); fireEvent.click(trigger);
-  return { dialog:await screen.findByRole('dialog',{name:'근태 신청'}), search, trigger };
+  return { dialog:await screen.findByRole('dialog',{name:'근태 신청'}), status, trigger };
 }
 describe('신청 공통 모달 통합', () => {
   it('누락 배지로 이동하면 정정 유형이 선택되고 그 날짜를 열며 뒤로 가면 출퇴근 기간을 복원한다', async () => {
@@ -145,7 +145,7 @@ describe('신청 공통 모달 통합', () => {
 
   it('작성창을 하나만 열고 X로 닫으면 배경의 검색·URL·초점을 보존한다', async () => {
     const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(response(envelope(compose),'/me/requests/new?year=2026'));
-    const { dialog, search, trigger } = await open(fetcher);
+    const { dialog, status, trigger } = await open(fetcher);
     expect(screen.getAllByRole('dialog')).toHaveLength(1);
     expect(within(dialog).queryByRole('heading',{name:'내 신청 이력'})).toBeNull();
     expect(within(dialog).getByRole('region',{name:'결재선'})).toBeTruthy();
@@ -154,13 +154,13 @@ describe('신청 공통 모달 통합', () => {
     expect(within(dialog).getAllByRole('button',{name:'닫기'})).toHaveLength(1);
     expect(within(dialog).getByRole('button',{name:'신청 제출'}).closest('.wl-compose-actions')?.closest('form')).toBeTruthy();
     expect(document.activeElement).toBe(within(dialog).getByRole('heading',{name:'근태 신청'}));
-    expect(document.contains(search)).toBe(true);
-    expect(search.value).toBe('검색 유지');
+    expect(document.contains(status)).toBe(true);
+    expect(status.value).toBe('PENDING');
     fireEvent.click(dialog.querySelector<HTMLButtonElement>('.t-modal-close')!);
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     await waitFor(() => expect(location.pathname+location.search).toBe('/me/requests?year=2026'));
-    expect(screen.getByRole('searchbox',{name:'현재 페이지 신청 검색'})).toBe(search);
-    expect(search.value).toBe('검색 유지');
+    expect(screen.getByRole('combobox',{name:'상태'})).toBe(status);
+    expect(status.value).toBe('PENDING');
     expect(document.activeElement).toBe(trigger);
     expect(fetcher).toHaveBeenCalledTimes(1);
   });
@@ -239,7 +239,7 @@ describe('신청 공통 모달 통합', () => {
     const next = { ...compose, kind:'ATTENDANCE_CORRECTION' as const };
     const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(response(envelope(compose),'/me/requests/new?year=2026'))
       .mockResolvedValueOnce(response(envelope(next,{},'근무일 자료를 확인해 주세요.'),'/me/requests/new?year=2026&mode=MODAL&kind=ATTENDANCE_CORRECTION&date=2026-11-04',422));
-    const { dialog, search } = await open(fetcher);
+    const { dialog, status } = await open(fetcher);
     fireEvent.click(within(dialog).getByRole('button',{name:'유형 변경'}));
     fireEvent.click(within(dialog).getByRole('radio',{name:/출퇴근·휴게 정정/}));
     fireEvent.click(within(dialog).getByRole('button',{name:'내용 작성으로'}));
@@ -247,8 +247,8 @@ describe('신청 공통 모달 통합', () => {
     expect(error.textContent).toBe('근무일 자료를 확인해 주세요.');
     expect(screen.getAllByRole('dialog')).toHaveLength(1);
     expect(within(screen.getByRole('main')).queryByRole('alert')).toBeNull();
-    expect(document.contains(search)).toBe(true);
-    expect(search.value).toBe('검색 유지');
+    expect(document.contains(status)).toBe(true);
+    expect(status.value).toBe('PENDING');
     expect(document.activeElement).toBe(error);
     expect(new URL(String(fetcher.mock.calls[1][0])).searchParams.get('mode')).toBe('MODAL');
   });

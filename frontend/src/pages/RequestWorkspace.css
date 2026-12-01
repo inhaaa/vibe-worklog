@@ -17,8 +17,6 @@
 #tna-app .t-annual-page .t-annual-filters .t-input, #tna-app .t-annual-page .t-annual-filters .t-select { width:100%; min-width:0; box-sizing:border-box; }
 #tna-app .t-request-list-head { display:flex; gap:20px; justify-content:space-between; align-items:center; margin-bottom:20px; }
 #tna-app .t-request-list-head h2 { margin:0 0 var(--space-xs); }
-#tna-app .t-request-list-search { display:grid; gap:var(--space-xs); min-width:220px; color:var(--t-muted); font-size:14px; }
-#tna-app .t-request-list-search .t-input { width:100%; min-width:0; box-sizing:border-box; }
 #tna-app .t-request-status { display: inline-flex; padding:var(--space-2xs) var(--space-xs); border-radius: 4px; color: var(--t-muted); background: var(--t-canvas); font-size: 14px; font-weight: 600; white-space: nowrap; }
 #tna-app .t-request-status-pending { color:var(--t-amber); background:var(--t-amber-soft); }
 #tna-app .t-request-status-approved { color:var(--t-green); background:var(--t-green-soft); }
@@ -173,7 +171,6 @@
   #tna-app .t-annual-page .t-annual-metrics strong { font-size:22px; }
   #tna-app .t-annual-page .t-annual-filters { grid-template-columns:repeat(2,minmax(0,1fr)); padding:var(--space-md); }
   #tna-app .t-annual-page .t-annual-filters .t-btn { width:auto; }
-  #tna-app .t-request-list-search { min-width:0; }
   #tna-app .t-request-dialog { width:calc(100% - 16px); max-height:calc(100dvh - 16px); padding:var(--space-lg) var(--space-md); border-radius:8px; }
   #tna-app .t-request-success { align-items:flex-start; flex-wrap:wrap; padding:20px; gap:var(--space-sm); }
   #tna-app .t-request-success > div { flex:1; min-width:0; }

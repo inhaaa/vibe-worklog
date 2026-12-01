@@ -35,9 +35,7 @@ describe('연도별 본인 현황과 모달 신청',()=>{
   }
   expect(cards.getByRole('link',{name:'출퇴근 정정'}).textContent).toContain('출퇴근 누락·시각 정정');
   expect(cards.getAllByRole('link').every(card=>card.hasAttribute('data-application-kind'))).toBe(true);
-  const balance=view.getByRole('region',{name:'연차 현황'});
-  expect(within(balance).getByText('표시할 연차 내역이 없습니다.')).toBeTruthy();
-  expect(balance.compareDocumentPosition(cards.getByRole('link',{name:'휴가'})) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(view.queryByRole('region',{name:'연차 현황'})).toBeNull();
   expect(view.queryByRole('table',{name:/신청 이력/})).toBeNull();
   expect(view.queryByRole('link',{name:/신청서 작성/})).toBeNull();
  });
@@ -60,7 +58,7 @@ describe('연도별 본인 현황과 모달 신청',()=>{
   const filter=view.getByRole('search',{name:'연도별 근태 조회'}) as HTMLFormElement;
   expect(new FormData(filter).get('submittedYear')).toBe('2026');
   expect(new FormData(filter).get('formCode')).toBe('E01');
-  const year=within(filter).getByRole('combobox',{name:'조회 연도'});
+  const year=within(filter).getByRole('combobox',{name:'조회년도'});
   expect(within(year).getAllByRole('option').map(option=>option.textContent)).toEqual(['2026년','2024년']);
   expect(view.getByRole('link',{name:'다음'}).getAttribute('href')).toContain('submittedYear=2026');
   expect(within(filter).getByRole('option',{name:'E01 · 사외 근무 신청서'})).toBeTruthy();
@@ -419,11 +417,11 @@ describe('연도별 본인 현황과 모달 신청',()=>{
   expect(view.queryByRole('button',{name:'신청 제출'})).toBeNull();
   expect(new FormData(view.container.querySelector('form[action="/me/requests/correction"]')!).get('commandId')).toBe('correction-command');
  });
- it('현재 페이지 검색은 이력만 좁히며 연간 요약과 서버 필터를 바꾸지 않는다',()=>{
+ it('내 신청 이력에서 현재 페이지 검색을 제거하고 서버 필터와 이력을 유지한다',()=>{
   const view=render(<App initial={envelope({requests:[request,{...request,id:'correction-1',kind:'ATTENDANCE_CORRECTION',reason:'퇴근 누락'}],hasNext:true})}/>);
-  fireEvent.change(view.getByRole('searchbox',{name:'현재 페이지 신청 검색'}),{target:{value:'퇴근 누락'}});
+  expect(view.queryByRole('searchbox',{name:'현재 페이지 신청 검색'})).toBeNull();
   const board=view.getByRole('region',{name:'내 대상 신청 이력'});
-  expect(within(board).queryByRole('link',{name:'종일 연차 상세'})).toBeNull();
+  expect(within(board).getByRole('link',{name:'종일 연차 상세'})).toBeTruthy();
   expect(within(board).getByRole('link',{name:'출퇴근·휴게 정정 상세'})).toBeTruthy();
   expect(within(board).queryByText('퇴근 누락')).toBeNull();
   expect(view.getByText('3일')).toBeTruthy();
@@ -431,7 +429,7 @@ describe('연도별 본인 현황과 모달 신청',()=>{
   expect(view.getByRole('navigation',{name:'내 신청 페이지'}).querySelector('a')?.getAttribute('href')).toContain('year=2026');
  });
  it('이력 표는 신청 정보와 현재 상태를 한 줄에 표시한다',()=>{
-  const columns=['신청 유형','대상','시작일','종료일','일수','결재자','상태','상세'];
+  const columns=['신청 유형','대상','시작일','종료일','일수','결재자','상태','상세','재신청'];
   const view=render(<App initial={envelope({
    requests:[{...request,toDate:request.fromDate,quantityDays:1,status:'APPROVED',effectStatus:'EFFECTIVE',reason:'상세에서 확인할 사유'},
     {...request,id:'canceled',status:'APPROVED',effectStatus:'CANCELED'},
@@ -441,10 +439,10 @@ describe('연도별 본인 현황과 모달 신청',()=>{
   const own=within(view.getByRole('region',{name:'내 대상 신청 이력'}));
   expect(own.getAllByRole('columnheader').map(cell=>cell.textContent)).toEqual(columns);
   expect(own.getAllByRole('cell').map(cell=>cell.textContent?.trim())).toEqual([
-   '종일 연차','합성 직원','2026-11-01','2026-11-01','1일','합성 조직장','승인','',
-   '종일 연차','합성 직원','2026-11-01','2026-11-02','2일','합성 조직장','취소 완료','',
-   '출퇴근·휴게 정정','합성 직원','2026-11-01','2026-11-01','—','합성 조직장','후속 정정으로 대체','',
-   '오전 반차','합성 직원','2026-11-01','2026-11-01','0.5일','합성 조직장','결재 대기 · 2/3단계','',
+   '종일 연차','합성 직원','2026-11-01','2026-11-01','1일','합성 조직장','승인','','',
+   '종일 연차','합성 직원','2026-11-01','2026-11-02','2일','합성 조직장','취소 완료','','',
+   '출퇴근·휴게 정정','합성 직원','2026-11-01','2026-11-01','—','합성 조직장','후속 정정으로 대체','','',
+   '오전 반차','합성 직원','2026-11-01','2026-11-01','0.5일','합성 조직장','결재 대기 · 2/3단계','','',
   ]);
   expect(own.getByRole('table').closest('.t-sheet-compact')).toBeTruthy();
   expect(own.queryByRole('navigation',{name:'내 신청 페이지'})).toBeNull();
@@ -529,8 +527,8 @@ describe('연도별 본인 현황과 모달 신청',()=>{
   ]);
   expect(view.getByRole('button',{name:'신청'}).getAttribute('href')).toContain('/me/requests/apply?year=2026');
   expect(view.container.querySelector('form[action="/me/requests/leave"]')).toBeNull();
-  expect(view.getByLabelText('조회 연도')).toBeTruthy();
-  expect(view.getByText('적용 연도를 확인할 연차 내역이 1건 있습니다.')).toBeTruthy();
+  expect(view.getByLabelText('조회년도')).toBeTruthy();
+  expect(view.queryByText(/적용 연도를 확인할 연차 내역/)).toBeNull();
   const text=view.container.textContent??'';
   for(const hidden of['기준 시각','목록 필터와 무관한','선택 연도 · 오늘까지 유효한 승인','조회 시점 오늘','대기는 예약·차감하지 않음',
     '본인 대상의 원신청 기간·일수입니다','귀속연도 잔액은 현재 원장 잔액입니다','신청 건수와 휴가 DAY는','오늘 이후 · 승인 시 이미 차감','자동 발생량·연초 잔여가 아님','확인 묶음의 현재 잔액','귀속 확인 자료의 부분합',' DAY'])
@@ -559,15 +557,19 @@ describe('연도별 본인 현황과 모달 신청',()=>{
   const apply=render(<AnnualRequestPage {...initial} data={{...initial.data,applicationHub:true,applicationKind:'LEAVE_DAY'}} reload={()=>{}}/>);
   const balance=apply.getByRole('region',{name:'연차 현황'});
   const types=apply.getByRole('navigation',{name:'신청 유형'});
-  expect(balance.compareDocumentPosition(types) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(types.compareDocumentPosition(balance) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  const history=apply.getByRole('region',{name:'휴가 신청 이력'});
+  expect(balance.compareDocumentPosition(history) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  const write=within(history).getByRole('link',{name:'휴가 신청서 작성'});
+  expect(write.classList.contains('t-application-write-compact')).toBe(true);
   const lists=[...balance.querySelectorAll('dl')];
   const fields=(list:HTMLDListElement)=>[...list.querySelectorAll('dt')].map(label=>[label.textContent,label.nextElementSibling?.textContent]);
   expect(fields(lists[0])).toEqual([
-   ['기준 연도','2025년'],['사용 기준 시작일','2026-01-01'],['사용 기준 종료일','2026-12-31'],
+   ['기준년도','2025년'],['사용기준 시작일','2026-01-01'],['사용기준 종료일','2026-12-31'],
    ['발생 일수','8.5일'],['이월 일수','0일'],['사용 일수','2일'],['현재 잔여 일수','3.5일'],
   ]);
   expect(fields(lists[1])).toEqual([
-   ['기준 연도','미확인'],['사용 기준 시작일','2026-02-01'],['사용 기준 종료일','종료 없음'],
+   ['기준년도','미확인'],['사용기준 시작일','2026-02-01'],['사용기준 종료일','종료 없음'],
    ['발생 일수','—'],['이월 일수','—'],['사용 일수','—'],['현재 잔여 일수','2일'],
   ]);
   expect(within(balance).getAllByTitle('등록 자료 없음')).toHaveLength(3);
@@ -581,7 +583,7 @@ describe('연도별 본인 현황과 모달 신청',()=>{
   const fetcher=vi.fn<typeof fetch>().mockResolvedValue(response({...next,data:{...next.data,...application}}));
   vi.stubGlobal('fetch',fetcher);
   const view=render(<App initial={{...initial,data:{...initial.data,...application}}}/>);
-  const year=within(view.getByRole('region',{name:'연차 현황'})).getByRole('combobox',{name:'조회 연도'}) as HTMLSelectElement;
+  const year=within(view.getByRole('region',{name:'연차 현황'})).getByRole('combobox',{name:'조회년도'}) as HTMLSelectElement;
   expect(within(year).getAllByRole('option').map(option=>option.textContent)).toEqual(['2026년','2025년','2024년','2021년']);
   expect(year.value).toBe('2024');
   fireEvent.change(year,{target:{value:'2021'}});
@@ -714,7 +716,10 @@ describe('연도별 본인 현황과 모달 신청',()=>{
   expect(links[0].textContent).toBe('');
   expect(links[0].querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
   expect(links[0].getAttribute('href')).toContain('year=2026');expect(links[0].getAttribute('href')).toContain('predecessorRequestId=request-1');
-  expect(within(links[0].closest('td')!).getByRole('link',{name:'종일 연차 상세'})).toBeTruthy();
+  const row=links[0].closest('tr')!;
+  const cells=within(row).getAllByRole('cell');
+  expect(links[0].closest('td')).toBe(cells.at(-1));
+  expect(within(cells.at(-2)!).getByRole('link',{name:'종일 연차 상세'})).toBeTruthy();
  });
  it('native dialog 미지원 환경에는 같은 일반 작성 폼을 표시한다',()=>{
   Object.defineProperty(HTMLDialogElement.prototype,'showModal',{configurable:true,value:undefined});

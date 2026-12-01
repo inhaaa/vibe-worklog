@@ -128,10 +128,12 @@ public final class WorktimeService {
                 boolean past = date.isBefore(range.today()) || day.effectiveEvents().stream().anyMatch(event -> event.kind().equals("OUT"));
                 boolean suggest = !closed && past && day.confirmation() == null && correctionEligible(day, in.day(), view.employed(), range.today())
                         && !clocks.canConfirm(day);
+                var leave = in.leaveEffects().stream()
+                        .map(effect -> new AttendanceHistory.EffectiveLeave(effect.leavePart(), effect.companyLeaveName())).toList();
                 rows.add(AttendanceHistory.row(day, range.today(), view.employed(), view.approvedLeaveDays(),
                         in.day().pendingCorrection(), view.pending(), saved != null && !view.current(),
                         view.current() ? view.result().actualWorkMillis() : null, suggest,
-                        view.current() ? view.result().attendance() : WorktimeCalculator.Attendance.NONE, clock.instant()));
+                        view.current() ? view.result().attendance() : WorktimeCalculator.Attendance.NONE, clock.instant(), leave));
             }
             return List.copyOf(rows);
         });
@@ -712,7 +714,7 @@ public final class WorktimeService {
         String source=source(snapshot,employee.joinedOn(),employee.leftOn(),policy==null?null:policy.id(),
                 assessment==null?null:assessment.id(),leave,pending);
         var context=new AttendanceContext(date.isBefore(LocalDate.now(clock.withZone(SEOUL))),WorktimeMapper.LeaveEffect.part(effects));
-        return new Input(snapshot,policy,assessment,leave,pending,day,source,context);
+        return new Input(snapshot,policy,assessment,leave,pending,day,source,context,effects);
     }
 
     static String source(ClockData.DaySnapshot snapshot,LocalDate joinedOn,LocalDate leftOn,UUID policyId,
@@ -788,5 +790,5 @@ public final class WorktimeService {
     private static LocalDate exclusive(LocalDate to) {return to==null?null:to.plusDays(1);}
     private static void changed(int count) {if(count!=1)throw OrgException.conflict("입력 또는 결과가 변경되었습니다. 다시 집계해 주세요.");}
     private record Input(ClockData.DaySnapshot clock,PolicyReview policy,AssessmentReview assessment,List<String> leave,
-                         List<String> pending,DayInput day,String source,AttendanceContext context) { }
+                         List<String> pending,DayInput day,String source,AttendanceContext context,List<WorktimeMapper.LeaveEffect> leaveEffects) { }
 }

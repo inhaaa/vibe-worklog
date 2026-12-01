@@ -4,6 +4,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
+import kr.tna.request.LeaveWorkflowMapper;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
@@ -12,17 +13,20 @@ import org.apache.ibatis.annotations.Update;
 @Mapper
 public interface NotificationMapper {
     record Stored(UUID id, UUID requestId, String kind, String requestKind, String typeName, String requesterName,
-            LocalDate fromDate, LocalDate toDate, Instant createdAt, boolean read) { }
+            LocalDate fromDate, LocalDate toDate, String formName, Instant submittedAt, Instant createdAt, boolean read) { }
     record Pending(UUID id, String kind, int mailAttempts, String email, UUID requestId, String requestKind, String typeName,
             LocalDate fromDate, LocalDate toDate, String requesterName, String companyName, String eventReason) { }
 
     String STORED = """
             SELECT n.id, n.request_id, n.kind, r.kind AS request_kind, atv.name AS type_name, e.display_name AS requester_name,
-              r.from_date, r.to_date, n.created_at, (n.read_at IS NOT NULL) AS read
+              r.from_date, r.to_date,
+            """ + LeaveWorkflowMapper.REQUEST_FORM_NAME + " AS form_name,\n" + """
+              r.submitted_at, n.created_at, (n.read_at IS NOT NULL) AS read
             FROM tna.notification n
             JOIN tna.approval_request r ON r.tenant_id=n.tenant_id AND r.id=n.request_id
             JOIN tna.employee e ON e.tenant_id=r.tenant_id AND e.id=r.target_employee_id
             LEFT JOIN tna.attendance_type_version atv ON atv.tenant_id=r.tenant_id AND atv.id=r.attendance_type_version_id
+            LEFT JOIN tna.request_form_version fv ON fv.tenant_id=r.tenant_id AND fv.id=r.form_version_id
             """;
 
     @Select(STORED + " WHERE n.tenant_id=#{tenantId} AND n.recipient_employee_id=#{employeeId} ORDER BY n.created_at DESC, n.id DESC LIMIT 100")

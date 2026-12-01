@@ -17,6 +17,7 @@ it('연간 요약 표의 각 값은 모바일에서도 열 이름과 표 의미�
       unknownBucketCount: 0, attributionPartial: false, types: [], requests: [], authoredRequests: [],
       attributionBuckets: [{ bucketId: 'bucket-1', classificationStatus: 'CONFIRMED', entitlementYear: 2026,
         usableFrom: '2026-01-01', usableTo: '2026-12-31', balanceDays: 9, availableDays: 9,
+        accruedDays: 12.5, carriedDays: 1, usedDays: 4, otherMovementDays: -0.5,
         availability: 'CURRENT', basis: '합성 등록 근거' }],
       summaries: [{ typeId: 'type-1', kind: 'LEAVE_DAY', name: '연차', requestCount: 6,
         pendingCount: 1, approvedCount: 3, rejectedCount: 1, withdrawnCount: 1,
@@ -35,9 +36,14 @@ it('연간 요약 표의 각 값은 모바일에서도 열 이름과 표 의미�
     expect(cells).toHaveLength(headers.length);
     expect(headers.every(header => header.getAttribute('scope') === 'col')).toBe(true);
   }
-  expect(within(view.getByRole('table', { name: '연차 잔여 내역' })).getByText('2026년')).toBeTruthy();
-  expect(view.getByText('합성 등록 근거')).toBeTruthy();
-  expect(within(view.getByRole('table', { name: '연차 잔여 내역' })).getAllByText('9일')).toHaveLength(2);
+  const balance = within(view.getByRole('table', { name: '연차 잔여 내역' }));
+  expect(balance.getAllByRole('columnheader').map(header => header.textContent)).toEqual([
+    '기준년도', '사용기준 시작일', '사용기준 종료일', '발생 일수', '이월 일수', '사용 일수', '기타 변동', '현재 잔여 일수',
+  ]);
+  expect(balance.getAllByRole('cell').map(cell => cell.textContent)).toEqual([
+    '2026년', '2026-01-01', '2026-12-31', '12.5일', '1일', '4일', '-0.5일', '9일',
+  ]);
+  expect(view.queryByText('합성 등록 근거')).toBeNull();
   expect(view.queryByText('등록·부여·이월·조정')).toBeNull();
   expect(view.queryByText('연도별 연차 잔여')).toBeNull();
   expect(within(view.getByRole('table', { name: '유형별 연간 신청' })).getByText('사용 3 / 예정 2 / 대기 1')).toBeTruthy();

@@ -69,7 +69,7 @@ public final class WorkspaceQueries {
             var data = readDays(actor, month.atDay(1).datesUntil(month.atEndOfMonth().plusDays(1)).toList(), today, selected);
             var selectedDay = data.days().stream().filter(DayView::selected).findFirst().orElseThrow();
             return new MonthView(month, selected, data.days(),
-                    IntStream.range(0, month.atDay(1).getDayOfWeek().getValue() - 1).boxed().toList(),
+                    IntStream.range(0, month.atDay(1).getDayOfWeek().getValue() % 7).boxed().toList(),
                     month.equals(YearMonth.of(1, 1)) ? null : month.minusMonths(1),
                     month.equals(YearMonth.of(9999, 12)) ? null : month.plusMonths(1),
                     selectedDay, schedules.day(actor.tenantId(), selectedDay.snapshot().scheduleVersionId(), selected.getDayOfWeek().getValue()));

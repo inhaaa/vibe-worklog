@@ -24,7 +24,8 @@
   color: var(--g700);
   font-size: 12px;
 }
-.t-application-leave-header .t-select { width: auto; min-height: 32px; }
+.t-application-leave-header select.t-select, .t-annual-filters #annual-year { padding-inline-end: 32px; }
+.t-application-leave-header select.t-select { width: auto; min-inline-size: 104px; min-height: 32px; }
 .t-application-leave-body { padding: 14px 16px; }
 .t-application-leave dl {
   display: grid;
@@ -41,10 +42,10 @@
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
-.t-application-leave .t-application-leave-remaining dd { color: var(--ev-leave-ink); }
+.t-application-leave dl > div:last-child dd { color: var(--ev-leave-ink); }
 .t-application-leave p { margin: 0; }
 @media (max-width: 600px), (pointer: coarse) {
-  .t-application-leave-header .t-select { min-height: 44px; font-size: 16px; }
+  .t-application-leave-header select.t-select, .t-annual-filters #annual-year { min-height: 44px; font-size: 16px; }
 }
 .t-application-cards {
   display: grid;
@@ -124,6 +125,10 @@
 .t-application-history-head h2 { margin: 0; }
 .t-application-write { margin-inline-start: auto; }
 .t-application-write svg { width: 16px; height: 16px; flex: none; }
+.t-application-write-compact { min-height: 30px; padding: 0 10px; font-size: 13px; }
+@media (max-width: 600px), (pointer: coarse) {
+  .t-application-write-compact { min-height: 44px; }
+}
 @media (max-width: 720px) {
   .t-application-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }

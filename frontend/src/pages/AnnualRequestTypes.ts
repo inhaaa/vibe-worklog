@@ -12,7 +12,7 @@ export interface LeaveTypeOption {
   unit: 'DAY' | 'DAY_HALF'; payKind: 'PAID' | 'UNPAID' | 'UNSPECIFIED'; deductionRule: 'LEAVE_DAY' | 'NONE';
 }
 export interface TypeSummary { typeId: string; code: string; name: string; kind: string; requestCount: number; pendingCount: number; approvedCount: number; rejectedCount: number; withdrawnCount: number; usedDays: number; plannedDays: number; pendingDays: number }
-export interface BucketYear { bucketId: string; entitlementYear: number | null; classificationStatus: string; basis: string | null; usableFrom: string; usableTo: string | null; balanceDays: number; availableDays: number; openingAdjustmentDays: number; availability: string; accruedDays?: number | null; carriedDays?: number | null; usedDays?: number | null }
+export interface BucketYear { bucketId: string; entitlementYear: number | null; classificationStatus: string; basis: string | null; usableFrom: string; usableTo: string | null; balanceDays: number; availableDays: number; openingAdjustmentDays: number; availability: string; accruedDays?: number | null; carriedDays?: number | null; usedDays?: number | null; otherMovementDays?: number | null }
 export interface AnnualView {
   year: number; today: string; asOf: string; typeId: string | null; status: string; page: number; hasNext: boolean;
   authoredPage: number; authoredHasNext: boolean; coverage: string; usedDays: number; plannedDays: number; pendingDays: number;

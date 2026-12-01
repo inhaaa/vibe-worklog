@@ -168,7 +168,8 @@ public interface WorktimeMapper extends ClosedAttendanceMonths {
         @Param("revision") int revision,@Param("from") LocalDate from,@Param("to") LocalDate to,
         @Param("reviewed") boolean reviewed,@Param("basis") String basis,@Param("actorId") UUID actorId);
     @Select("""
-        SELECT f.id::text AS id,d.quantity_days,v.recognition_rule,v.pay_kind,d.leave_part
+        SELECT f.id::text AS id,d.quantity_days,v.recognition_rule,v.pay_kind,d.leave_part,
+               CASE WHEN v.recognition_rule='COMPANY_LEAVE' THEN v.name END AS company_leave_name
         FROM tna.request_effect f
         JOIN tna.approval_request r ON r.tenant_id=f.tenant_id AND r.id=f.request_id
         JOIN tna.leave_request_day d ON d.tenant_id=r.tenant_id AND d.request_id=r.id
@@ -177,7 +178,7 @@ public interface WorktimeMapper extends ClosedAttendanceMonths {
           AND r.status='APPROVED' AND d.leave_date=#{date} AND d.quantity_days>0 ORDER BY f.id
         """)
     List<LeaveEffect> leaveEffects(@Param("tenantId") UUID tenantId,@Param("employeeId") UUID employeeId,@Param("date") LocalDate date);
-    record LeaveEffect(String id, double quantityDays, String recognitionRule, String payKind, String leavePart) {
+    record LeaveEffect(String id, double quantityDays, String recognitionRule, String payKind, String leavePart, String companyLeaveName) {
         /** FULL 또는 합계 1일 이상이면 FULL, 반차 하나면 AM/PM, 없으면 null. */
         public static String part(List<LeaveEffect> effects) {
             if (effects.isEmpty()) return null;

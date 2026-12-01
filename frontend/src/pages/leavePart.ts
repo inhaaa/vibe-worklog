@@ -6,6 +6,22 @@ export const leavePartNames = {
 
 export type LeavePart = keyof typeof leavePartNames;
 
+export interface EffectiveLeave {
+  leavePart?: LeavePart | null;
+  companyLeaveName?: string | null;
+}
+
+export function calendarLeaveSummary(leaves: readonly EffectiveLeave[]) {
+  const names = leaves.map(({ leavePart, companyLeaveName }) => {
+    if (companyLeaveName) {
+      const part = leavePart === 'AM' ? ' · 오전' : leavePart === 'PM' ? ' · 오후' : '';
+      return companyLeaveName + part;
+    }
+    return leavePart === 'AM' || leavePart === 'PM' ? leavePartNames[leavePart] : '연차';
+  });
+  return [...new Set(names)].join(' · ');
+}
+
 export const outsideWorkNames: Record<string, string> = { FIELD: '외근', BUSINESS_TRIP: '출장', REMOTE: '재택' };
 
 const otherRequests: Record<string, string> = {

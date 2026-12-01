@@ -298,8 +298,6 @@ dl.wl-form-table dd { min-width: 0; margin: 0; padding: 9px 12px; border-bottom:
 }
 .wl-view-details:hover { background: var(--g100); color: var(--g900); }
 .wl-view-details svg { width: 17px; height: 17px; }
-.wl-detail-summary { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.wl-detail-summary > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 600px), (pointer: coarse) {
   .wl-view-details { width: 44px; height: 44px; }
 }

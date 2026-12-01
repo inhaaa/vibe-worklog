@@ -154,6 +154,11 @@ class AttendanceTypeWorkflowIT {
         approve(request);
         assertEquals(1,count("request_effect"));assertEquals(1,count("leave_ledger"));
         assertEquals(20,balance());
+        var historical = get("/me/attendance").with(client).param("view", "period")
+                .param("from",date.toString()).param("to",date.toString());
+        mvc.perform(historical).andExpect(status().isOk())
+                .andExpect(ReactPageAssertions.data("/attendancePeriod/rows/0/effectiveLeave/0/companyLeaveName", "경조휴가"))
+                .andExpect(ReactPageAssertions.data("/attendancePeriod/rows/0/effectiveLeave/0/leavePart", "AM"));
         long afterApproval=inputRevision();
         assertTrue(afterApproval>0);
         UUID cancel=flow.requestCancellation(worker,request,new CancelForm(false,1L,"행사 취소",UUID.randomUUID()));
@@ -163,6 +168,8 @@ class AttendanceTypeWorkflowIT {
         flow.decide(approver,cancel,decision);flow.decide(approver,cancel,decision);
         assertEquals("CANCELED",flow.get(worker,request).request().effectStatus());
         assertEquals(afterApproval+1,inputRevision());assertEquals(1,count("leave_ledger"));assertEquals(20,balance());
+        mvc.perform(historical).andExpect(status().isOk()).andExpect(result -> assertEquals(0,
+                ReactPageAssertions.envelope(result).at("/data/attendancePeriod/rows/0/effectiveLeave").size()));
     }
 
     @Test void companyDeductionRequiresOwnBucketAndDebitsOnceRegardlessOfPayKind() {

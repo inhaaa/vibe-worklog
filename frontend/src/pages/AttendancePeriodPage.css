@@ -37,8 +37,11 @@
 }
 
 .attendance-period-status > a.t-tag {
-  text-decoration: underline;
-  text-underline-offset: .15em;
+  text-decoration: none;
+}
+
+.attendance-period-status > a.t-tag:hover {
+  box-shadow: inset 0 0 0 1px currentColor;
 }
 
 .attendance-period-status > a.t-tag:focus-visible {

@@ -1039,7 +1039,7 @@ describe('React 앱 탐색과 제출', () => {
         fireEvent.submit(form);
         const postSignal = fetcher.mock.calls[0][1]?.signal;
         if (action === '일반 링크')
-          fireEvent.click(screen.getByRole('link', { name: '내 근무 일정 →' }));
+          fireEvent.click(screen.getByRole('link', { name: '근태캘린더 열기' }));
         else if (action === '상태 새로 고침') {
           fireEvent.click(screen.getByText('환경 정보'));
           fireEvent.click(screen.getByRole('button', { name: '상태 새로 고침', hidden: true }));

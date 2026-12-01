@@ -28,25 +28,30 @@ it('예정 일정과 기록 상태에 각각 업무 의미를 유지하는 배�
   type Row = AttendancePeriod['rows'][number];
   const examples = [
     { day: '2026-11-14', schedule: 'WORKDAY', scheduleText: '09:00 ~ 18:00', kind: 'work', status: 'INVALID', statusText: '확인 필요', statusClass: 't-tag amber' },
-    { day: '2026-11-15', schedule: 'HOLIDAY', scheduleText: '휴일', kind: 'off', status: 'NONE', statusText: '기록 없음', statusClass: 't-tag' },
-    { day: '2026-11-16', schedule: 'APPROVED_LEAVE', scheduleText: '승인 휴가', kind: 'leave', status: 'NONE', statusText: '기록 없음', statusClass: 't-tag' },
+    { day: '2026-11-15', schedule: 'NON_WORKDAY', scheduleText: '휴일', kind: 'off', status: 'NONE', statusText: '기록 없음', statusClass: 't-tag' },
+    { day: '2026-11-16', schedule: 'APPROVED_LEAVE', scheduleText: '연차', kind: 'leave', status: 'NONE', statusText: '기록 없음', statusClass: 't-tag', leave: [{ leavePart:'FULL' }] },
     { day: '2026-11-17', schedule: 'CALENDAR_UNKNOWN', scheduleText: '캘린더 미확인', kind: 'unknown', status: 'NONE', statusText: '기록 없음', statusClass: 't-tag' },
     { day: '2026-11-18', schedule: 'WORKDAY', scheduleText: '09:00 ~ 18:00', kind: 'work', status: 'PRESENT', statusText: '출퇴근 기록 있음', statusClass: 't-tag green' },
     { day: '2026-11-19', schedule: 'WORKDAY', scheduleText: '09:00 ~ 18:00', kind: 'work', status: 'MISSING', statusText: '출퇴근 누락', statusClass: 't-tag amber' },
     { day: '2026-11-20', schedule: 'WORKDAY', scheduleText: '09:00 ~ 18:00', kind: 'work', status: 'IN_PROGRESS', statusText: '근무 중', statusClass: 't-tag blue' },
+    { day: '2026-11-21', schedule: 'WORKDAY', scheduleText: '오후 반차', kind: 'leave', status: 'MISSING', statusText: '출퇴근 누락', statusClass: 't-tag amber', leave: [{ leavePart:'PM' }] },
+    { day: '2026-11-22', schedule: 'WORKDAY', scheduleText: '반반차', kind: 'leave', status: 'PRESENT', statusText: '출퇴근 기록 있음', statusClass: 't-tag green', leave: [{ leavePart:'FULL', companyLeaveName:'반반차' }] },
+    { day: '2026-11-23', schedule: 'HOLIDAY', scheduleText: '휴일', kind: 'off', status: 'NONE', statusText: '기록 없음', statusClass: 't-tag' },
   ] as const;
   const rows: Row[] = examples.map(example => ({
     workDate: example.day, scheduleKind: example.schedule, startTime: '09:00', endTime: '18:00',
-    inAt: null, outAt: null, recordStatus: example.status, corrected: example.status === 'PRESENT', pendingCorrection: example.status === 'INVALID',
+    effectiveLeave: 'leave' in example ? [...example.leave] : [],
+    inAt: null, outAt: null, recordStatus: example.status, corrected: example.day === '2026-11-18', pendingCorrection: example.status === 'INVALID',
     workStatus: 'ABSENT', actualWorkMillis: null, correctionSuggested: false,
   }));
   render(<WorkflowPages page="clock/period" csrf={csrf} reload={() => {}} data={{ attendancePeriod: {
-    today: '2026-11-20', from: '2026-11-14', to: '2026-11-20', missingOnly: false, rows,
+    today: '2026-11-23', from: '2026-11-14', to: '2026-11-23', missingOnly: false, rows,
   } }} />);
   for (const example of examples) {
     const row = within(screen.getByRole('rowheader', { name: example.day }).closest('tr')!);
     expect(row.getByText(example.scheduleText).getAttribute('data-schedule-kind')).toBe(example.kind);
     expect(row.getByText(example.statusText).className).toBe(example.statusClass);
+    expect(row.queryByRole('link', { name:/정정 신청/ })).toBeNull();
   }
   expect(screen.getByText('정정 반영').className).toBe('t-tag blue');
   expect(screen.getByText('정정 대기').className).toBe('t-tag amber');

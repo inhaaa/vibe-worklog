@@ -19,13 +19,14 @@ const employee = ['EMPLOYEE'];
 const admin = ['ATTENDANCE_ADMIN'];
 const company = ['ATTENDANCE_ADMIN', 'COMPANY_REPRESENTATIVE'];
 export const requestApplicationTitle = '근태/근무 신청';
+export const attendanceCalendarTitle = '근태캘린더';
 const item = (id: string, label: string, href: string, roles: string[], ...pages: string[]): NavigationItem => ({ id, label, href, roles, pages });
 const navigation: NavigationGroup[] = [
   { id: 'mine', label: '내 업무', children: [
     { id: 'my-personnel', label: '인사정보', children: [item('profile', '내 정보', '/me/profile', employee, 'workspace/profile')] },
     { id: 'my-attendance', label: '근태관리', children: [
       item('attendance', '출퇴근 기록', '/me/attendance', employee, 'clock/history', 'clock/day', 'clock/period', 'today'),
-      item('schedule', '근무 일정', '/me/schedule', employee, 'workspace/schedule'),
+      item('schedule', attendanceCalendarTitle, '/me/schedule', employee, 'workspace/schedule'),
       item('worktime', '근로시간', '/me/worktime', employee, 'worktime/month'),
       item('attendance-follow-ups', '내 근태 보완 요청', '/me/attendance/follow-ups', employee, 'attendance/follow-ups'),
     ] },

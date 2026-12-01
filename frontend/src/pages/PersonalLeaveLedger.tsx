@@ -21,7 +21,7 @@ export function PersonalLeaveLedger({ ledger }: { ledger: PersonalLedger }) {
       <span><time dateTime={ledger.today}>{fmtDate(ledger.today)}</time> 기준</span>
     </section>
     <Form action="/me/leave-ledger" method="get" className="wl-querybar" role="search" aria-label="연차 내역 조회">
-      <div><Field label="조회 연도" name="year" type="number" min={1900} max={9998} value={ledger.year} required /></div>
+      <div><Field label="조회년도" name="year" type="number" min={1900} max={9998} value={ledger.year} required /></div>
       <div className="wl-querybar-actions"><button type="submit" className="t-btn wl-query-submit">조회</button></div>
     </Form>
     {ledger.exitReceipt && <ExitReceiptSummary receipt={ledger.exitReceipt} />}

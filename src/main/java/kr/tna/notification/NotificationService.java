@@ -1,5 +1,6 @@
 package kr.tna.notification;
 
+import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
@@ -11,8 +12,10 @@ import org.springframework.stereotype.Service;
 /** 로그인한 사원 본인의 알림만 읽고 바꾼다(설계 §4). */
 @Service
 public class NotificationService {
-    private static final DateTimeFormatter SEOUL = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm").withZone(ZoneId.of("Asia/Seoul"));
-    public record Row(UUID id, UUID requestId, String kind, String requesterName, String summary, String createdAt, boolean read) { }
+    private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
+    private static final DateTimeFormatter NOTIFICATION_TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm").withZone(SEOUL);
+    public record Row(UUID id, UUID requestId, String kind, String requesterName, String formName, LocalDate submittedDate,
+            String summary, String createdAt, boolean read) { }
 
     private final BusinessCommands business;
     private final NotificationMapper mapper;
@@ -23,8 +26,8 @@ public class NotificationService {
 
     public List<Row> list(TnaPrincipal actor) {
         return business.read(actor, () -> mapper.recent(actor.tenantId(), actor.employeeId()).stream()
-                .map(n -> new Row(n.id(), n.requestId(), n.kind(), n.requesterName(),
-                        NotificationText.summary(n.requestKind(), n.typeName(), n.fromDate(), n.toDate()), SEOUL.format(n.createdAt()), n.read()))
+                .map(n -> new Row(n.id(), n.requestId(), n.kind(), n.requesterName(), n.formName(), n.submittedAt().atZone(SEOUL).toLocalDate(),
+                        NotificationText.summary(n.requestKind(), n.typeName(), n.fromDate(), n.toDate()), NOTIFICATION_TIME.format(n.createdAt()), n.read()))
                 .toList());
     }
 

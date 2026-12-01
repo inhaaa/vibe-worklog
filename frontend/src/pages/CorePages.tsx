@@ -6,14 +6,15 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { AttendanceRecord } from './WorkflowPages';
 import { AttendanceTag } from './AttendancePeriodPage';
 import type { DaySnapshot } from './WorkflowTypes';
-import type { LeavePart } from './leavePart';
+import { calendarLeaveSummary, type EffectiveLeave } from './leavePart';
 import { Form, fmtDate, fmtTime, fmtDateTime } from '../ui';
 import { WorklogSheet, sheetColumn } from '../components/WorklogSheet';
 import { PageHeader } from '../components/PageHeader';
+import { attendanceCalendarTitle } from '../navigation';
 import './ScheduleCalendar.css';
 
 interface RequestItem {
-  request: { id: string; fromDate: string; toDate: string; kind?: string; leavePart?: LeavePart | null; companyLeaveName?: string | null };
+  request: { id: string; fromDate: string; toDate: string; kind?: string } & EffectiveLeave;
   kindLabel: string;
   statusLabel: string;
   tone: string;
@@ -54,7 +55,8 @@ interface Calendar {
     overtimeBreaks: {start: string; end: string}[]; overtimeMinutes: number;
   };
 }
-const weekdays = ['월', '화', '수', '목', '금', '토', '일'];
+const weekdays = ['일', '월', '화', '수', '목', '금', '토'];
+const weekdayOf = (date: string) => new Date(`${date}T00:00:00Z`).getUTCDay();
 export function StatusPanel() {
   return (
     <section id="setup-status" className="panel" aria-live="polite">
@@ -89,8 +91,8 @@ function Today({ data, reload }: PageProps) {
           <h1>{home.employee.employeeName}님의 하루</h1>
           <p className="t-muted">일정부터 기록까지, 오늘의 흐름을 한눈에 확인하세요.</p>
         </div>
-        <a className="t-btn secondary" href="/me/schedule" aria-label="내 근무 일정 →">
-          내 근무 일정
+        <a className="t-btn secondary" href="/me/schedule" aria-label={`${attendanceCalendarTitle} 열기`}>
+          {attendanceCalendarTitle}
         </a>
       </header>
       <div className="t-flow-layout">
@@ -210,14 +212,14 @@ function Today({ data, reload }: PageProps) {
           <a href="/me/schedule">전체 일정</a>
         </header>
         <div className="t-flow-days">
-          {home.week.map((entry, index) => (
+          {home.week.map(entry => (
             <a
               key={entry.snapshot.workDate}
               className={`t-flow-day ${entry.today ? 'today' : ''}`}
               aria-current={entry.today ? 'date' : undefined}
               href={`/me/schedule?month=${entry.snapshot.workDate.slice(0, 7)}&date=${entry.snapshot.workDate}`}
             >
-              <span>{weekdays[index]}</span>
+              <span>{weekdays[weekdayOf(entry.snapshot.workDate)]}</span>
               <time>{entry.snapshot.workDate.slice(5).replace('-', '.')}</time>
               {entry.today && <span>오늘</span>}
               <strong>{entry.scheduleText}</strong>
@@ -339,16 +341,13 @@ function Bar({ kind, className = '', children }: { kind: BarKind; className?: st
   </span>;
 }
 const shortDate = (date: string) =>
-  `${date.slice(5, 7)}.${date.slice(8, 10)} (${weekdays[(new Date(`${date}T00:00:00Z`).getUTCDay() + 6) % 7]})`;
+  `${date.slice(5, 7)}.${date.slice(8, 10)} (${weekdays[weekdayOf(date)]})`;
 
 const calendarRequestStatus = (item: RequestItem) => item.tone === 'amber' ? '결재 처리 중' : item.statusLabel;
-const calendarLeaveName = (item: RequestItem) =>
-  !item.request.companyLeaveName && item.kindLabel === '종일 연차' ? '연차' : item.kindLabel;
-
 function calendarPlan(entry: WorkspaceDay): { kind: BarKind; label: string } {
   const { dayKind, schedule } = entry.snapshot;
-  const leaveNames = new Set(entry.requests.filter(item => item.effectiveLeave).map(calendarLeaveName));
-  if (leaveNames.size) return { kind: 'leave', label: [...leaveNames].join(' · ') };
+  const leaveName = calendarLeaveSummary(entry.requests.filter(item => item.effectiveLeave).map(item => item.request));
+  if (leaveName) return { kind: 'leave', label: leaveName };
   if (dayKind === 'HOLIDAY' || dayKind === 'NON_WORKDAY') return { kind: 'off', label: '휴일' };
   if (dayKind === 'UNCONFIRMED' || !schedule) return { kind: 'unknown', label: '미확인' };
   if (!schedule.workday) return { kind: 'off', label: '휴일' };
@@ -444,7 +443,7 @@ function Schedule({ data }: PageProps) {
 
   return (
     <>
-      <PageHeader title="근태 캘린더" help="배정된 근무와 신청 상태를 확인하고 날짜에서 바로 신청하세요." actions={<>
+      <PageHeader title={attendanceCalendarTitle} help="배정된 근무와 신청 상태를 확인하고 날짜에서 바로 신청하세요." actions={<>
         <Form method="get" action="/me/schedule" className="wl-month-jump">
           <label className="t-sr-only" htmlFor="workspace-month">조회 월</label>
           <input className="t-input" id="workspace-month" type="month" name="month"
@@ -460,7 +459,7 @@ function Schedule({ data }: PageProps) {
         <div data-tone={summary.unknownDays ? 'danger' : undefined}><dt>미확인</dt><dd>{summary.unknownDays}일</dd></div>
       </dl>
       <div className="t-attendance-calendar">
-        <section className="t-card t-calendar-card t-attendance-board" aria-label="월별 근무 일정">
+        <section className="t-card t-calendar-card t-attendance-board" aria-label={`월별 ${attendanceCalendarTitle}`}>
           <div className="t-calendar-toolbar">
             <h2 className="t-attendance-month"><span>{year}년</span>{' '}{Number(month)}월</h2>
             <div className="t-month-navigation" aria-label="표시 월 이동">
@@ -484,7 +483,7 @@ function Schedule({ data }: PageProps) {
           </div>
           <div className="t-weekdays" aria-hidden="true">
             {weekdays.map((day) => (
-              <span key={day}>{day}</span>
+              <span key={day} data-weekend={day === '일' ? 'sun' : day === '토' ? 'sat' : undefined}>{day}</span>
             ))}
           </div>
           <div className="t-month-grid">
@@ -493,7 +492,7 @@ function Schedule({ data }: PageProps) {
             ))}
             {calendar.days.map((entry) => {
               const date = entry.snapshot.workDate;
-              const weekday = new Date(`${date}T00:00:00Z`).getUTCDay();
+              const weekday = weekdayOf(date);
               const weekend = weekday === 0 || weekday === 6;
               const plan = calendarPlan(entry);
               const requests = calendarRequests(entry, plan.kind);

@@ -5,7 +5,7 @@ import { requestApplicationTitle } from '../navigation';
 import { Form, FormRow, FormTable, fmtDate, fmtDateTime, secondsInput } from '../ui';
 import { encodeForm, fetchPage, PageRequestError } from '../transport';
 import type { Bucket, RequestView } from './WorkflowTypes';
-import type { AnnualModel, AnnualView, ApprovalPreview, AttributionView, ComposeView, TypeSummary } from './AnnualRequestTypes';
+import type { AnnualModel, AnnualView, ApprovalPreview, AttributionView, BucketYear, ComposeView, TypeSummary } from './AnnualRequestTypes';
 import { RequestBreakEditor } from '../components/RequestBreakEditor';
 import { RequestDateTimeInput } from '../components/RequestDateTimeInput';
 import { PageHeader } from '../components/PageHeader';
@@ -34,7 +34,7 @@ function url(path: string, values: Record<string, string | number | null | undef
 function RequestTable({ label, rows, year, canResubmit = [] }: { label: string; rows: RequestView[]; year?: number; canResubmit?: string[] }) {
   return <div className="table-scroll t-request-board t-sheet-compact" role="region" aria-label={label} tabIndex={0}>
     <table>
-      <thead><tr><th scope="col">신청 유형</th><th scope="col">대상</th><th scope="col">시작일</th><th scope="col">종료일</th><th scope="col">일수</th><th scope="col">결재자</th><th scope="col">상태</th><th scope="col">상세</th></tr></thead>
+      <thead><tr><th scope="col">신청 유형</th><th scope="col">대상</th><th scope="col">시작일</th><th scope="col">종료일</th><th scope="col">일수</th><th scope="col">결재자</th><th scope="col">상태</th><th scope="col" className="t-request-action">상세</th><th scope="col" className="t-request-action">재신청</th></tr></thead>
       <tbody>{rows.length ? rows.map(row => {
         const kind = requestKindName(row.kind, row.leavePart, row.companyLeaveName, row.outsideWorkKind);
         const status = currentRequestStatus(row);
@@ -50,16 +50,16 @@ function RequestTable({ label, rows, year, canResubmit = [] }: { label: string; 
           <td>{days}</td>
           <td>{row.approverName || '미지정'}</td>
           <td><span className={`t-request-status t-request-status-${status.toLowerCase()}`}>{statusName(status)}{step}</span></td>
-          <td><span className="t-request-row-actions">
-            <ViewDetailsLink href={`/requests/${row.id}`} label={detail}/>
+          <td className="t-request-action"><ViewDetailsLink href={`/requests/${row.id}`} label={detail}/></td>
+          <td className="t-request-action">
             {resubmittable && <a className="wl-view-details" href={url('/me/requests/new', { year, kind: row.kind, date: row.fromDate, predecessorRequestId: row.id })} aria-label="재신청" title="재신청">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
                 <path d="M20 11a8 8 0 1 0-2.3 6M20 5v6h-6"/>
               </svg>
             </a>}
-          </span></td>
+          </td>
         </tr>;
-      }) : <tr><td colSpan={8} className="t-request-empty">조회 조건에 맞는 신청이 없습니다.</td></tr>}</tbody>
+      }) : <tr><td colSpan={9} className="t-request-empty">조회 조건에 맞는 신청이 없습니다.</td></tr>}</tbody>
     </table>
   </div>;
 }
@@ -401,21 +401,39 @@ function RequestComposer({ initial, model, onClose, submitting, embedded = false
   </>;
   return modal&&!embedded ? <dialog ref={dialog} className="t-request-dialog" aria-modal="true" aria-labelledby="annual-compose-title" aria-describedby="annual-compose-description" onCancel={event => { event.preventDefault(); close(); }} data-unsaved-changes={String(dirty)}>{content}</dialog> : <section className={`t-request-compose-page${embedded?' t-request-embedded':' t-card'}`} aria-labelledby={embedded?undefined:'annual-compose-title'} data-unsaved-changes={String(dirty)} data-modal-busy={String(locked)}>{content}</section>;
 }
+function leaveDays(value?: number | null, signed = false) {
+  if (value == null) return <span role="img" aria-label="등록 자료 없음" title="등록 자료 없음">—</span>;
+  return `${signed && value > 0 ? '+' : ''}${value}일`;
+}
+
+const annualLeaveFields: { label: string; value: (bucket: BucketYear) => ReactNode; optional?: boolean }[] = [
+  { label: '기준년도', value: bucket => bucket.classificationStatus === 'CONFIRMED' && bucket.entitlementYear != null ? `${bucket.entitlementYear}년` : '미확인' },
+  { label: '사용기준 시작일', value: bucket => <time dateTime={bucket.usableFrom}>{fmtDate(bucket.usableFrom)}</time> },
+  { label: '사용기준 종료일', value: bucket => bucket.usableTo ? <time dateTime={bucket.usableTo}>{fmtDate(bucket.usableTo)}</time> : '종료 없음' },
+  { label: '발생 일수', value: bucket => leaveDays(bucket.accruedDays) },
+  { label: '이월 일수', value: bucket => leaveDays(bucket.carriedDays) },
+  { label: '사용 일수', value: bucket => leaveDays(bucket.usedDays) },
+  { label: '기타 변동', value: bucket => leaveDays(bucket.otherMovementDays, true), optional: true },
+  { label: '현재 잔여 일수', value: bucket => leaveDays(bucket.balanceDays) },
+];
+
+function leaveBalanceFields(buckets: BucketYear[]) {
+  return buckets.some(bucket => (bucket.otherMovementDays ?? 0) !== 0)
+    ? annualLeaveFields : annualLeaveFields.filter(field => !field.optional);
+}
+
 function AnnualLeaveBalance({ annual }: { annual: AnnualView }) {
   const title = useId();
+  const buckets = annual.attributionBuckets;
+  const fields = leaveBalanceFields(buckets);
   return <section className="wl-section" aria-labelledby={title}>
     <h2 id={title}>연차 잔여 내역</h2>
-    {annual.unknownBucketCount > 0 && <p className="notice">적용 연도를 확인할 연차 내역이 {annual.unknownBucketCount}건 있습니다.</p>}
     <div className="table-scroll t-annual-summary-scroll t-sheet-compact" role="region" aria-label="연차 잔여 내역 표" tabIndex={0}>
       <table className="t-annual-summary-table" aria-labelledby={title}>
-        <thead><tr><th scope="col">적용 연도</th><th scope="col">사용 기간</th><th scope="col">현재 잔여</th><th scope="col">오늘 사용 가능</th><th scope="col">상태·근거</th></tr></thead>
-        <tbody>{annual.attributionBuckets.length ? annual.attributionBuckets.map(bucket => <tr key={bucket.bucketId}>
-          <td>{bucket.classificationStatus === 'CONFIRMED' ? `${bucket.entitlementYear}년` : '적용 연도 미확인'}</td>
-          <td>{fmtDate(bucket.usableFrom)} ~ {bucket.usableTo ? fmtDate(bucket.usableTo) : '종료 없음'}</td>
-          <td>{bucket.balanceDays}일</td>
-          <td>{bucket.availableDays}일</td>
-          <td>{bucket.availability === 'CURRENT' ? '사용 기간 중' : bucket.availability === 'EXPIRED' ? '기간 만료' : '사용 시작 전'} · <small>{bucket.basis ?? '근거 미등록'}</small></td>
-        </tr>) : <tr><td colSpan={5} className="t-request-empty">표시할 연차 내역이 없습니다.</td></tr>}</tbody>
+        <thead><tr>{fields.map(field => <th key={field.label} scope="col">{field.label}</th>)}</tr></thead>
+        <tbody>{buckets.length ? buckets.map(bucket => <tr key={bucket.bucketId}>
+          {fields.map(field => <td key={field.label}>{field.value(bucket)}</td>)}
+        </tr>) : <tr><td colSpan={fields.length} className="t-request-empty">표시할 연차 내역이 없습니다.</td></tr>}</tbody>
       </table>
     </div>
   </section>;
@@ -424,9 +442,6 @@ function Annual({ model: m, submitting }: { model: AnnualModel; submitting: bool
   const a=m.annual, [open,setOpen]=useState(Boolean(m.compose)), trigger=useRef<HTMLAnchorElement>(null);
   const years = [...new Set([a.year, Number(a.today.slice(0,4)), ...(a.submittedYears ?? [])])]
     .filter(year => year >= 1900 && year <= 9998).sort((a,b) => b-a);
-  const [search,setSearch]=useState('');
-  const query=search.trim().toLocaleLowerCase('ko-KR');
-  const requests=query?a.requests.filter(row=>[requestKindName(row.kind,row.leavePart,row.companyLeaveName,row.outsideWorkKind),row.targetEmployeeName,row.reason,row.fromDate,row.toDate,statusName(row.status),statusName(currentRequestStatus(row)),row.approverName].some(value=>value?.toLocaleLowerCase('ko-KR').includes(query))):a.requests;
   const missing=a.coverage==='NO_REGISTERED_DATA';
   const annualTypeId = a.types.find(type => type.systemKind === 'ANNUAL_LEAVE')?.id;
   const summaryKindName = ({ typeId, kind }: TypeSummary) => {
@@ -441,14 +456,14 @@ function Annual({ model: m, submitting }: { model: AnnualModel; submitting: bool
     ['planned', '사용 예정', missing ? '-' : `${a.plannedDays}일`],
     ['pending', '결재 대기', missing ? '-' : `${a.pendingDays}일`],
   ] as const;
-  return <section className="t-annual-page"><PageHeader title="내 신청 이력" help={`${a.year}년 사용·예정·대기는 모든 휴가의 일수입니다. 사용 가능 연차는 오늘 기준입니다. 조회 연도를 선택하면 서울 시각의 신청일을 기준으로 이력을 보여 줍니다.`} actions={<a ref={trigger} role="button" className="t-btn primary t-request-start" href={url('/me/requests/apply',{year:a.year})} onKeyDown={event=>{if(event.key===' '){event.preventDefault();event.currentTarget.click();}}}><span aria-hidden="true">＋</span> 신청</a>} />
-    {a.createdId&&<section className="t-request-success" role="status" aria-label="신청 접수 결과"><span className="t-request-success-icon" aria-hidden="true">✓</span><div><h2>신청을 접수했습니다.</h2><p>승인 결과는 신청 상세에서 확인할 수 있어요.</p>{a.outsideYear&&<p>신청 기간이 조회 연도 밖입니다. <a href={url('/me/requests',{year:a.outsideYear})}>{a.outsideYear}년 현황 보기</a></p>}</div><a className="t-btn" href={`/requests/${a.createdId}`}>생성한 신청 상세 </a></section>}
+  return <section className="t-annual-page"><PageHeader title="내 신청 이력" help={`${a.year}년 사용·예정·대기는 모든 휴가의 일수입니다. 사용 가능 연차는 오늘 기준입니다. 조회년도는 서울 시각의 신청일을 기준으로 합니다.`} actions={<a ref={trigger} role="button" className="t-btn primary t-request-start" href={url('/me/requests/apply',{year:a.year})} onKeyDown={event=>{if(event.key===' '){event.preventDefault();event.currentTarget.click();}}}><span aria-hidden="true">＋</span> 신청</a>} />
+    {a.createdId&&<section className="t-request-success" role="status" aria-label="신청 접수 결과"><span className="t-request-success-icon" aria-hidden="true">✓</span><div><h2>신청을 접수했습니다.</h2><p>승인 결과는 신청 상세에서 확인할 수 있어요.</p>{a.outsideYear&&<p>신청 기간이 조회년도 밖입니다. <a href={url('/me/requests',{year:a.outsideYear})}>{a.outsideYear}년 현황 보기</a></p>}</div><a className="t-btn" href={`/requests/${a.createdId}`}>생성한 신청 상세 </a></section>}
     <div className="t-annual-metrics">{metrics.map(([metric, label, value]) => <section className="t-card" data-balance-metric={metric} key={metric}>
       <h2>{label}</h2><strong>{value}</strong>
       {metric === 'available' && <a href="/me/leave-ledger" className="annual-ledger-link">내 연차 내역</a>}
     </section>)}</div>
     <Form action="/me/requests" method="get" className="wl-querybar t-annual-filters" role="search" aria-label="연도별 근태 조회">
-      <div className="t-request-filter-field"><label htmlFor="annual-year">조회 연도</label>
+      <div className="t-request-filter-field"><label htmlFor="annual-year">조회년도</label>
         <select id="annual-year" name="submittedYear" className="t-select" defaultValue={a.year}>
           {years.map(year=><option key={year} value={year}>{year}년</option>)}
         </select>
@@ -468,7 +483,11 @@ function Annual({ model: m, submitting }: { model: AnnualModel; submitting: bool
       </div>
       <div className="wl-querybar-actions"><button className="t-btn wl-query-submit">조회</button></div>
     </Form>
-    <section className="wl-section" aria-labelledby="annual-request-history"><header className="t-request-list-head"><h2 id="annual-request-history">내 대상 신청 이력</h2><label className="t-request-list-search">현재 페이지 신청 검색<input className="t-input" type="search" value={search} placeholder="유형, 사유, 날짜 검색" onChange={event=>setSearch(event.target.value)}/></label></header><RequestTable label="신청 이력 표" rows={requests} year={a.year} canResubmit={a.canResubmitRequestIds ?? []}/><Pages annual={a}/></section>
+    <section className="wl-section" aria-labelledby="annual-request-history">
+      <header className="t-request-list-head"><h2 id="annual-request-history">내 대상 신청 이력</h2></header>
+      <RequestTable label="신청 이력 표" rows={a.requests} year={a.year} canResubmit={a.canResubmitRequestIds ?? []}/>
+      <Pages annual={a}/>
+    </section>
     <AnnualLeaveBalance annual={a}/>
     <section className="wl-section"><h2 id="annual-type-summary">유형별 연간 신청</h2>
       <div className="table-scroll t-annual-summary-scroll t-sheet-compact" role="region" aria-label="유형별 연간 신청 표" tabIndex={0}><table className="t-annual-summary-table" aria-labelledby="annual-type-summary">
@@ -487,19 +506,17 @@ function Annual({ model: m, submitting }: { model: AnnualModel; submitting: bool
     {open&&m.compose&&<RequestComposer initial={m.compose} model={m} submitting={submitting} onClose={()=>setOpen(false)}/>}
   </section>;
 }
-function ApplicationLeaveSummary({ annual, choice }: { annual: AnnualView; choice?: ApplicationKind }) {
+function ApplicationLeaveSummary({ annual }: { annual: AnnualView }) {
   const title = useId();
   const buckets = annual.attributionBuckets;
   const years = annual.entitlementYears ?? [...new Set([annual.year, Number(annual.today.slice(0, 4))])].sort((a, b) => b - a);
-  const days = (value?: number | null) => value == null
-    ? <span role="img" aria-label="등록 자료 없음" title="등록 자료 없음">—</span>
-    : `${value}일`;
+  const fields = leaveBalanceFields(buckets);
   return <section className="t-application-leave" aria-labelledby={title}>
     <header className="t-application-leave-header">
       <h2 id={title}>연차 현황</h2>
       <Form action="/me/requests/apply" method="get">
-        {choice && hidden('kind', choice)}
-        <label>조회 연도
+        {hidden('kind', 'LEAVE_DAY')}
+        <label>조회년도
           <select className="t-select" name="year" value={annual.year} onChange={event => event.currentTarget.form?.requestSubmit()}>
             {years.map(year => <option key={year} value={year}>{year}년</option>)}
           </select>
@@ -509,13 +526,7 @@ function ApplicationLeaveSummary({ annual, choice }: { annual: AnnualView; choic
     <div className="t-application-leave-body">
       {buckets.length === 0 && <p>표시할 연차 내역이 없습니다.</p>}
       {buckets.map(bucket => <dl key={bucket.bucketId}>
-        <div><dt>기준 연도</dt><dd>{bucket.classificationStatus === 'CONFIRMED' && bucket.entitlementYear != null ? `${bucket.entitlementYear}년` : '미확인'}</dd></div>
-        <div><dt>사용 기준 시작일</dt><dd><time dateTime={bucket.usableFrom}>{fmtDate(bucket.usableFrom)}</time></dd></div>
-        <div><dt>사용 기준 종료일</dt><dd>{bucket.usableTo ? <time dateTime={bucket.usableTo}>{fmtDate(bucket.usableTo)}</time> : '종료 없음'}</dd></div>
-        <div><dt>발생 일수</dt><dd>{days(bucket.accruedDays)}</dd></div>
-        <div><dt>이월 일수</dt><dd>{days(bucket.carriedDays)}</dd></div>
-        <div><dt>사용 일수</dt><dd>{days(bucket.usedDays)}</dd></div>
-        <div className="t-application-leave-remaining"><dt>현재 잔여 일수</dt><dd>{days(bucket.balanceDays)}</dd></div>
+        {fields.map(field => <div key={field.label}><dt>{field.label}</dt><dd>{field.value(bucket)}</dd></div>)}
       </dl>)}
     </div>
   </section>;
@@ -524,12 +535,12 @@ function ApplicationLeaveSummary({ annual, choice }: { annual: AnnualView; choic
 function RequestApplication({ annual, choice }: { annual: AnnualView; choice?: ApplicationKind }) {
   return <section className="t-annual-page">
     <PageHeader title={requestApplicationTitle} actions={<a className="t-btn" href={url('/me/requests',{submittedYear:annual.year})}>내 신청 이력</a>}/>
-    {(!choice || choice === 'LEAVE_DAY') && <ApplicationLeaveSummary annual={annual} choice={choice}/>}
     <ApplicationCards current={choice} year={annual.year}/>
+    {choice === 'LEAVE_DAY' && <ApplicationLeaveSummary annual={annual}/>}
     {choice&&<section className="wl-section" aria-labelledby="application-history">
       <header className="wl-section-head t-application-history-head">
         <h2 id="application-history">{applicationNames[choice]} 신청 이력</h2>
-        <a className="t-btn primary t-application-write" href={requestFormHref(choice,annual.year)}>
+        <a className={`t-btn primary t-application-write${choice === 'LEAVE_DAY' ? ' t-application-write-compact' : ''}`} href={requestFormHref(choice,annual.year)}>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
             <path d="M13 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h3m4-18 5 5m-5-5v5h5m0 0v3m-7 7 6.4-6.4a1.4 1.4 0 0 1 2 2L13 20l-3 1 1-3Z"/>
           </svg>
