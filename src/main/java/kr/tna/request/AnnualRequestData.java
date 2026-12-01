@@ -30,6 +30,7 @@ public final class AnnualRequestData {
     public record LeaveTypeOptions(List<LeaveTypeOption> types) { }
     public record TypeSummary(UUID typeId,String code,String name,String kind,long requestCount,long pendingCount,
             long approvedCount,long rejectedCount,long withdrawnCount,double usedDays,double plannedDays,double pendingDays) { }
+    public record RequestCounts(long total,long pending,long approved,long rejected) { }
     public record BucketYear(UUID bucketId,Integer entitlementYear,String classificationStatus,String basis,
             LocalDate usableFrom,LocalDate usableTo,double balanceDays,double availableDays,BigDecimal openingAdjustmentDays,String availability,
             BigDecimal accruedDays,BigDecimal carriedDays,BigDecimal usedDays,BigDecimal otherMovementDays) { }
@@ -38,7 +39,8 @@ public final class AnnualRequestData {
             double currentAvailableDays,java.math.BigDecimal registeredDays,Double attributedBalanceDays,int unknownBucketCount,
             boolean attributionPartial,List<TypeChoice> types,List<TypeSummary> summaries,List<RequestView> requests,
             List<RequestView> authoredRequests,List<BucketYear> attributionBuckets,UUID createdId,Integer outsideYear,List<UUID> canResubmitRequestIds,
-            String formCode,List<FormChoice> formCodes,boolean bySubmission,List<Integer> submittedYears,List<Integer> entitlementYears) { }
+            String formCode,List<FormChoice> formCodes,boolean bySubmission,List<Integer> submittedYears,List<Integer> entitlementYears,
+            RequestCounts requestCounts) { }
     public record Preview(Double quantityDays,double availableDays,Double selectedBucketAvailableDays,
             AttendancePolicy policy,ApprovalPreview approval,boolean eligible,String message) { }
     public record Compose(String mode,String kind,LeaveForm leaveForm,CorrectionForm correctionForm,

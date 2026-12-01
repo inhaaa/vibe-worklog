@@ -48,6 +48,7 @@ public final class AnnualRequestService {
             if(filter.typeId()!=null&&mapper.type(actor.tenantId(),filter.typeId())==null)throw OrgException.notFound();
             LocalDate from=LocalDate.of(year,1,1),to=from.plusYears(1);
             var found=mapper.requests(actor.tenantId(),actor.employeeId(),from,to,filter.typeId(),status,formCode,applicationKind,filter.bySubmission(),filter.page()*50);
+            var requestCounts=mapper.requestCounts(actor.tenantId(),actor.employeeId(),from,to,filter.typeId(),formCode,applicationKind,filter.bySubmission());
             var authored=mapper.authored(actor.tenantId(),actor.accountId(),actor.employeeId(),from,to,formCode,filter.bySubmission(),filter.authoredPage()*50);
             var summaries=mapper.summaries(actor.tenantId(),actor.employeeId(),from,to,today);
             var buckets=mapper.buckets(actor.tenantId(),actor.employeeId(),today);
@@ -74,7 +75,7 @@ public final class AnnualRequestService {
                             &&Set.of("REJECTED","WITHDRAWN").contains(r.status())&&Set.of("LEAVE_DAY","ATTENDANCE_CORRECTION").contains(r.kind())).map(RequestView::id).toList(),
                     formCode,draft==null&&applicationKind.isEmpty()?mapper.forms(actor.tenantId(),actor.employeeId(),actor.accountId(),from,to,filter.bySubmission()):List.of(),
                     filter.bySubmission(),draft==null&&applicationKind.isEmpty()?mapper.submittedYears(actor.tenantId(),actor.employeeId(),actor.accountId()):List.of(),
-                    List.copyOf(entitlementYears));
+                    List.copyOf(entitlementYears),requestCounts);
             Compose compose=draft==null?null:compose(actor,year,today,draft);
             var legacyForm=compose==null?new LeaveForm(null,today.plusDays(1),today.plusDays(1),null,"",UUID.randomUUID()):compose.leaveForm();
             return new View(annual,compose,flow.buckets(actor,actor.employeeId()),legacyForm);

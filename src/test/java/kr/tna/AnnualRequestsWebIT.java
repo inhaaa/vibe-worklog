@@ -83,9 +83,11 @@ class AnnualRequestsWebIT {
         var bySubmission=annual(get("/me/requests").param("submittedYear",String.valueOf(boundary.getYear())),worker);
         assertTrue(bySubmission.path("bySubmission").asBoolean());
         assertEquals(1,bySubmission.path("requests").size());
+        assertEquals(1,bySubmission.at("/requestCounts/total").asLong());
         assertEquals(first.toString(),bySubmission.at("/requests/0/id").asString());
         var legacy=annual(get("/me/requests").param("year",String.valueOf(boundary.getYear())),worker);
         assertEquals(2,legacy.path("requests").size());
+        assertEquals(2,legacy.at("/requestCounts/total").asLong());
     }
     @Test void pendingCancellationDoesNotRemoveOriginalApprovedFutureDayAndPendingLeaveDoesNotReserve() throws Exception {
         LocalDate date=today.plusDays(2);UUID original=raw("LEAVE_DAY","APPROVED",date,date,worker,worker,bucket,null,"EFFECTIVE");day(original,date,1);
@@ -100,6 +102,10 @@ class AnnualRequestsWebIT {
         var annual=annual(get("/me/requests").param("status","REJECTED"),worker);
         assertEquals(1,annual.path("requests").size());assertEquals(1,annual.path("authoredRequests").size());assertEquals(1,annual.path("pendingDays").asLong());
         assertEquals(2,annual.path("summaries").size());
+        assertEquals(2,annual.at("/requestCounts/total").asLong());
+        assertEquals(1,annual.at("/requestCounts/pending").asLong());
+        assertEquals(0,annual.at("/requestCounts/approved").asLong(-1));
+        assertEquals(1,annual.at("/requestCounts/rejected").asLong());
     }
     @Test void applicationCardsAndAnnualHistoryUseRealRequestKindsAndFormCodes() throws Exception {
         raw("LEAVE_DAY","PENDING",today,today,worker,worker,bucket,null,null);
@@ -112,6 +118,11 @@ class AnnualRequestsWebIT {
         assertEquals(1,overtimeOnly.path("requests").size());
         assertEquals(overtime.toString(),overtimeOnly.at("/requests/0/id").asString());
         assertEquals("O01",overtimeOnly.path("formCode").asString());
+        assertEquals(1,overtimeOnly.at("/requestCounts/total").asLong());
+        assertEquals(1,overtimeOnly.at("/requestCounts/pending").asLong());
+        var legacyForm=annual(get("/me/requests").param("formCode","A01"),worker);
+        assertEquals(1,legacyForm.at("/requestCounts/total").asLong());
+        assertEquals(1,legacyForm.at("/requestCounts/rejected").asLong());
         var application=ReactPageAssertions.envelope(mvc.perform(as(get("/me/requests/apply").param("kind","OUTSIDE_WORK"),worker)).andExpect(status().isOk()).andReturn()).path("data");
         assertTrue(application.path("applicationHub").asBoolean());
         assertEquals("OUTSIDE_WORK",application.path("applicationKind").asString());
@@ -142,6 +153,9 @@ class AnnualRequestsWebIT {
         var first=annual(get("/me/requests"),worker);var second=annual(get("/me/requests").param("page","1"),worker);
         assertEquals(50,first.path("requests").size());assertTrue(first.path("hasNext").asBoolean());assertEquals(51,first.path("pendingDays").asLong());
         assertEquals(1,second.path("requests").size());assertFalse(second.path("hasNext").asBoolean());assertEquals(51,second.path("pendingDays").asLong());
+        assertEquals(51,first.at("/requestCounts/total").asLong());
+        assertEquals(51,first.at("/requestCounts/pending").asLong());
+        assertEquals(first.path("requestCounts"),second.path("requestCounts"));
     }
     @Test void confirmedAttributionUsesLatestRevisionAndNeverSubtractsYearUsageAgain() throws Exception {
         attribution(1,"CONFIRMED",today.getYear());var annual=annual(get("/me/requests"),worker);
@@ -214,6 +228,26 @@ class AnnualRequestsWebIT {
     @Test void correctionContextSuppliesServerReferencesAndGeneralPageFallbackWithoutWriting() throws Exception {
         var before=snapshot();var result=mvc.perform(as(get("/me/requests/new").param("year",String.valueOf(today.getYear())).param("kind","ATTENDANCE_CORRECTION").param("mode","PAGE").param("date",today.toString()),worker)).andExpect(status().isOk()).andReturn();
         var compose=ReactPageAssertions.envelope(result).at("/data/compose");assertEquals("PAGE",compose.path("mode").asString());assertEquals(64,compose.at("/correctionForm/sourceFingerprint").asString().length());assertEquals(today.toString(),compose.at("/day/workDate").asString());assertEquals(before,snapshot());
+    }
+    @Test void calendarComposeSourceSurvivesContextPreviewAndValidation() throws Exception {
+        var before = snapshot();
+        var date = today.plusDays(1);
+        String year = String.valueOf(today.getYear());
+        String command = UUID.randomUUID().toString();
+        mvc.perform(as(get("/me/requests/new").param("kind", "LEAVE_DAY").param("source", "calendar")
+                        .param("date", date.toString()).param("mode", "PAGE"), worker))
+                .andExpect(status().isOk()).andExpect(ReactPageAssertions.data("/calendarRequest", true))
+                .andExpect(ReactPageAssertions.data("/compose/leaveForm/from", date.toString()));
+        mvc.perform(as(post("/me/requests/preview").param("year", year).param("kind", "LEAVE_DAY")
+                        .param("source", "calendar").param("bucketId", bucket.toString()).param("from", date.toString())
+                        .param("to", date.toString()).param("reason", "합성 미리보기").param("commandId", command)
+                        .with(SecurityMockMvcRequestPostProcessors.csrf()), worker))
+                .andExpect(status().isOk()).andExpect(ReactPageAssertions.data("/calendarRequest", true));
+        mvc.perform(as(leavePost(today.minusDays(1), command).param("year", year).param("source", "calendar"), worker))
+                .andExpect(status().isUnprocessableEntity()).andExpect(ReactPageAssertions.data("/calendarRequest", true));
+        mvc.perform(as(get("/me/requests/new").param("kind", "LEAVE_DAY").param("source", "invalid"), worker))
+                .andExpect(status().isBadRequest());
+        assertEquals(before, snapshot());
     }
     @Test void yearContextPostReturnsToAnnualViewWhileLegacyPostStillReturnsToDetail() throws Exception {
         String command=UUID.randomUUID().toString();var first=mvc.perform(as(leavePost(today.plusDays(3),command).param("kind","LEAVE_DAY").param("year",String.valueOf(today.getYear())),worker)).andExpect(status().isSeeOther()).andReturn();

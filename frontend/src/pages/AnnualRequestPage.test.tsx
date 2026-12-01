@@ -49,6 +49,19 @@ describe('연도별 본인 현황과 모달 신청',()=>{
   expect(write.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
   expect(view.getByRole('link',{name:'외근(사외 근무) 상세'}).getAttribute('href')).toBe('/requests/request-1');
  });
+ it.each([
+  ['LEAVE_DAY','휴가','/me/requests/new'],
+  ['ATTENDANCE_CORRECTION','출퇴근 정정','/me/requests/new'],
+  ['OVERTIME','연장근무','/me/overtime'],
+  ['OUTSIDE_WORK','사외 근무','/me/outside-work'],
+ ])('%s 신청서 작성 링크는 공통 크기와 기존 경로를 제공한다',(kind,name,path)=>{
+  const initial=envelope();
+  const view=render(<AnnualRequestPage {...initial} data={{...initial.data,applicationHub:true,applicationKind:kind}} reload={()=>{}}/>);
+  const write=view.getByRole('link',{name:`${name} 신청서 작성`});
+  expect(write.classList.contains('t-application-write-compact')).toBe(true);
+  expect(new URL(write.getAttribute('href')!,location.href).pathname).toBe(path);
+  expect(write.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
+ });
  it('전체 신청 이력은 저장된 신청서 코드로 서버 조회하고 네 유형을 표시한다',()=>{
   const initial=envelope({bySubmission:true,submittedYears:[2024],hasNext:true,formCode:'E01',formCodes:[{code:'E01',name:'사외 근무 신청서'}],requests:[
    request,{...request,id:'correction',kind:'ATTENDANCE_CORRECTION'},
@@ -146,13 +159,14 @@ describe('연도별 본인 현황과 모달 신청',()=>{
   const posted=new URLSearchParams(String(fetcher.mock.calls[0][1]?.body));
   expect([posted.get('kind'),posted.get('leavePart'),posted.get('from'),posted.get('to')]).toEqual(['LEAVE_DAY',part,selected.from,selected.from]);
  });
- it('오전 반차와 취소를 연도별 이름으로 찾고 대기·잔여 소수 일수를 표시한다',()=>{
+ it('오전 반차와 취소의 상세 링크 및 연차 잔여 소수 일수를 표시한다',()=>{
   const am={...request,leavePart:'AM',quantityDays:0.5,fromDate:leave.from,toDate:leave.from};
   const canceled={...am,id:'cancel',kind:'CANCEL_LEAVE',originalRequestId:am.id};
-  const view=render(<App initial={envelope({requests:[am,canceled],pendingDays:0.5,currentAvailableDays:3.5})}/>);
+  const balance={...bucket,bucketId:bucket.id,classificationStatus:'CONFIRMED',entitlementYear:2026,balanceDays:3.5};
+  const view=render(<App initial={envelope({requests:[am,canceled],attributionBuckets:[balance]})}/>);
   expect(view.getByRole('link',{name:'오전 반차 상세'})).toBeTruthy();
   expect(view.getByRole('link',{name:'오전 반차 취소 상세'})).toBeTruthy();
-  expect(view.getByText('3.5일')).toBeTruthy();
+  expect(within(view.getByRole('table',{name:'연차 잔여 내역'})).getByText('3.5일')).toBeTruthy();
  });
  it('신청서 버전의 결재 순서와 실제 제출용 확인값을 표시한다',()=>{
   const approval={...compose.approval,formName:'휴가 신청서',formCode:'L01',basisDate:'2026-11-18',routeToken:'preview-v3',
@@ -424,7 +438,7 @@ describe('연도별 본인 현황과 모달 신청',()=>{
   expect(within(board).getByRole('link',{name:'종일 연차 상세'})).toBeTruthy();
   expect(within(board).getByRole('link',{name:'출퇴근·휴게 정정 상세'})).toBeTruthy();
   expect(within(board).queryByText('퇴근 누락')).toBeNull();
-  expect(view.getByText('3일')).toBeTruthy();
+  expect(within(view.getByRole('table',{name:'유형별 연간 신청'})).getByText('사용 3 / 예정 2 / 대기 2')).toBeTruthy();
   expect(within(view.getByRole('search',{name:'연도별 근태 조회'})).getByLabelText('상태')).toBeTruthy();
   expect(view.getByRole('navigation',{name:'내 신청 페이지'}).querySelector('a')?.getAttribute('href')).toContain('year=2026');
  });
@@ -516,14 +530,16 @@ describe('연도별 본인 현황과 모달 신청',()=>{
   expect(within(view.getByRole('navigation',{name:'신청 작성 단계'})).getByText('내용 작성').getAttribute('aria-current')).toBe('step');
   expect(document.activeElement).toBe(view.getByRole('alert'));
  });
- it('연도별 조회를 먼저 제공하고 기본 화면에 즉시 제출 폼을 두지 않는다',()=>{
-  const view=render(<App initial={envelope()}/>);
-  expect(view.getByRole('heading',{name:'내 신청 이력'})).toBeTruthy();
-  expect(view.getByRole('link',{name:'내 연차 내역'}).getAttribute('href')).toBe('/me/leave-ledger');
+ it('제목 아래 조회와 서버의 전체 신청·상태별 건수를 표시한다',()=>{
+  const view=render(<App initial={envelope({requestCounts:{total:58,pending:9,approved:31,rejected:12},hasNext:true,status:'PENDING',formCode:'L01'})}/>);
+  const header=view.getByRole('heading',{name:'내 신청 이력'}).closest('header');
+  expect(header?.nextElementSibling).toBe(view.getByRole('search',{name:'연도별 근태 조회'}));
+  const balance=within(view.getByRole('region',{name:'연차 잔여 내역'}));
+  expect(balance.getByRole('link',{name:'내 연차 내역'}).getAttribute('href')).toBe('/me/leave-ledger');
   expect(view.queryByText('등록·부여·이월·조정')).toBeNull();
   expect(view.queryByText('연도별 연차 잔여')).toBeNull();
-  expect([...view.container.querySelectorAll('.t-annual-metrics > section')].map(card=>[card.querySelector('h2')?.textContent,card.getAttribute('data-balance-metric'),card.querySelector('strong')?.textContent])).toEqual([
-   ['현재 사용 가능 연차','available','9일'],['사용','used','3일'],['사용 예정','planned','2일'],['결재 대기','pending','2일'],
+  expect([...view.container.querySelectorAll('.t-annual-metrics > section')].map(card=>[card.querySelector('h2')?.textContent,card.querySelector('h2 .t-tag')?.className,card.querySelector('strong')?.textContent])).toEqual([
+   ['전체 신청','t-tag','58건'],['결재 대기','t-tag amber','9건'],['결재 완료','t-tag green','31건'],['반려','t-tag red','12건'],
   ]);
   expect(view.getByRole('button',{name:'신청'}).getAttribute('href')).toContain('/me/requests/apply?year=2026');
   expect(view.container.querySelector('form[action="/me/requests/leave"]')).toBeNull();
@@ -534,10 +550,9 @@ describe('연도별 본인 현황과 모달 신청',()=>{
     '본인 대상의 원신청 기간·일수입니다','귀속연도 잔액은 현재 원장 잔액입니다','신청 건수와 휴가 DAY는','오늘 이후 · 승인 시 이미 차감','자동 발생량·연초 잔여가 아님','확인 묶음의 현재 잔액','귀속 확인 자료의 부분합',' DAY'])
     expect(text).not.toContain(hidden);
  });
- it('빈 자료는 연간 사용을 0이 아닌 -로 보인다',()=>{
-  const view=render(<App initial={envelope({coverage:'NO_REGISTERED_DATA',requests:[],summaries:[]})}/>);
-  const used=view.getByRole('heading',{name:'사용'}).closest('section')!;
-  expect(used.querySelector('strong')?.textContent).toBe('-');
+ it('조회 결과가 비어 있으면 네 신청 지표를 0건으로 표시한다',()=>{
+  const view=render(<App initial={envelope({coverage:'NO_REGISTERED_DATA',requests:[],summaries:[],requestCounts:{total:0,pending:0,approved:0,rejected:0}})}/>);
+  expect([...view.container.querySelectorAll('.t-annual-metrics strong')].map(node=>node.textContent)).toEqual(['0건','0건','0건','0건']);
   expect(within(view.getByRole('table',{name:'연차 잔여 내역'})).getByText('표시할 연차 내역이 없습니다.')).toBeTruthy();
   expect(within(view.getByRole('table',{name:'유형별 연간 신청'})).getByText('조회된 신청이 없습니다.')).toBeTruthy();
   expect(view.queryByText(/선택 연도의 등록 자료가 없습니다/)).toBeNull();

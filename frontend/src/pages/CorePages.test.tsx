@@ -73,7 +73,7 @@ describe('개인 홈과 일정', () => {
     }
   });
 
-  it('선택근무의 코어·정산 기준을 보여 주고 달력의 시간은 표준 1일 시간으로 합산한다', () => {
+  it('선택 날짜 상세를 표시하지 않고 선택근무의 표준시간 요약을 유지한다', () => {
     const schedule = { workday: true, workMode: 'SELECTIVE', startTime: '07:00', endTime: '22:00',
       coreStart: '10:00', coreEnd: '15:00', standardMinutes: 450, settlementPeriod: 'ISO_WEEK',
       breaks: [{ startTime: '12:00', endTime: '13:00' }] };
@@ -82,34 +82,21 @@ describe('개인 홈과 일정', () => {
       month: '2026-10', selectedDate: '2026-10-26', days: [selected], selectedDay: selected, leadingBlanks: [],
       assignment: { group: true, name: '선택조', code: 'G01', workCode: 'SEL1', workName: '선택근무', overtimeBreaks: [], overtimeMinutes: 0 },
     } })} />);
-    const detail = within(view.getByRole('region', { name: '선택한 날짜 상세' }));
-    expect(detail.getByText('코어시간').nextElementSibling?.textContent).toBe('10:00 ~ 15:00');
-    expect(detail.getByText('정산 기간').nextElementSibling?.textContent).toBe('1주 (월~일)');
-    expect(detail.queryByText('요일별 연장 기준')).toBeNull();
+    expect(view.queryByRole('region', { name: '선택한 날짜 상세' })).toBeNull();
+    expect(view.queryByRole('button', { name: '이 날짜로 신청' })).toBeNull();
+    expect(view.getByRole('link', { name: '2026-10-26 · 선택 가능 07:00 ~ 22:00 · 선택한 날짜' })).toBeTruthy();
     expect(view.container.querySelector('.wl-summary')?.textContent).toContain('1일 · 7:30');
   });
-  it('선택일의 근무조와 근무코드, 연장 허용 구간과 예정 휴게를 조회한다', () => {
-    const view = render(<CorePages {...props('workspace/schedule', { workspaceCalendar: {
-      month: '2026-10', selectedDate: '2026-10-26', days: [day], selectedDay: day, leadingBlanks: [],
-      assignment: { group: true, name: '운영 주간조', code: 'G01', workCode: 'W01', workName: '주간',
-        afterStart: '18:30', afterEnd: '21:00', overtimeBreaks: [{ start: '20:00', end: '20:15' }],
-        overtimeMinutes: 135 },
-    } })} />);
-    expect(view.getByText('G01 · 운영 주간조')).toBeTruthy();
-    expect(view.getByText('W01 · 주간')).toBeTruthy();
-    expect(view.getByText(/18:30.*21:00/)).toBeTruthy();
-    expect(view.getByText(/20:00.*20:15/)).toBeTruthy();
-    expect(view.getByText(/135분/)).toBeTruthy();
-  });
-  it('휴일이 평일 근무조와 겹치면 요일별 기준과 휴일 신청 범위를 구분한다', () => {
+  it('휴일이 평일 근무조와 겹치면 날짜 칸에는 휴일로 표시한다', () => {
     const holiday = { ...day, snapshot: { ...snapshot, dayKind: 'HOLIDAY' }, calendarText: '확인된 휴일' };
     const view = render(<CorePages {...props('workspace/schedule', { workspaceCalendar: {
       month: '2026-10', selectedDate: '2026-10-26', days: [holiday], selectedDay: holiday, leadingBlanks: [],
       assignment: { group: true, name: '주간', code: 'G01', workCode: 'W01', workName: '주간',
         afterStart: '18:30', afterEnd: '21:00', overtimeBreaks: [], overtimeMinutes: 150 },
     } })} />);
-    expect(view.getByText('휴일에는 이 연장 신청 기준을 적용하지 않습니다.')).toBeTruthy();
-    expect(view.getByText('요일별 연장 기준')).toBeTruthy();
+    const date = view.getByRole('link', { name: '2026-10-26 · 휴일 · 선택한 날짜' });
+    expect(within(date).getByText('휴일')).toBeTruthy();
+    expect(view.queryByText('요일별 연장 기준')).toBeNull();
   });
   it('미배정·미등록·미확인을 0시간이나 0일로 바꾸지 않는다', async () => {
     const html = await renderMarkup(
@@ -170,10 +157,9 @@ describe('개인 홈과 일정', () => {
         })}
       />,
     );
-    expect(html).toContain('2026-10-26');
+    expect(html).toContain('href="/me/schedule?month=2026-10&amp;date=2026-10-26"');
     expect(html).toContain('결재 처리 중');
     expect(html).toContain('month=2026-11');
-    expect(html).toContain('/me/attendance?date=2026-10-26');
   });
   it('요약 줄·막대·오른쪽 패널은 이번 달 자료로 예정 근무·연차·결재 처리 중·미확인과 선택한 주를 계산한다', () => {
     const work = { workday: true, startTime: '09:00', endTime: '18:00', breaks: [{ startTime: '12:00', endTime: '13:00' }] };
@@ -193,7 +179,8 @@ describe('개인 홈과 일정', () => {
       month: '2026-11', selectedDate: '2026-11-10', days, leadingBlanks: [], previousMonth: null, nextMonth: null, selectedDay: days[1] } })} />);
     const pairs = (root: Element) => [...root.querySelectorAll('dt')].map(term => [term.textContent, term.nextElementSibling?.textContent]);
     expect(pairs(view.container.querySelector('.wl-summary')!)).toEqual([['예정 근무', '4일 · 32:00'], ['승인 휴가', '1일'], ['결재 처리 중', '1건'], ['미확인', '1일']]);
-    const panel = view.getByRole('complementary', { name: '주간 근무와 처리할 일' });
+    const panel = view.getByRole('complementary', { name: '주간 근무와 확인사항' });
+    expect(within(panel).getByRole('heading', { name: '확인사항' })).toBeTruthy();
     expect(within(panel).getByText('11.08 (일) – 11.14 (토)')).toBeTruthy();
     expect(panel.querySelector('.wl-side-big')?.firstChild?.textContent).toBe('24:00');
     expect(pairs(panel.querySelector('.wl-side-facts')!)).toEqual([['예정 근무', '3일'], ['승인 휴가', '1일'], ['휴일', '1일'], ['미확인', '1일']]);
@@ -215,7 +202,6 @@ describe('개인 홈과 일정', () => {
     expect(view.getByRole('link', { name: '근태 신청' }).getAttribute('href')).toBe('/me/requests/new?year=2026');
     expect(view.container.textContent).not.toContain('일정은 예정 정보입니다');
     expect(view.container.textContent).not.toContain('예정 근무와 휴게를 실제 시간으로 확정하지 않습니다');
-    expect(view.getByRole('link', { name: '출퇴근 기록' }).getAttribute('href')).toBe('/me/attendance?date=2026-11-10');
   });
   it('달력은 기존 7열·빈칸·주말·오늘·선택·미확인 표시와 날짜 접근성 계약을 유지한다', async () => {
     const pending = {
@@ -286,13 +272,13 @@ describe('개인 홈과 일정', () => {
     expect(
       [...selected.querySelectorAll('.t-day-event')].map((item) => item.textContent),
     ).toEqual(['휴일']);
-    expect(doc.querySelector('.t-day-detail h2 time')?.getAttribute('datetime')).toBe('2026-10-25');
+    expect(doc.querySelector('.t-attendance-detail')).toBeNull();
   });
 
   it.each([
     { dayKind: 'NON_WORKDAY', schedule: { workday: false, startTime: null, endTime: null, breaks: [] }, scheduleText: '소정 비근로일', calendarText: '확인된 비근로일', status: '휴일' },
     { dayKind: 'WORKDAY', schedule: null, scheduleText: '근무 일정 미배정', calendarText: '확인된 근로일', status: '미확인' },
-  ])('$dayKind 날짜 칸과 상세에 같은 상태를 쓴다 ($status)', ({ dayKind, schedule, scheduleText, calendarText, status }) => {
+  ])('$dayKind 날짜 칸에 $status 상태를 쓴다', ({ dayKind, schedule, scheduleText, calendarText, status }) => {
     const selected = { ...day, snapshot: { ...snapshot, dayKind, schedule }, scheduleText, calendarText };
     const view = render(<CorePages {...props('workspace/schedule', { workspaceCalendar: {
       month: '2026-10', selectedDate: snapshot.workDate, days: [selected], leadingBlanks: [],
@@ -300,9 +286,6 @@ describe('개인 홈과 일정', () => {
     } })} />);
     const date = view.getByRole('link', { name: `${snapshot.workDate} · ${status} · 선택한 날짜` });
     expect([...date.querySelectorAll('.t-day-event')].map(item => item.textContent)).toEqual([status]);
-    const detail = within(view.getByRole('region', { name: '선택한 날짜 상세' }));
-    expect(detail.getByText('근무 일정', { selector: 'dt' }).nextElementSibling?.textContent).toBe(status);
-    expect(detail.getAllByText(status)).toHaveLength(1);
   });
 
   it.each([
@@ -321,8 +304,23 @@ describe('개인 홈과 일정', () => {
     } })} />);
     const date = view.getByRole('link', { name: `${snapshot.workDate} · ${name} · 선택한 날짜` });
     expect([...date.querySelectorAll('.t-day-event')].map(item => item.textContent)).toEqual([name]);
-    const detail = within(view.getByRole('region', { name: '선택한 날짜 상세' }));
-    expect(detail.getByText('근무 일정', { selector: 'dt' }).nextElementSibling?.textContent).toBe(name);
+  });
+
+  it('달력의 날짜 칸에서 반려를 빼고 대기·정정 반영·철회 내역은 유지한다', () => {
+    const requests = [
+      { request: { id:'rejected', status:'REJECTED' }, kindLabel:'반려된 휴가', statusLabel:'반려', tone:'gray', effectiveLeave:false },
+      { request: { id:'pending', status:'PENDING' }, kindLabel:'휴가 신청', statusLabel:'검토 중', tone:'amber', effectiveLeave:false },
+      { request: { id:'approved', status:'APPROVED' }, kindLabel:'출퇴근 정정', statusLabel:'정정 반영', tone:'green', effectiveLeave:false },
+      { request: { id:'withdrawn', status:'WITHDRAWN' }, kindLabel:'사외 근무', statusLabel:'철회', tone:'gray', effectiveLeave:false },
+    ];
+    const selected = { ...day, requests };
+    const view = render(<CorePages {...props('workspace/schedule', { workspaceCalendar: {
+      month:'2026-10', selectedDate:snapshot.workDate, days:[selected], leadingBlanks:[], selectedDay:selected,
+    } })} />);
+    const date = view.getByRole('link', { name: /^2026-10-26 ·/ });
+    expect([...date.querySelectorAll('.t-day-event')].map(item => item.textContent))
+      .toEqual(['미확인', '휴가 신청 · 결재 처리 중', '출퇴근 정정 · 정정 반영', '+1건']);
+    expect(view.queryByText(/반려|날짜 상세/)).toBeNull();
   });
 
   it('선택하지 않은 날짜의 우클릭과 더보기에서 같은 날짜와 유형의 신청 링크를 연다', () => {
@@ -344,9 +342,9 @@ describe('개인 홈과 일정', () => {
       for (const [name, kind] of [['휴가 신청', 'LEAVE_DAY'], ['출퇴근·휴게 정정', 'ATTENDANCE_CORRECTION']]) {
         const url = new URL((menu.getByRole('link', { name }).getAttribute('href'))!, 'https://worklog.test');
         expect(url.pathname).toBe('/me/requests/new');
-        expect(Object.fromEntries(url.searchParams)).toEqual({ year: '2026', kind, date: '2026-10-26' });
+        expect(Object.fromEntries(url.searchParams)).toEqual({ year: '2026', kind, date: '2026-10-26', source: 'calendar' });
       }
-      expect(view.getByRole('region', { name: '선택한 날짜 상세' }).querySelector('time')?.dateTime).toBe('2026-10-25');
+      expect(view.getByRole('link', { name: /^2026-10-25 ·.*선택한 날짜/ }).querySelector('time')?.dateTime).toBe('2026-10-25');
       return menu;
     };
 

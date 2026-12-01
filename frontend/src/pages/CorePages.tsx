@@ -1,7 +1,6 @@
 import type { PageProps } from '../types';
 import type { ReactNode } from 'react';
 import { dayClass, formatMinutes, pendingRequests, tally, weekOf } from './scheduleSummary';
-import { coreHours, hoursAndMinutes, periodNames } from './selectiveSchedule';
 import { useEffect, useId, useRef, useState } from 'react';
 import { AttendanceRecord } from './WorkflowPages';
 import { AttendanceTag } from './AttendancePeriodPage';
@@ -14,7 +13,7 @@ import { attendanceCalendarTitle } from '../navigation';
 import './ScheduleCalendar.css';
 
 interface RequestItem {
-  request: { id: string; fromDate: string; toDate: string; kind?: string } & EffectiveLeave;
+  request: { id: string; fromDate: string; toDate: string; kind?: string; status?: string } & EffectiveLeave;
   kindLabel: string;
   statusLabel: string;
   tone: string;
@@ -48,12 +47,6 @@ interface Calendar {
   leadingBlanks: number[];
   previousMonth: string | null;
   nextMonth: string | null;
-  selectedDay: WorkspaceDay;
-  assignment?: {
-    group: boolean; code: string; name: string; workCode?: string; workName?: string;
-    beforeStart?: string; beforeEnd?: string; afterStart?: string; afterEnd?: string;
-    overtimeBreaks: {start: string; end: string}[]; overtimeMinutes: number;
-  };
 }
 const weekdays = ['일', '월', '화', '수', '목', '금', '토'];
 const weekdayOf = (date: string) => new Date(`${date}T00:00:00Z`).getUTCDay();
@@ -356,6 +349,7 @@ function calendarPlan(entry: WorkspaceDay): { kind: BarKind; label: string } {
 
 function calendarRequests(entry: WorkspaceDay, plan: BarKind) {
   return entry.requests.filter(item => {
+    if (item.request.status === 'REJECTED') return false;
     if (item.tone === 'amber') return true;
     return !item.effectiveLeave && !(plan === 'off' && item.request.kind === 'LEAVE_DAY' && item.tone === 'green');
   });
@@ -363,11 +357,9 @@ function calendarRequests(entry: WorkspaceDay, plan: BarKind) {
 
 function Schedule({ data }: PageProps) {
   const calendar = data.workspaceCalendar as Calendar;
-  const selected = calendar.selectedDay;
   const [year, month] = calendar.month.split('-');
   const menuId = useId();
-  const [request, setRequest] = useState<{ date: string; detail: boolean } | null>(null);
-  const requestDate = request?.date;
+  const [requestDate, setRequestDate] = useState<string | null>(null);
   const menu = useRef<HTMLDivElement>(null);
   const opener = useRef<HTMLElement>(null);
   const today = calendar.days.find(entry => entry.today)?.snapshot.workDate ?? seoulCalendarToday();
@@ -377,35 +369,33 @@ function Schedule({ data }: PageProps) {
   const week = weekOf(calendar.days, calendar.selectedDate);
   const weekTally = tally(week.days);
   const hasSelectiveDays = (days: WorkspaceDay[]) => days.some(day => day.snapshot.schedule?.workMode === 'SELECTIVE');
-  const todo = [
+  const checkItems = [
     ...pending.map(({ item, date }) => ({ key: `request-${item.request.id}`, date, label: item.kindLabel, state: calendarRequestStatus(item), tone: 'amber', href: `/requests/${item.request.id}` })),
     ...calendar.days.filter(entry => dayClass(entry) === 'unknown').map(entry => ({
       key: `day-${entry.snapshot.workDate}`, date: entry.snapshot.workDate, label: entry.snapshot.schedule ? '휴일 캘린더' : '근무 미배정',
       state: '미확인', tone: '', href: `/me/schedule?month=${calendar.month}&date=${entry.snapshot.workDate}`,
     })),
   ].sort((a, b) => a.date.localeCompare(b.date));
-  const selectedPlan = calendarPlan(selected);
-
-  function openMenu(date: string, trigger: HTMLElement, detail = false) {
+  function openMenu(date: string, trigger: HTMLElement) {
     opener.current = trigger;
-    setRequest({ date, detail });
+    setRequestDate(date);
   }
 
   function closeMenu(restoreFocus: boolean) {
     if (restoreFocus) opener.current?.focus({ preventScroll: true });
-    setRequest(null);
+    setRequestDate(null);
   }
 
   useEffect(() => {
-    if (!request) return;
+    if (!requestDate) return;
     (menu.current?.querySelector('a') ?? menu.current?.querySelector('button'))?.focus({ preventScroll: true });
     function outside(event: PointerEvent) {
       const target = event.target as Node;
-      if (!menu.current?.contains(target) && !opener.current?.contains(target)) setRequest(null);
+      if (!menu.current?.contains(target) && !opener.current?.contains(target)) setRequestDate(null);
     }
     document.addEventListener('pointerdown', outside);
     return () => document.removeEventListener('pointerdown', outside);
-  }, [request]);
+  }, [requestDate]);
 
   function requestMenu(date: string) {
     const year = date.slice(0, 4);
@@ -433,7 +423,7 @@ function Schedule({ data }: PageProps) {
         return blocked
           ? <span key={kind} className="t-attendance-request-option" aria-disabled="true">{label}</span>
           : <a key={kind} className="t-attendance-request-option"
-            href={`/me/requests/new?${new URLSearchParams({ year, kind, date })}`}
+            href={`/me/requests/new?${new URLSearchParams({ year, kind, date, source: 'calendar' })}`}
             onClick={event => {
               if (!event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) closeMenu(true);
             }}>{label}</a>;
@@ -525,27 +515,27 @@ function Schedule({ data }: PageProps) {
                         {item.kindLabel} · {calendarRequestStatus(item)}
                       </Bar>
                     ))}
-                    {requests.length > 2 && <Bar kind="other">+{requests.length - 2}건, 날짜 상세</Bar>}
+                    {requests.length > 2 && <Bar kind="other">+{requests.length - 2}건</Bar>}
                   </a>
                   <button type="button" className="t-icon-button t-attendance-more"
-                    aria-label={`${date} 신청 메뉴`} aria-expanded={requestDate === date && !request?.detail}
-                    aria-controls={requestDate === date && !request?.detail ? menuId : undefined}
+                    aria-label={`${date} 신청 메뉴`} aria-expanded={requestDate === date}
+                    aria-controls={requestDate === date ? menuId : undefined}
                     onClick={event => {
-                      if (requestDate === date && !request?.detail) closeMenu(true);
+                      if (requestDate === date) closeMenu(true);
                       else openMenu(date, event.currentTarget);
                     }}>
                     <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
                       <circle cx="5" cy="12" r="1.7" /><circle cx="12" cy="12" r="1.7" /><circle cx="19" cy="12" r="1.7" />
                     </svg>
                   </button>
-                  {requestDate === date && !request?.detail && requestMenu(date)}
+                  {requestDate === date && requestMenu(date)}
                 </div>
               );
             })}
           </div>
         </section>
-        {(todo.length > 0 || weekTally.workDays + weekTally.leaveDays + weekTally.offDays > 0) && (
-          <aside className="wl-side" aria-label="주간 근무와 처리할 일">
+        {(checkItems.length > 0 || weekTally.workDays + weekTally.leaveDays + weekTally.offDays > 0) && (
+          <aside className="wl-side" aria-label="주간 근무와 확인사항">
             {weekTally.workDays + weekTally.leaveDays + weekTally.offDays > 0 && (
               <section className="wl-side-block" aria-labelledby={`${sideId}-week`}>
                 <h3 id={`${sideId}-week`}>주간 근무</h3>
@@ -559,100 +549,19 @@ function Schedule({ data }: PageProps) {
                 </dl>
               </section>
             )}
-            {todo.length > 0 && (
-              <section className="wl-side-block" aria-labelledby={`${sideId}-todo`}>
-                <h3 id={`${sideId}-todo`}>처리할 일</h3>
+            {checkItems.length > 0 && (
+              <section className="wl-side-block" aria-labelledby={`${sideId}-check`}>
+                <h3 id={`${sideId}-check`}>확인사항</h3>
                 <ul className="wl-side-list">
-                  {todo.slice(0, 6).map(item => (
+                  {checkItems.slice(0, 6).map(item => (
                     <li key={item.key}><a href={item.href}>{shortDate(item.date)} {item.label}</a><span className={`t-tag ${item.tone}`.trim()}>{item.state}</span></li>
                   ))}
                 </ul>
-                {todo.length > 6 && <p className="wl-side-more">외 {todo.length - 6}건</p>}
+                {checkItems.length > 6 && <p className="wl-side-more">외 {checkItems.length - 6}건</p>}
               </section>
             )}
           </aside>
         )}
-        <section className="t-card t-day-detail t-attendance-detail" aria-label="선택한 날짜 상세">
-          <header>
-            <div>
-              <p className="t-context">선택한 날짜</p>
-              <h2><time dateTime={calendar.selectedDate}>{fmtDate(calendar.selectedDate)}</time></h2>
-            </div>
-            <button className="t-btn secondary" type="button" aria-expanded={Boolean(request?.detail)}
-              aria-controls={request?.detail ? menuId : undefined}
-              onClick={event => {
-                if (request?.detail) closeMenu(true);
-                else openMenu(calendar.selectedDate, event.currentTarget, true);
-              }}>이 날짜로 신청</button>
-            {request?.detail && requestMenu(request.date)}
-          </header>
-          <dl className="wl-info-grid">
-            <div>
-              <dt>근무 일정</dt>
-              <dd>{selectedPlan.label}</dd>
-            </div>
-            {calendar.assignment && <div>
-              <dt>{calendar.assignment.group ? '근무조' : '기존 고정배정'}</dt>
-              <dd>{calendar.assignment.code} · {calendar.assignment.name}</dd>
-            </div>}
-            {selected.snapshot.schedule?.workMode === 'SELECTIVE' && <>
-              <div><dt>코어시간</dt><dd>{coreHours(selected.snapshot.schedule)}</dd></div>
-              <div><dt>표준 1일 근로시간</dt><dd>{selected.snapshot.schedule.standardMinutes == null
-                ? '미확인' : hoursAndMinutes(selected.snapshot.schedule.standardMinutes)}</dd></div>
-              <div><dt>정산 기간</dt><dd>{selected.snapshot.schedule.settlementPeriod
-                ? periodNames[selected.snapshot.schedule.settlementPeriod] : '미확인'}</dd></div>
-            </>}
-            {calendar.assignment?.workCode && <div>
-              <dt>근무시간코드</dt><dd>{calendar.assignment.workCode} · {calendar.assignment.workName}</dd>
-            </div>}
-            {calendar.assignment?.workCode && selected.snapshot.schedule?.workMode !== 'SELECTIVE' && <div>
-              <dt>요일별 연장 기준</dt>
-              <dd>{calendar.assignment.beforeStart && <span>출근 전 {calendar.assignment.beforeStart.slice(0,5)}~{calendar.assignment.beforeEnd?.slice(0,5)} </span>}
-                {calendar.assignment.afterStart && <span>퇴근 후 {calendar.assignment.afterStart.slice(0,5)}~{calendar.assignment.afterEnd?.slice(0,5)} </span>}
-                {calendar.assignment.beforeStart || calendar.assignment.afterStart
-                  ? <span>최대 {calendar.assignment.overtimeMinutes}분</span> : '신청 미허용'}
-                {selected.snapshot.dayKind === 'HOLIDAY' && <div>휴일에는 이 연장 신청 기준을 적용하지 않습니다.</div>}
-                {selected.snapshot.dayKind === 'NON_WORKDAY' && <div>비근로일에는 이 연장 신청 기준을 적용하지 않습니다.</div>}
-                {!['WORKDAY', 'HOLIDAY', 'NON_WORKDAY'].includes(selected.snapshot.dayKind) && <div>해당일 적용 여부는 휴일 캘린더 확인이 필요합니다.</div>}
-                {calendar.assignment.overtimeBreaks.map(b => <div key={b.start}>연장 중 예정 휴게 {b.start.slice(0,5)}~{b.end.slice(0,5)}</div>)}
-              </dd>
-            </div>}
-
-            {selectedPlan.kind !== 'off' && selected.snapshot.dayKind === 'WORKDAY' && <div>
-              <dt>휴일 확인</dt>
-              <dd>{selected.calendarText}</dd>
-            </div>}
-            <div>
-              <dt>실제 근로</dt>
-              <dd>{selected.confirmationText}</dd>
-            </div>
-          </dl>
-          <div className="t-attendance-detail-body">
-            {!!selected.snapshot.schedule?.breaks.length && (
-              <div>
-                <h3>예정 휴게</h3>
-                {selected.snapshot.schedule.breaks.map((pause, index) => (
-                  <p className="t-subtle" key={index}>{fmtTime(pause.startTime)} ~ {fmtTime(pause.endTime)}</p>
-                ))}
-              </div>
-            )}
-            <div>
-              <h3>해당 날짜의 신청·효력</h3>
-              {selected.requests.length ? selected.requests.map(item => (
-                <div className="t-listrow" key={item.request.id}>
-                  <a href={`/requests/${item.request.id}`}>{item.kindLabel}</a>
-                  <span className={`t-tag ${item.tone}`} data-effective-leave={item.effectiveLeave || undefined}>{calendarRequestStatus(item)}</span>
-                </div>
-              )) : <p className="t-muted">이 날짜에 조회된 본인 대상 신청이 없습니다.</p>}
-            </div>
-          </div>
-          <div className="t-attendance-detail-actions">
-            {selected.snapshot.schedule?.workMode === 'SELECTIVE' && <a className="t-btn secondary"
-              href={'/me/worktime?month=' + calendar.month + '#selective-settlements'}>이 달 선택근무 정산</a>}
-            <a className="t-btn secondary" href={`/me/attendance?date=${calendar.selectedDate}`}>출퇴근 기록</a>
-            <a className="t-btn secondary" href="/me/requests">휴가·정정 신청</a>
-          </div>
-        </section>
       </div>
     </>
   );

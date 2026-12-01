@@ -25,20 +25,31 @@ public interface AnnualRequestMapper {
           AND r.submitted_at < (CAST(#{to} AS timestamp) AT TIME ZONE 'Asia/Seoul')
           ELSE r.from_date<#{to} AND r.to_date>=#{from} END)
         """;
-    @Select(LeaveWorkflowMapper.REQUEST_SELECT+"""
+    String OWN_REQUESTS="""
         WHERE r.tenant_id=#{tenantId} AND r.target_employee_id=#{employeeId}
         """+YEAR_PERIOD+"""
-          AND(#{status}='' OR r.status=#{status})
           AND(#{typeId}::uuid IS NULL OR EXISTS(SELECT 1 FROM tna.attendance_type_version v WHERE v.tenant_id=r.tenant_id AND v.id=r.attendance_type_version_id AND v.type_id=#{typeId}))
           AND(#{kind}='' OR r.kind=#{kind} OR r.kind=CASE #{kind}
             WHEN 'LEAVE_DAY' THEN 'CANCEL_LEAVE' WHEN 'OVERTIME' THEN 'CANCEL_OVERTIME' WHEN 'OUTSIDE_WORK' THEN 'CANCEL_OUTSIDE_WORK' END)
           AND (#{formCode}='' OR
-        """+LeaveWorkflowMapper.REQUEST_FORM_CODE+" = #{formCode})\n"+"""
+        """+LeaveWorkflowMapper.REQUEST_FORM_CODE+" = #{formCode})\n";
+    @Select(LeaveWorkflowMapper.REQUEST_SELECT+OWN_REQUESTS+"""
+          AND(#{status}='' OR r.status=#{status})
         ORDER BY r.from_date DESC,r.submitted_at DESC,r.id LIMIT 51 OFFSET #{offset}
         """)
     List<RequestView> requests(@Param("tenantId") UUID tenantId,@Param("employeeId") UUID employeeId,
             @Param("from") LocalDate from,@Param("to") LocalDate to,@Param("typeId") UUID typeId,@Param("status") String status,
             @Param("formCode") String formCode,@Param("kind") String kind,@Param("bySubmission") boolean bySubmission,@Param("offset") int offset);
+    @Select("""
+        SELECT count(*) AS total,
+          count(*) FILTER(WHERE r.status='PENDING') AS pending,
+          count(*) FILTER(WHERE r.status='APPROVED') AS approved,
+          count(*) FILTER(WHERE r.status='REJECTED') AS rejected
+        FROM tna.approval_request r
+        """+LeaveWorkflowMapper.REQUEST_FORM_JOINS+OWN_REQUESTS)
+    RequestCounts requestCounts(@Param("tenantId") UUID tenantId,@Param("employeeId") UUID employeeId,
+            @Param("from") LocalDate from,@Param("to") LocalDate to,@Param("typeId") UUID typeId,
+            @Param("formCode") String formCode,@Param("kind") String kind,@Param("bySubmission") boolean bySubmission);
     @Select(LeaveWorkflowMapper.REQUEST_SELECT+"""
         WHERE r.tenant_id=#{tenantId} AND r.author_account_id=#{accountId} AND r.target_employee_id<>#{employeeId}
         """+YEAR_PERIOD+"""

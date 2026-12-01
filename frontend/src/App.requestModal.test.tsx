@@ -66,6 +66,25 @@ async function open(fetcher: ReturnType<typeof vi.fn<typeof fetch>>) {
   return { dialog:await screen.findByRole('dialog',{name:'근태 신청'}), status, trigger };
 }
 describe('신청 공통 모달 통합', () => {
+  it.each(['LEAVE_DAY', 'ATTENDANCE_CORRECTION'] as const)('달력에서 시작한 %s 신청은 유형을 고정한다', kind => {
+    history.replaceState(null, '', `/me/requests/new?kind=${kind}&date=${correction.workDate}&source=calendar`);
+    const page = envelope({ ...compose, kind });
+    page.data.calendarRequest = true;
+    render(<App initial={page} />);
+    const dialog = within(screen.getByRole('dialog', { name: '근태 신청' }));
+    expect(dialog.queryByRole('button', { name: '유형 변경' })).toBeNull();
+    expect(dialog.queryByRole('button', { name: '이전' })).toBeNull();
+    const steps = within(dialog.getByRole('navigation', { name: '신청 작성 단계' }));
+    expect(steps.queryByText('신청 유형')).toBeNull();
+    const form = dialog.getByRole<HTMLFormElement>('form', { name: '신청서' });
+    expect(new FormData(form).get('source')).toBe('calendar');
+    if (kind === 'ATTENDANCE_CORRECTION') {
+      const lookup = dialog.getByRole('button', { name: '일자 조회' }).closest('form')!;
+      expect(new FormData(lookup).get('source')).toBe('calendar');
+      expect(new FormData(lookup).get('kind')).toBe(kind);
+    }
+  });
+
   it('누락 배지로 이동하면 정정 유형이 선택되고 그 날짜를 열며 뒤로 가면 출퇴근 기간을 복원한다', async () => {
     history.replaceState(null, '', attendanceUrl);
     vi.stubGlobal('fetch', vi.fn<typeof fetch>()
@@ -208,7 +227,7 @@ describe('신청 공통 모달 통합', () => {
     const submitted = { id:'created-request', targetEmployeeName:'합성 직원', kind:'LEAVE_DAY', fromDate:leave.from, toDate:leave.to, quantityDays:2, status:'PENDING', effectStatus:'NONE', version:0, reason:'합성 휴가', approverName:'합성 조직장', originalRequestId:null };
     const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(response(envelope({...compose,approval:{...approval,routeToken:'reviewed-approval'}}),'/me/requests/new?year=2026'))
       .mockResolvedValueOnce(response(envelope(null,{createdId:submitted.id}),'/me/requests?year=2026&created='+submitted.id))
-      .mockResolvedValueOnce(response(envelope(null,{requests:[submitted],pendingDays:4}),'/me/requests?year=2026'));
+      .mockResolvedValueOnce(response(envelope(null,{requests:[submitted],requestCounts:{total:5,pending:4,approved:1,rejected:0}}),'/me/requests?year=2026'));
     const { dialog } = await open(fetcher);
     fireEvent.change(within(dialog).getByLabelText('신청 사유'),{target:{value:'합성 휴가'}});
     expect(within(dialog).queryByRole('button',{name:'미리보기'})).toBeNull();
@@ -224,7 +243,7 @@ describe('신청 공통 모달 통합', () => {
     const history = within(screen.getByRole('region',{name:'내 대상 신청 이력'}));
     expect(history.getByRole('link',{name:'종일 연차 상세'}).getAttribute('href')).toBe('/requests/created-request');
     expect(history.queryByText('합성 휴가')).toBeNull();
-    expect(screen.getByText('4일')).toBeTruthy();
+    expect(screen.getByText('4건')).toBeTruthy();
     expect(fetcher).toHaveBeenCalledTimes(3);
     expect(String(fetcher.mock.calls[1][0])).toContain('/me/requests/leave');
     const posted=new URLSearchParams(fetcher.mock.calls[1][1]?.body as URLSearchParams);

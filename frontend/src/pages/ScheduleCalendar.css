@@ -168,37 +168,11 @@
 #tna-app .t-attendance-request-option[aria-disabled] { color: var(--t-muted); font-weight: 500; }
 #tna-app .t-attendance-request-option small { display: block; font-size: 12px; }
 
-#tna-app .t-attendance-detail {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-sm);
-  background: var(--t-paper);
-  border-radius: 16px;
-}
-
-#tna-app .t-attendance-detail > header {
-  position: relative;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-xs);
-}
-
-#tna-app .t-attendance-detail > header h2 { margin: 0; font-variant-numeric: tabular-nums; }
-#tna-app .t-attendance-detail .t-tag:not([data-effective-leave]) { background: var(--t-surface); color: var(--t-ink); }
-#tna-app .t-attendance-detail .t-tag[data-effective-leave] { background: var(--t-green-soft); color: var(--t-green); }
-#tna-app .t-attendance-detail-body { display: flex; flex-wrap: wrap; gap: var(--space-sm) var(--space-xl); }
-#tna-app .t-attendance-detail-body > div { flex: 1 1 13rem; min-width: 0; }
-#tna-app .t-attendance-detail-actions { display: flex; flex-wrap: wrap; gap: var(--space-xs); }
-#tna-app .t-attendance-detail :is(.t-subtle, .t-context) { margin-block: 0; }
-
 @container (width > 720px) {
   #tna-app .t-attendance-slot:is(:nth-child(7n+5), :nth-child(7n+6), :nth-child(7n)) .t-attendance-request-menu {
     inset-inline: auto 0;
   }
   #tna-app .t-attendance-slot:nth-last-child(-n+14) .t-attendance-request-menu { inset-block: auto 32px; }
-  #tna-app .t-attendance-detail > header .t-attendance-request-menu { inset: auto 0 100% auto; }
 }
 
 @container (max-width: 720px) {

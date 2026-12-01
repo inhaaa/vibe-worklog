@@ -20,25 +20,24 @@ it('알림 목록, 신청 상세 링크, 모두 읽음 폼을 보인다', async 
   expect(screen.getByText('안 읽음')).toBeTruthy();
 });
 
-it('신청서명, 신청일자, 알림 시각, 상세, 신청 내용을 각 열에 표시한다', async () => {
+it('알림 열을 신청일자부터 배치하고 신청 내용은 상세에서만 확인할 수 있다', async () => {
   const view = render(<NotificationsPage rows={rows} />);
   await screen.findByText('안 읽음');
   const headers = screen.getAllByRole('columnheader').map(header => header.textContent?.trim());
-  expect(headers).toEqual(['구분', '신청자', '신청서', '신청일자', '알림 시각', '상세', '신청 내용', '읽음']);
+  expect(headers).toEqual(['신청일자', '신청서', '신청자', '상세', '구분', '알림 시각', '읽음']);
   const cell = (rowId: string, colId: string) => view.container.querySelector(`[row-id="${rowId}"] [col-id="${colId}"]`);
   expect(cell('n1', 'formName')?.textContent).toBe('연차 신청서');
   expect(cell('n1', 'submittedDate')?.textContent).toBe('2026-11-24');
   expect(cell('n1', 'createdAt')?.textContent).toBe('2026-11-26 14:05');
   expect(cell('n1', 'details')?.querySelector('a')?.getAttribute('href')).toBe('/requests/r1');
-  expect(cell('n1', 'summary')?.textContent).toBe('연차 12-01~12-02');
-  expect(cell('n1', 'summary')?.querySelector('a')).toBeNull();
+  expect(screen.queryByText('연차 12-01~12-02')).toBeNull();
   expect(cell('n2', 'formName')?.textContent).toBe('-');
   expect(cell('n2', 'submittedDate')?.textContent).toBe('-');
 });
 
 it('상세를 열 수 없는 알림도 목록에서 계속 보여 준다', async () => {
   render(<NotificationsPage rows={[{ ...rows[0], requestId: null }]} />);
-  expect(await screen.findByText('연차 12-01~12-02')).toBeTruthy();
+  expect(await screen.findByText('연차 신청서')).toBeTruthy();
   expect(screen.queryByRole('link', { name: '연차 12-01~12-02' })).toBeNull();
 });
 

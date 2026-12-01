@@ -36,6 +36,10 @@ public interface LeaveWorkflowMapper extends FormStepMapper, ClosedAttendanceMon
           WHEN 'ATTENDANCE_CORRECTION' THEN '출퇴근 정정 신청서' WHEN 'OVERTIME' THEN '연장근무 신청서' WHEN 'CANCEL_OVERTIME' THEN '연장근무 취소 신청서'
           WHEN 'OUTSIDE_WORK' THEN '사외 근무 신청서' WHEN 'CANCEL_OUTSIDE_WORK' THEN '사외 근무 취소 신청서' END)
         """;
+    String REQUEST_FORM_JOINS="""
+        LEFT JOIN tna.request_form_version fv ON fv.tenant_id=r.tenant_id AND fv.id=r.form_version_id
+        LEFT JOIN tna.request_form fm ON fm.tenant_id=fv.tenant_id AND fm.id=fv.form_id
+        """;
     String REQUEST_SELECT="""
         SELECT r.id,r.target_employee_id,e.display_name AS target_employee_name,r.author_account_id,
           r.kind,r.status,r.current_approver_id,p.display_name AS approver_name,r.approver_assignment_id,
@@ -56,8 +60,7 @@ public interface LeaveWorkflowMapper extends FormStepMapper, ClosedAttendanceMon
           AND r.kind IN ('LEAVE_DAY','CANCEL_LEAVE')
         LEFT JOIN tna.approval_request outside_original ON outside_original.tenant_id=r.tenant_id
           AND outside_original.id=r.original_request_id AND r.kind='CANCEL_OUTSIDE_WORK'
-        LEFT JOIN tna.request_form_version fv ON fv.tenant_id=r.tenant_id AND fv.id=r.form_version_id
-        LEFT JOIN tna.request_form fm ON fm.tenant_id=fv.tenant_id AND fm.id=fv.form_id
+        """ + REQUEST_FORM_JOINS + """
         JOIN tna.employee e ON e.tenant_id=r.tenant_id AND e.id=r.target_employee_id
         JOIN tna.employee p ON p.tenant_id=r.tenant_id AND p.id=r.current_approver_id
         LEFT JOIN tna.request_effect f ON f.tenant_id=r.tenant_id AND f.request_id=r.id

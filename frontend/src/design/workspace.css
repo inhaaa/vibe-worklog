@@ -118,7 +118,6 @@
   .t-attendance-request-menu { position: absolute; z-index: 8; inset: 32px auto auto 0; width: 232px; max-width: calc(100vw - 32px); }
   .t-attendance-slot:is(:nth-child(7n+5), :nth-child(7n+6), :nth-child(7n)) .t-attendance-request-menu { inset: 32px 0 auto auto; }
   .t-attendance-slot:nth-last-child(-n + 14) .t-attendance-request-menu { top: auto; bottom: 32px; }
-  .t-attendance-detail > header .t-attendance-request-menu { inset: calc(100% + 4px) 0 auto auto; }
 }
 .t-attendance-request-menu { padding: 4px; border: 1px solid var(--g200); border-radius: var(--r-pop); background: var(--g0); box-shadow: var(--shadow-pop); text-align: start; }
 .t-attendance-request-menu header { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; margin: 0 0 4px; padding: 8px 8px 6px; border-bottom: 1px solid var(--g150); }
@@ -132,7 +131,7 @@
 .t-attendance-request-option[aria-disabled="true"] { color: var(--g600); }
 a.t-attendance-request-option:is(:hover, :focus-visible) { background: var(--g50); }
 
-/* Side panel: 주간 근무, 처리할 일. */
+/* Side panel: 주간 근무, 확인사항. */
 .wl-side { display: grid; gap: 12px; min-width: 0; }
 .wl-side-block { padding: 16px; border: 1px solid var(--g200); border-radius: var(--r-pop); background: var(--g0); }
 .wl-side-block h3 { margin: 0 0 4px; color: var(--g900); font: 700 14px/1.4 var(--font-ui); }
@@ -155,22 +154,8 @@ a.t-attendance-request-option:is(:hover, :focus-visible) { background: var(--g50
 .wl-side-list a:hover { text-decoration: underline; }
 .wl-side-more { margin: 6px 0 0; color: var(--g600); font-size: 12px; }
 
-/* Selected day detail: a flat section under the calendar. */
-.t-attendance-detail { position: relative; margin: 0; padding: 20px 0 0; border: 0; border-top: 1px solid var(--g200); border-radius: 0; background: transparent; box-shadow: none; }
-.t-attendance-detail > header { position: relative; display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 8px; margin: 0 0 12px; padding: 0; }
-.t-attendance-detail > header .t-context { margin: 0; color: var(--g600); font-size: 12px; }
-.t-attendance-detail > header h2 { margin: 0; color: var(--g900); font: 700 15px/1.4 var(--font-ui); font-variant-numeric: tabular-nums; }
-.t-attendance-detail .wl-info-grid { margin: 0 0 16px; }
-.t-attendance-detail-body { display: flex; flex-wrap: wrap; gap: 12px 32px; margin: 0 0 12px; }
-.t-attendance-detail-body > div { flex: 1 1 13rem; min-width: 0; }
-.t-attendance-detail-body h3 { margin: 0 0 6px; color: var(--g900); font: 700 13px/1.4 var(--font-ui); }
-.t-attendance-detail .t-listrow { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--g150); font-size: 13px; }
-.t-attendance-detail :is(.t-subtle, .t-muted) { margin: 0; color: var(--g600); font-size: 12.5px; }
-.t-attendance-detail-actions { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0 0; }
-
 @media (min-width: 1200px) {
   .t-attendance-calendar { grid-template-columns: minmax(0, 1fr) 264px; align-items: start; }
-  .t-attendance-calendar > .t-attendance-detail { grid-column: 1 / -1; }
 }
 @media (max-width: 600px) {
   .wl-summary > div { padding: 0 10px; }
@@ -217,20 +202,13 @@ a.t-attendance-request-option:is(:hover, :focus-visible) { background: var(--g50
 
 .t-personal-table :is(.t-personal-current, .t-personal-version) { padding: 2px 7px; font-size: inherit; }
 
-/* 내 신청 이력: 휴가 요약과 표 */
+/* 내 신청 이력: 신청 집계와 표 */
 .t-annual-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0; margin: 12px 0; overflow: hidden; border: 1px solid var(--g200); border-radius: var(--r-pop); }
 .t-annual-metrics > .t-card { margin: 0; padding: 14px 16px; border: 0; border-left: 1px solid var(--g200); border-radius: 0; background: var(--g0); box-shadow: none; }
 .t-annual-metrics > .t-card:first-child { border-left: 0; }
 .t-annual-metrics h2 { display: flex; align-items: center; width: fit-content; min-height: 22px; margin: 0; color: var(--g700); font: 600 12.5px/1.4 var(--font-ui); }
 .t-annual-metrics strong { display: block; margin: 4px 0 2px; color: var(--g900); font: 700 22px/1.25 var(--font-ui); letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
-.t-annual-metrics > [data-balance-metric="available"] { background: var(--brand-tint); }
-.t-annual-metrics > [data-balance-metric="available"] strong { color: var(--brand-ink); }
-.t-annual-metrics :is([data-balance-metric="planned"], [data-balance-metric="pending"]) h2 {
-  padding-inline: 6px;
-  border-radius: var(--r-ctl);
-}
-.t-annual-metrics [data-balance-metric="planned"] h2 { color: var(--ev-work-ink); background: var(--ev-work); }
-.t-annual-metrics [data-balance-metric="pending"] h2 { color: var(--ev-wait-ink); background: var(--ev-wait); }
+.t-annual-page .annual-ledger-link { margin-inline-start: auto; }
 .t-annual-page .wl-section h2 { margin: 0; color: var(--g900); font: 700 15px/1.4 var(--font-ui); letter-spacing: -.02em; }
 .t-annual-page .wl-section > .t-muted { margin: 2px 0 10px; color: var(--g600); font-size: 12.5px; }
 .t-request-list-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 8px 16px; margin: 0 0 10px; }

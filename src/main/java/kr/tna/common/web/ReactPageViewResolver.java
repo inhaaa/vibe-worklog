@@ -74,7 +74,7 @@ public final class ReactPageViewResolver implements ViewResolver, Ordered {
             page("clock/period", "attendancePeriod"),
             page("clock/history", "day", "eventTimes", "today", "isToday", "inCommand", "outCommand", "actualWorkMillis", "correctionSuggested", "settlementReturn", "attendancePeriod",
                     "outsideWork", "outsideEvents"),
-            page("request/mine", "requests", "buckets", "form", "annual", "compose", "applicationHub", "applicationKind"),
+            page("request/mine", "requests", "buckets", "form", "annual", "compose", "applicationHub", "applicationKind", "calendarRequest"),
             page("request/attributions", "leaveAttributions"), page("request/list", "title", "requests", "page", "hasNext", "completed", "requestScope", "leaveOperations"),
             page("request/detail", "pageCommand", "detail", "request", "admin", "ownRequest", "canDecide", "canWithdraw", "canCancel", "canCancelException", "candidates",
                     "leaveReturnTo", "monthCloseReturnTo", "settlementReturn", "leaveDecidedByName", "cancelApproval", "cancelReason", "exceptionCancelReason"),

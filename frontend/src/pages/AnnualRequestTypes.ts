@@ -20,6 +20,7 @@ export interface AnnualView {
   attributionPartial: boolean; types: TypeChoice[]; summaries: TypeSummary[]; requests: RequestView[]; authoredRequests: RequestView[];
   attributionBuckets: BucketYear[]; canResubmitRequestIds: string[]; createdId: string | null; outsideYear: number | null;
   formCode?: string; formCodes?: {code: string; name: string}[]; bySubmission?: boolean; submittedYears?: number[]; entitlementYears?: number[];
+  requestCounts?: { total: number; pending: number; approved: number; rejected: number };
 }
 export interface RequestPreview { quantityDays: number | null; availableDays: number; selectedBucketAvailableDays: number | null; policy: { id?: string; typeId?: string; code: string; name: string; revision: number; payKind?: string; deductionRule?: string } | null; approval: ApprovalPreview; eligible: boolean; message: string }
 export interface ComposeView {
@@ -29,7 +30,7 @@ export interface ComposeView {
   leaveTypes?: LeaveTypeOption[] | null;
 }
 export interface AnnualModel {
-  annual: AnnualView; compose: ComposeView | null; buckets: Bucket[]; error?: string | null;
+  annual: AnnualView; compose: ComposeView | null; buckets: Bucket[]; error?: string | null; calendarRequest?: boolean;
   employeeHeader?: Pick<EmployeeHeaderData, 'employeeName' | 'employeeNo' | 'organizationName'>;
   workspaceEmployee?: Pick<EmployeeHeaderData, 'employeeName' | 'companyName'>;
 }
