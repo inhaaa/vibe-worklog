@@ -11,6 +11,7 @@ import org.springframework.web.servlet.ModelAndView;
 
 @ControllerAdvice(assignableTypes = {EmployeePersonnelController.class, EmployeeOnboardingController.class,
         OrgAdminController.class, OrgBulkController.class, JobController.class, AccountAdminController.class, AccountDirectoryController.class, OrganizationHeadController.class,
+        LegalEntityController.class,
         kr.tna.approval.ApprovalRouteController.class, kr.tna.codes.CodeController.class, InvitationController.class,
         kr.tna.schedule.ScheduleController.class, kr.tna.clock.AttendanceController.class, kr.tna.clock.HolidayController.class,
         kr.tna.common.web.TodayController.class, kr.tna.request.RequestController.class,
