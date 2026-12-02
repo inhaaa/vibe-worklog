@@ -151,6 +151,10 @@ interface Props<T> {
   errors?: SheetFieldError[];
   emptyMessage?: string;
   scope?: 'page' | 'all';
+  /** false면 머리의 찾기 칸을 숨긴다. 화면이 계층 등 자체 검색을 제공할 때 쓴다. */
+  find?: boolean;
+  /** 클릭·키보드로 칸에 초점이 오면 그 행을 알린다. */
+  onFocusRow?: (row: T) => void;
   ref?: Ref<WorklogSheetHandle>;
 }
 const defaults = {
@@ -175,7 +179,7 @@ const localeText = {
 
 export function WorklogSheet<T>({ label, title, count, actions, pagination, rows, columns, getRowId, rowHeight,
   selectedIds, onSelectionChange, selectionLabel, isRowSelectable, changedIds, errors = [],
-  emptyMessage = '조회된 항목이 없습니다.', scope = 'page', ref,
+  emptyMessage = '조회된 항목이 없습니다.', scope = 'page', find = true, onFocusRow, ref,
 }: Props<T>) {
   const element = useRef<HTMLDivElement>(null);
   const filterId = useId();
@@ -323,10 +327,12 @@ export function WorklogSheet<T>({ label, title, count, actions, pagination, rows
       renderedCell(getRowId(node.data), columnId)?.querySelector<HTMLElement>('input:not(:disabled)')?.focus();
     }}>
     <SectionHeader title={title} count={count ?? rows.length} actions={<>
-      <label className="t-sr-only" htmlFor={filterId}>{label} 현재 페이지 필터</label>
-      <input id={filterId} className="t-input w-sheet-find" type="search" value={query} maxLength={120} aria-describedby={noteId}
-        placeholder={scope === 'page' ? '현재 페이지에서 찾기' : '목록에서 찾기'} onChange={event => setQuery(event.target.value)} />
-      <span id={noteId} className="t-sr-only">{scope === 'page' ? '정렬·필터는 현재 페이지에 적용됩니다.' : '정렬·필터는 불러온 전체 목록에 적용됩니다.'}</span>
+      {find && <>
+        <label className="t-sr-only" htmlFor={filterId}>{label} 현재 페이지 필터</label>
+        <input id={filterId} className="t-input w-sheet-find" type="search" value={query} maxLength={120} aria-describedby={noteId}
+          placeholder={scope === 'page' ? '현재 페이지에서 찾기' : '목록에서 찾기'} onChange={event => setQuery(event.target.value)} />
+        <span id={noteId} className="t-sr-only">{scope === 'page' ? '정렬·필터는 현재 페이지에 적용됩니다.' : '정렬·필터는 불러온 전체 목록에 적용됩니다.'}</span>
+      </>}
       {changedIds && changedIds.size > 0 && <span className="w-sheet-pending">저장 전 변경 {changedIds.size}건</span>}
       {actions}
     </>} />
@@ -364,6 +370,7 @@ export function WorklogSheet<T>({ label, title, count, actions, pagination, rows
           if (event.rowIndex == null || !event.column || typeof event.column === 'string') return;
           const node = event.api.getDisplayedRowAtIndex(event.rowIndex);
           if (!node?.data) return;
+          onFocusRow?.(node.data);
           const cell = renderedCell(getRowId(node.data), event.column.getColId());
           if (cell?.contains(document.activeElement)) {
             cell.querySelector<HTMLElement>('input:not(:disabled),select:not(:disabled),textarea:not(:disabled),a,button:not(:disabled)')?.focus();

@@ -18,8 +18,10 @@ export interface VisibleOptions {
   pinned: ReadonlySet<string>;
 }
 
+/** 순서 → 코드가 있는(저장된) 조직 먼저 → 코드 → key */
 const order = <T extends TreeInput>(left: T, right: T) =>
-  left.sortOrder - right.sortOrder || left.code.localeCompare(right.code) || left.key.localeCompare(right.key);
+  left.sortOrder - right.sortOrder || Number(!left.code) - Number(!right.code)
+  || left.code.localeCompare(right.code) || left.key.localeCompare(right.key);
 
 export function buildTree<T extends TreeInput>(items: T[]): TreeLine<T>[] {
   const keys = new Set(items.map(item => item.key));
