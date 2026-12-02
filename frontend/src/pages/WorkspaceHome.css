@@ -261,10 +261,10 @@
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
-#tna-app .t-work-home :is(.t-work-home-recent, .t-work-home-team, .t-work-home-anniversaries) { list-style: none; margin: 0; padding: 0; }
-#tna-app .t-work-home :is(.t-work-home-recent, .t-work-home-team, .t-work-home-anniversaries) > li { border-block-start: 1px solid var(--t-line); }
-#tna-app .t-work-home :is(.t-work-home-team, .t-work-home-anniversaries) { max-block-size: 340px; overflow: auto; }
-#tna-app :is(.t-work-home-team, .t-work-home-anniversaries) li {
+#tna-app .t-work-home :is(.t-work-home-recent, .t-work-home-team) { list-style: none; margin: 0; padding: 0; }
+#tna-app .t-work-home :is(.t-work-home-recent, .t-work-home-team) > li { border-block-start: 1px solid var(--t-line); }
+#tna-app .t-work-home .t-work-home-team { max-block-size: 340px; overflow: auto; }
+#tna-app .t-work-home-team li {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -273,8 +273,7 @@
   padding: var(--space-xs) var(--space-2xs);
   overflow-wrap: anywhere;
 }
-#tna-app :is(.t-work-home-team, .t-work-home-anniversaries) small { display: block; color: var(--t-muted); }
-#tna-app .t-work-home-anniversaries time { color: var(--t-accent-ink); font-weight: 650; }
+#tna-app .t-work-home-team small { display: block; color: var(--t-muted); }
 #tna-app .t-work-home-team-badges { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-2xs); }
 #tna-app .t-work-home-badge {
   justify-self: end;

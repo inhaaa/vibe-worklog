@@ -21,6 +21,7 @@ import kr.tna.request.LeaveWorkflowService;
 import kr.tna.request.RequestData.RequestDay;
 import kr.tna.request.RequestData.RequestView;
 import kr.tna.worktime.WorktimeCalculator.Attendance;
+import kr.tna.worktime.WorktimeService;
 import kr.tna.workspace.WorkspaceData.*;
 import org.springframework.stereotype.Service;
 
@@ -33,15 +34,17 @@ public final class WorkspaceQueries {
     private final LeaveWorkflowService leave;
     private final Clock clock;
     private final PersonalScheduleMapper schedules;
+    private final WorktimeService worktime;
 
     public WorkspaceQueries(BusinessCommands commands, ClockService clocks, EmployeeMapper employees,
-            LeaveWorkflowService leave, Clock clock, PersonalScheduleMapper schedules) {
+            LeaveWorkflowService leave, Clock clock, PersonalScheduleMapper schedules, WorktimeService worktime) {
         this.schedules = schedules;
         this.commands = commands;
         this.clocks = clocks;
         this.employees = employees;
         this.leave = leave;
         this.clock = clock;
+        this.worktime = worktime;
     }
 
     public HomeView home(TnaPrincipal actor) {
@@ -53,9 +56,11 @@ public final class WorkspaceQueries {
             if (employee == null) throw OrgException.notFound();
             var buckets = leave.buckets(actor, actor.employeeId());
             Double available = buckets.isEmpty() ? null : buckets.stream().mapToDouble(bucket -> bucket.availableDays()).sum();
+            var weekProgress = worktime.ownWeekProgress(actor, today);
             return new HomeView(employee, data.days().stream().filter(day -> day.today()).findFirst().orElseThrow(),
                     data.days(), available, data.requests().stream().filter(row -> "PENDING".equals(row.status())).count(),
-                    data.requests().stream().limit(5).map(row -> item(row, null, false)).toList());
+                    data.requests().stream().limit(5).map(row -> item(row, null, false)).toList(),
+                    weekProgress.confirmedWorkMillis(), weekProgress.unconfirmedDays());
         });
     }
 

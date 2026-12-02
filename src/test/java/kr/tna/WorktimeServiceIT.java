@@ -132,6 +132,27 @@ class WorktimeServiceIT {
         assertEquals(8*3_600_000L,day.result().actualWorkMillis());assertNull(day.result().over8hMillis());assertNull(day.result().legalOvertimeMillis());
         assertTrue(day.current());assertTrue(day.result().reasons().contains("LEGAL_APPLICABILITY_UNCONFIRMED"));
     }
+    @Test void weekProgressUsesOwnCurrentResultsAndExcludesLaterDays() {
+        var before = reports.ownWeekProgress(employee, date);
+        assertNull(before.confirmedWorkMillis());
+        assertTrue(before.unconfirmedDays() > 0);
+
+        recalculate();
+        var confirmed = reports.ownWeekProgress(employee, date);
+        assertEquals(8 * 3_600_000L, confirmed.confirmedWorkMillis());
+        assertTrue(confirmed.unconfirmedDays() < before.unconfirmedDays());
+        assertNull(reports.ownWeekProgress(manager, date).confirmedWorkMillis());
+        if (date.getDayOfWeek() != java.time.DayOfWeek.MONDAY) {
+            assertEquals(0L, reports.ownWeekProgress(employee, date.minusDays(1)).confirmedWorkMillis(),
+                    "조회 종료일 이후 실근로를 제외하되 먼저 확정된 0시간은 남습니다.");
+        }
+
+        reports.reviewPolicy(manager, new PolicyForm(date.minusDays(7),date.plusDays(7),true,
+                "합성 월요일 주 일치 근거","검토 기록",UUID.randomUUID()));
+        var stale = reports.ownWeekProgress(employee, date);
+        assertNull(stale.confirmedWorkMillis());
+        assertEquals(before.unconfirmedDays(), stale.unconfirmedDays());
+    }
     @Test void explicitAssessmentAndPolicyAreVersionedAndAChangeMakesOldResultsStale() {
         assertNotNull(recalculate());var old=reports.days(employee,employee.employeeId(),date,date).getFirst();
         assertNotNull(reports.assess(manager,new AssessmentForm(employee.employeeId(),date.minusDays(7),date.plusDays(7),true,"합성 일반 규정 검토","검토 기록",UUID.randomUUID())));

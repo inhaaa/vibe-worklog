@@ -1,7 +1,6 @@
 package kr.tna.workspace;
 
 import java.time.LocalDate;
-import java.time.MonthDay;
 import java.util.Comparator;
 import java.util.List;
 import kr.tna.common.auth.TnaPrincipal;
@@ -28,13 +27,10 @@ public final class WorkspaceAnniversaries {
     public List<Entry> forHome(TnaPrincipal actor, LocalDate today) {
         if (actor != null && actor.roles().contains("ATTENDANCE_ADMIN")) {
             try {
-                return commands.readShared(actor, "ATTENDANCE_ADMIN", () -> {
-                    String firstDay = MonthDay.from(today).toString().substring(2);
-                    return mapper.organization(actor.tenantId(), actor.employeeId(), today).stream()
-                            .sorted(Comparator.comparing((Entry entry) -> entry.date().compareTo(firstDay) < 0)
-                                    .thenComparing(Entry::date).thenComparing(Entry::employeeName))
-                            .toList();
-                });
+                return commands.readShared(actor, "ATTENDANCE_ADMIN", () ->
+                        mapper.organization(actor.tenantId(), actor.employeeId(), today).stream()
+                                .sorted(Comparator.comparing(Entry::date).thenComparing(Entry::employeeName))
+                                .toList());
             } catch (OrgException error) {
                 if (error.status() != 403) throw error;
             }

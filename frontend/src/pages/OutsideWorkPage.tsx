@@ -3,6 +3,7 @@ import { PageHeader } from '../components/PageHeader';
 import type { CsrfToken, PageProps } from '../types';
 import { fmtDate } from '../ui';
 import { outsideWorkNames, requestKindName } from './leavePart';
+import { requestStatus } from './requestStatus';
 import { RequestTypeChange } from './RequestApplicationLinks';
 import './OvertimePage.css';
 
@@ -12,7 +13,6 @@ interface Model { today: string; requests: Row[] }
 interface Route { eligible: boolean; message?: string | null; routeToken?: string | null; steps: { role?: string; approverName: string }[] }
 /** 종료일 상한: 시작일 포함 31일. */
 const lastDay = (from: string) => new Date(Date.parse(from + 'T00:00:00Z') + 30 * 86_400_000).toISOString().slice(0, 10);
-const statuses: Record<string, string> = { PENDING: '결재 대기', APPROVED: '승인', REJECTED: '반려', WITHDRAWN: '철회' };
 class HttpError extends Error {
   constructor(message: string, readonly status: number) { super(message); }
 }
@@ -96,7 +96,7 @@ function Rows({ rows }: { rows: Row[] }) {
       <tbody>{rows.map(r => <tr key={r.id}>
         <td data-label="종류">{requestKindName(r.kind, null, null, r.outsideWorkKind)}</td>
         <td data-label="기간">{fmtDate(r.fromDate)} ~ {fmtDate(r.toDate)}</td>
-        <td data-label="처리 상태">{r.effectStatus === 'CANCELED' ? '취소됨' : statuses[r.status] ?? r.status}
+        <td data-label="처리 상태">{requestStatus(r).label}
           {r.status === 'PENDING' && r.totalSteps ? ` · ${r.currentStep}/${r.totalSteps}단계` : ''}</td>
         <td data-label="상세"><a href={'/requests/' + encodeURIComponent(r.id)}>상세 보기</a></td>
       </tr>)}</tbody></table>}

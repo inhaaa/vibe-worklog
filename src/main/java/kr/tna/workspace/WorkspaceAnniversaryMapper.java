@@ -15,6 +15,7 @@ public interface WorkspaceAnniversaryMapper {
             FROM tna.employee e
             JOIN tna.employee_personnel p ON p.tenant_id=e.tenant_id AND p.employee_id=e.id
                 AND p.birth_date<=#{today}
+                AND EXTRACT(MONTH FROM p.birth_date)=EXTRACT(MONTH FROM CAST(#{today} AS date))
             WHERE e.tenant_id=#{tenantId} AND e.active AND e.joined_on<=#{today}
                 AND (e.left_on IS NULL OR e.left_on>=#{today})
             """;

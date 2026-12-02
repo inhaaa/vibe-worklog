@@ -3,6 +3,7 @@ import { PageHeader } from '../components/PageHeader';
 import type { CsrfToken, PageProps } from '../types';
 import { Form } from '../ui';
 import { RequestTypeChange } from './RequestApplicationLinks';
+import { requestStatus } from './requestStatus';
 import './OvertimePage.css';
 
 interface Interval { start: string; end: string }
@@ -18,7 +19,6 @@ interface Model {
   from: string | null; to: string | null; status: string; q: string; page: number; hasNext: boolean;
 }
 interface Preview { requestedMinutes: number; basisToken: string; routeToken: string; steps: {role?: string; approverName: string}[] }
-const statuses: Record<string,string> = {PENDING:'대기', APPROVED:'승인', REJECTED:'반려', WITHDRAWN:'철회'};
 const employeeUrl = '/me/overtime';
 const adminUrl = '/admin/overtime';
 const hhmm = (value?: string) => value?.slice(0, 5) || '미기록';
@@ -116,7 +116,7 @@ function Results({m,admin}: {m: Model; admin: boolean}) {
         {admin && <td data-label="사원">{r.employeeName} · {r.employeeNo}</td>}
         <td data-label="근무일">{r.workDate}</td><td data-label="신청 구분">{r.kind==='CANCEL_OVERTIME'?'연장 취소':'연장근무'}</td>
         <td data-label="신청 시간">{hhmm(r.startTime)}~{hhmm(r.endTime)} · {r.requestedMinutes}분</td>
-        <td data-label="처리 상태">{r.effectStatus==='CANCELED'?'취소됨':statuses[r.status] || r.status}
+        <td data-label="처리 상태">{requestStatus(r).label}
           {r.status==='PENDING' && ' · '+r.currentStep+'/'+r.totalSteps+'단계'}</td>
         <td data-label="유효 승인">{r.approvedMinutes == null?'—':r.approvedMinutes+'분'}</td>
         {admin && <><td data-label="인정 시간(일 합계)">{r.kind==='OVERTIME'&&r.status==='APPROVED'&&r.effectStatus==='EFFECTIVE'?recognized(r.recognizedMillis):'—'}</td><td data-label="실제 출근">{r.multipleIn ? '복수 기록 · 확인 필요' : hhmm(r.actualIn)}</td><td data-label="실제 퇴근">{r.multipleOut ? '복수 기록 · 확인 필요' : hhmm(r.actualOut)}</td></>}
@@ -136,7 +136,7 @@ function AdminFilters({m}: {m: Model}) {
   return <Form className="wl-querybar" method="get" action={adminUrl}>
       <label>시작일<input type="date" className="t-input" name="from" value={from} onChange={e=>setFrom(e.target.value)} /></label>
       <label>종료일<input type="date" className="t-input" name="to" value={to} onChange={e=>setTo(e.target.value)} /></label>
-      <label>처리 상태<select className="t-select" name="status" defaultValue={m.status}><option value="">전체</option>{Object.entries(statuses).map(([v,s])=><option value={v} key={v}>{s}</option>)}</select></label>
+      <label>처리 상태<select className="t-select" name="status" defaultValue={m.status}><option value="">전체</option>{['PENDING','APPROVED','REJECTED','WITHDRAWN'].map(status=><option value={status} key={status}>{requestStatus({status}).label}</option>)}</select></label>
       <label>사원 검색<input className="t-input" name="q" defaultValue={m.q} placeholder="사번 또는 이름"/></label>
       <button className="t-btn primary" disabled={invalid}>조회</button>
       {invalid && <p role="alert">종료일은 시작일 이후로 선택해 주세요.</p>}

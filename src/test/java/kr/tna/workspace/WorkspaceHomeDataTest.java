@@ -38,7 +38,8 @@ class WorkspaceHomeDataTest {
                 date, date, false, 1L, "EFFECTIVE", 1, null, null);
         var item = new RequestItem(request, "종일 연차", "승인 유효", "green", true);
         var today = new DayView(day, List.of(item), true, true, null);
-        var view = new HomeView(new EmployeeOverview("가상 직원", "가상 회사"), today, List.of(today), 0.0, 1L, List.of(item));
+        var view = new HomeView(new EmployeeOverview("가상 직원", "가상 회사"), today, List.of(today), 0.0, 1L,
+                List.of(item), 187_201_000L, 2);
 
         var json = JsonMapper.builder().build().valueToTree(WorkspaceHomeData.from(view));
         assertEquals(now.toString(), json.at("/today/inRecordedAt").asString());
@@ -48,9 +49,15 @@ class WorkspaceHomeDataTest {
         assertEquals(1, json.at("/today/snapshot").size());
         assertTrue(json.at("/week/0/requests/0/effectiveLeave").asBoolean());
         assertEquals(480, json.path("weeklyScheduledMinutes").asInt(-1));
+        assertEquals(187_201_000L, json.path("weeklyConfirmedWorkMillis").asLong());
+        assertEquals(2, json.path("weeklyUnconfirmedDays").asInt());
         assertTrue(json.at("/week/0/timeline").isMissingNode());
         assertEquals(requestId.toString(), json.at("/recentRequests/0/request/id").asString());
-        assertEquals(3, json.at("/recentRequests/0/request").size());
+        assertEquals(5, json.at("/recentRequests/0/request").size());
+        assertEquals("APPROVED", json.at("/recentRequests/0/request/status").asString());
+        assertEquals("EFFECTIVE", json.at("/recentRequests/0/request/effectStatus").asString());
+        assertTrue(json.at("/recentRequests/0/statusLabel").isMissingNode());
+        assertTrue(json.at("/recentRequests/0/tone").isMissingNode());
         assertFalse(json.toString().contains("source-fingerprint"));
         assertFalse(json.toString().contains("민감 신청 사유"));
         assertFalse(json.toString().contains(employee.toString()));
@@ -75,7 +82,10 @@ class WorkspaceHomeDataTest {
         var tuesday = plannedDay(3, fixed, "WORKDAY");
         var holiday = plannedDay(4, fixed, "HOLIDAY");
         var off = plannedDay(5, null, "NON_WORKDAY");
-        assertEquals(900, homeWeek(List.of(monday, tuesday, holiday, off)).path("weeklyScheduledMinutes").asInt(-1));
+        var home = homeWeek(List.of(monday, tuesday, holiday, off));
+        assertEquals(900, home.path("weeklyScheduledMinutes").asInt(-1));
+        assertTrue(home.path("weeklyConfirmedWorkMillis").isNull());
+        assertEquals(0, home.path("weeklyUnconfirmedDays").asInt(-1));
         assertTrue(homeWeek(List.of(monday, plannedDay(6, null, "WORKDAY"))).path("weeklyScheduledMinutes").isNull());
         assertTrue(homeWeek(List.of(monday, plannedDay(7, fixed, "UNCONFIRMED"))).path("weeklyScheduledMinutes").isNull());
     }
@@ -86,7 +96,8 @@ class WorkspaceHomeDataTest {
     }
 
     private static tools.jackson.databind.JsonNode homeWeek(List<DayView> days) {
-        var view = new HomeView(new EmployeeOverview("가상 직원", "가상 회사"), days.getFirst(), days, null, 0L, List.of());
+        var view = new HomeView(new EmployeeOverview("가상 직원", "가상 회사"), days.getFirst(), days, null, 0L,
+                List.of(), null, 0);
         return JsonMapper.builder().build().valueToTree(WorkspaceHomeData.from(view));
     }
 }

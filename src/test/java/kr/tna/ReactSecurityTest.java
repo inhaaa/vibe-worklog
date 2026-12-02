@@ -67,7 +67,7 @@ class ReactSecurityTest {
                 List.of(), null, null, null, "UNCONFIRMED", 0, 0, null, "internal-fingerprint", List.of()),
                 List.of(), true, true, null);
         when(workspaceQueries.home(principal)).thenReturn(new HomeView(new EmployeeOverview("김직원", "합성회사"),
-                day, List.of(day), null, 2, List.of()));
+                day, List.of(day), null, 2, List.of(), null, 0));
         when(followUps.mine(principal, 0, 3)).thenReturn(new CheckoutFollowUpService.Inbox(List.of(), 0, false));
         when(anniversaries.forHome(principal, LocalDate.of(2026, 11, 6))).thenReturn(List.of(
                 new WorkspaceAnniversaries.Entry("김직원", "11-09")));
@@ -106,7 +106,7 @@ class ReactSecurityTest {
         var empty = new DayView(new DaySnapshot(principal.employeeId(), date, List.of(), null, null, null, "UNCONFIRMED",
                 0, 0, null, "fixture", List.of()), List.of(), true, true, null);
         when(workspaceQueries.home(principal)).thenReturn(new HomeView(new EmployeeOverview("김직원", "합성회사"),
-                empty, List.of(empty), null, 0, List.of()));
+                empty, List.of(empty), null, 0, List.of(), null, 0));
         mvc.perform(get("/me/home").param("clockError", "403").with(authentication(authentication)).accept(ReactPageViewResolver.MEDIA_TYPE))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.clockInCommand").isString()).andExpect(jsonPath("$.data.clockOutCommand").isString())
@@ -115,7 +115,7 @@ class ReactSecurityTest {
         var recorded = new DayView(new DaySnapshot(principal.employeeId(), date, List.of(in), null, null, null, "UNCONFIRMED",
                 1, 0, null, "fixture", List.of()), List.of(), true, true, null);
         when(workspaceQueries.home(principal)).thenReturn(new HomeView(new EmployeeOverview("김직원", "합성회사"),
-                recorded, List.of(recorded), null, 0, List.of()));
+                recorded, List.of(recorded), null, 0, List.of(), null, 0));
         mvc.perform(get("/me/home").with(authentication(authentication)).accept(ReactPageViewResolver.MEDIA_TYPE))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.clockInCommand").doesNotExist()).andExpect(jsonPath("$.data.clockOutCommand").isString())
@@ -150,7 +150,7 @@ class ReactSecurityTest {
                 List.of(), null, null, null, "UNCONFIRMED", 0, 0, null, "fixture", List.of()),
                 List.of(), true, true, null);
         when(workspaceQueries.home(principal)).thenReturn(new HomeView(new EmployeeOverview("김직원", "합성회사"),
-                day, List.of(day), null, 0, List.of()));
+                day, List.of(day), null, 0, List.of(), null, 0));
         var authentication = UsernamePasswordAuthenticationToken.authenticated(principal, null,
                 List.of(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_EMPLOYEE")));
         var response = mvc.perform(get("/me/home").param("homeWidgetScope", "client-selected-scope")

@@ -16,6 +16,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.view;
 
 import java.time.LocalDate;
+import java.time.MonthDay;
 import java.time.ZoneId;
 import java.time.temporal.TemporalAdjusters;
 import java.util.Set;
@@ -142,19 +143,28 @@ class WorkspaceWebIT {
         assertEquals(4, json.at("/entries/0").size());
         assertTrue(json.at("/entries/0/employeeId").isMissingNode());
         assertTrue(json.at("/entries/0/inRecordedAt").isMissingNode());
-        for (var birthdayEmployee : java.util.List.of(employeeId, peer, childEmployee)) {
-            db.update("INSERT INTO tna.employee_personnel(tenant_id,employee_id,birth_date,version,updated_by) VALUES (?,?,DATE '2000-02-29',1,?)",
-                    tenantId, birthdayEmployee, accountId);
+        var birthMonth = LocalDate.of(2000, today.getMonth(), 1);
+        var matchingBirthday = birthMonth.withDayOfMonth(birthMonth.lengthOfMonth());
+        var anotherMonthBirthday = birthMonth.plusMonths(1);
+        var anotherMonthPeer = teamEmployee(db, "NEXT-MONTH", "다른 달 생일 직원", today);
+        assign(db, anotherMonthPeer, team, today, null);
+        for (var birthdayEmployee : java.util.List.of(employeeId, peer, childEmployee, anotherMonthPeer)) {
+            db.update("INSERT INTO tna.employee_personnel(tenant_id,employee_id,birth_date,version,updated_by) VALUES (?,?,?,1,?)",
+                    tenantId, birthdayEmployee,
+                    birthdayEmployee.equals(anotherMonthPeer) ? anotherMonthBirthday : matchingBirthday, accountId);
         }
+        var ownBirthday = new WorkspaceAnniversaries.Entry("합성 워크스페이스 직원",
+                MonthDay.from(matchingBirthday).toString().substring(2));
         assertEquals(Set.of("합성 워크스페이스 직원", "같은 팀원"), anniversaries.forHome(admin, today).stream()
                 .map(WorkspaceAnniversaries.Entry::employeeName).collect(java.util.stream.Collectors.toSet()));
-        assertEquals(java.util.List.of(new WorkspaceAnniversaries.Entry("합성 워크스페이스 직원", "02-29")),
-                anniversaries.forHome(ordinary, today));
+        assertEquals(java.util.List.of(ownBirthday), anniversaries.forHome(ordinary, today));
 
         db.update("UPDATE tna.role_grant SET active=false WHERE tenant_id=? AND account_id=? AND role='ATTENDANCE_ADMIN'", tenantId, accountId);
         assertNull(teamAttendance.forHome(admin, today));
-        assertEquals(java.util.List.of(new WorkspaceAnniversaries.Entry("합성 워크스페이스 직원", "02-29")),
-                anniversaries.forHome(admin, today));
+        assertEquals(java.util.List.of(ownBirthday), anniversaries.forHome(admin, today));
+        db.update("UPDATE tna.employee_personnel SET birth_date=? WHERE tenant_id=? AND employee_id=?",
+                anotherMonthBirthday, tenantId, employeeId);
+        assertTrue(anniversaries.forHome(ordinary, today).isEmpty());
     }
 
     private UUID organization(JdbcTemplate db, String code, UUID parent) {

@@ -4,17 +4,17 @@ import { SectionHeader } from '../components/SectionHeader';
 import { CompanyAttendanceViews } from './CompanyAttendanceNavigation';
 import type { WorkMode } from './selectiveSchedule';
 import { outsideRecordLabel } from './leavePart';
+import { requestStatus } from './requestStatus';
 import './CheckoutOperationsPage.css';
 
 const path = '/company/attendance';
-const recordLabels = { MISSING: '퇴근 누락', PENDING: '결재 대기', CORRECTED: '정정 반영' };
+const recordLabels = { MISSING: '퇴근 누락', PENDING: requestStatus({ status: 'PENDING' }).label, CORRECTED: '정정 반영' };
 const resultLabels = {
   WORK_CONFIRMATION_REQUIRED: '근무 확인 필요',
   RECALCULATION_REQUIRED: '재집계 필요',
   REVIEW_REQUIRED: '집계 확인 필요',
   CURRENT: '집계 반영',
 };
-const requestLabels = { PENDING: '결재 대기', APPROVED: '승인', REJECTED: '반려', WITHDRAWN: '철회' };
 
 interface CheckoutRow {
   employeeId: string;
@@ -30,7 +30,7 @@ interface CheckoutRow {
   effectiveIn: string | null;
   effectiveOut: string | null;
   requestId: string | null;
-  requestState: keyof typeof requestLabels | null;
+  requestState: 'PENDING' | 'APPROVED' | 'REJECTED' | 'WITHDRAWN' | null;
   recordState: keyof typeof recordLabels;
   resultState: keyof typeof resultLabels;
   actualWorkMillis: number | null;
@@ -91,7 +91,7 @@ function EmployeeCheckout({ row, returnTo }: { row: CheckoutRow; returnTo: strin
           <div><dt>원천 퇴근</dt><dd>{clock(row.sourceOut)}</dd></div>
           <div><dt>유효 출근</dt><dd>{clock(row.effectiveIn)}</dd></div>
           <div><dt>유효 퇴근</dt><dd>{clock(row.effectiveOut)}</dd></div>
-          <div><dt>최근 정정</dt><dd>{row.requestState ? requestLabels[row.requestState] : '신청 없음'}</dd></div>
+          <div><dt>최근 정정</dt><dd>{row.requestState ? requestStatus({ status: row.requestState }).label : '신청 없음'}</dd></div>
           <div><dt>실근로시간</dt><dd>{row.actualWorkMillis == null ? '미확정' : duration(row.actualWorkMillis)}</dd></div>
           <div><dt>집계 시각 (서울)</dt><dd>{row.calculatedAt ? fmtDateTime(row.calculatedAt) : '미확정'}</dd></div>
         </dl>

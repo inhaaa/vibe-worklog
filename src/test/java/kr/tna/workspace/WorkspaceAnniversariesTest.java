@@ -33,18 +33,17 @@ class WorkspaceAnniversariesTest {
             1, Set.of("EMPLOYEE", "APPROVER", "COMPANY_REPRESENTATIVE"), Instant.EPOCH);
     private final LocalDate today = LocalDate.of(2027, 2, 15);
 
-    @Test void authorizedAdminGetsAllScopedBirthdaysWithTodayAndLeapDayFirst() {
+    @Test void authorizedAdminGetsTheCurrentMonthsBirthdaysInDayOrderIncludingLeapDay() {
         when(commands.readShared(eq(admin), eq("ATTENDANCE_ADMIN"), any()))
                 .thenAnswer(call -> call.<Supplier<?>>getArgument(2).get());
-        var priorBirthday = new Entry("합성 팀원 1", "01-02");
+        var earlierBirthday = new Entry("합성 팀원 1", "02-02");
         var tomorrowBirthday = new Entry("합성 팀원 2", "02-16");
         var leapBirthday = new Entry("합성 팀원 3", "02-29");
-        var laterBirthday = new Entry("합성 팀원 4", "12-15");
         var ownBirthday = new Entry("합성 직원", "02-15");
         when(mapper.organization(admin.tenantId(), admin.employeeId(), today))
-                .thenReturn(List.of(priorBirthday, laterBirthday, leapBirthday, tomorrowBirthday, ownBirthday));
+                .thenReturn(List.of(leapBirthday, tomorrowBirthday, ownBirthday, earlierBirthday));
 
-        assertEquals(List.of(ownBirthday, tomorrowBirthday, leapBirthday, laterBirthday, priorBirthday),
+        assertEquals(List.of(earlierBirthday, ownBirthday, tomorrowBirthday, leapBirthday),
                 anniversaries.forHome(admin, today));
         var scope = inOrder(commands, mapper);
         scope.verify(commands).readShared(eq(admin), eq("ATTENDANCE_ADMIN"), any());
@@ -53,8 +52,8 @@ class WorkspaceAnniversariesTest {
         verifyNoInteractions(personnel);
     }
 
-    @Test void representativeAndApproverGetsOnlyTheirOwnBirthdayWithoutADateHorizon() {
-        var birthday = new Entry("합성 직원", "06-21");
+    @Test void representativeAndApproverGetsOnlyTheirOwnBirthdayInTheCurrentMonth() {
+        var birthday = new Entry("합성 직원", "02-21");
         self(staff, birthday);
         assertEquals(List.of(birthday), anniversaries.forHome(staff, today));
         var scope = inOrder(commands, personnel, mapper);

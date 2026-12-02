@@ -10,6 +10,7 @@ import { AccountsPage, type AccountDirectory } from './AccountsPage';
 import { RoleManagementPage, type RoleDirectory } from './RoleManagementPage';
 import { RoleMembersSheet } from './RoleMembersSheet';
 import { requestKindName, type LeavePart } from './leavePart';
+import { requestStatus } from './requestStatus';
 import { CheckoutOperationsPage, type CheckoutOperations } from './CheckoutOperationsPage';
 import { CompanyAttendanceViews } from './CompanyAttendanceNavigation';
 import { canManageMonthEnd, MonthEndReviewPage, type MonthEndReview } from './MonthEndReviewPage';
@@ -95,10 +96,6 @@ export const formatRoles = (roles: string[]) =>
     .map(([, label]) => label)
     .join(' · ') || '역할 없음';
 const statuses: Record<string, string> = {
-  PENDING: '대기',
-  APPROVED: '승인',
-  REJECTED: '반려',
-  WITHDRAWN: '철회',
   CALCULATED: '산정됨',
   REVIEW_REQUIRED: '검토 필요',
   NO_SCHEDULED_WORK: '예정 근무 없음',
@@ -261,7 +258,7 @@ function CompanyRequestsPage({ model: m }: { model: CompanyRequests }) {
         <SelectField label="신청 상태" name="status" value={m.status}>
           <option value="">전체 상태</option>
           {['PENDING', 'APPROVED', 'REJECTED', 'WITHDRAWN'].map((status) => (
-            <option key={status} value={status}>{statuses[status]}</option>
+            <option key={status} value={status}>{requestStatus({ status }).label}</option>
           ))}
         </SelectField>
         <div className="wl-querybar-actions"><button type="submit" className="t-btn wl-query-submit">조회</button></div>
@@ -287,7 +284,7 @@ function CompanyRequestsPage({ model: m }: { model: CompanyRequests }) {
             { colId: 'kind', headerName: '종류', valueGetter: ({ data }) => data && (data.kind==='ATTENDANCE_CORRECTION'?'기록 정정':requestKindName(data.kind,data.leavePart,data.companyLeaveName)), minWidth: 140 },
             { colId: 'period', headerName: '기간', valueGetter: ({ data }) => data && `${fmtDate(data.fromDate)} ~ ${fmtDate(data.toDate)}`, minWidth: 250 },
             { field: 'quantityDays', headerName: '조회연도 신청일량 (일)', minWidth: 220, cellClass: 'w-sheet-number' },
-            { colId: 'status', headerName: '상태·효력', valueGetter: ({ data }) => data && `${statuses[data.status] ?? data.status} · ${effects[data.effectStatus] ?? data.effectStatus}`, minWidth: 190 },
+            { colId: 'status', headerName: '상태·효력', valueGetter: ({ data }) => data && `${requestStatus({ status: data.status }).label} · ${effects[data.effectStatus] ?? data.effectStatus}`, minWidth: 190 },
             { colId: 'submittedAt', headerName: '제출 시각 (서울)', valueGetter: ({ data }) => data && fmtDateTime(data.submittedAt), minWidth: 240 },
           ]}
         />

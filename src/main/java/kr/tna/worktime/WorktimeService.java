@@ -148,6 +148,22 @@ public final class WorktimeService {
         range(from,to);UUID target=target(actor,employeeId);
         return read(actor,target,()->readDays(actor.tenantId(),employee(actor.tenantId(),target),from,to));
     }
+
+    public record WeekProgress(Long confirmedWorkMillis, int unconfirmedDays) { }
+
+    /** This week's confirmed partial total through the given Seoul date, including days in the previous month. */
+    public WeekProgress ownWeekProgress(TnaPrincipal actor, LocalDate through) {
+        UUID employeeId = target(actor, null);
+        LocalDate monday = WorktimeCalculator.weekStart(through);
+        return read(actor, employeeId, () -> {
+            var days = readMonthDays(actor.tenantId(), employee(actor.tenantId(), employeeId), monday, through).days();
+            var confirmed = days.stream().filter(DayView::employed).filter(DayView::current)
+                    .map(day -> day.result().actualWorkMillis()).filter(java.util.Objects::nonNull)
+                    .mapToLong(Long::longValue).summaryStatistics();
+            return new WeekProgress(confirmed.getCount() == 0 ? null : confirmed.getSum(), pendingDays(days));
+        });
+    }
+
     /** Company reads reuse the same current-source comparison without granting administration commands. */
     public List<DayView> companyDays(TnaPrincipal actor,UUID employeeId,YearMonth month) {
         if(employeeId==null||month==null||month.getYear()<1||month.getYear()>9999)throw OrgException.invalid("대상 사원과 조회 월을 확인해 주세요.");

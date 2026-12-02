@@ -23,6 +23,7 @@ import kr.tna.org.EmployeeOverview;
 import kr.tna.org.OrgException;
 import kr.tna.request.LeaveWorkflowService;
 import kr.tna.request.RequestData.*;
+import kr.tna.worktime.WorktimeService;
 import kr.tna.workspace.WorkspaceQueries;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -34,6 +35,7 @@ class WorkspaceQueriesTest {
     private final ClockService clocks = mock(ClockService.class);
     private final EmployeeMapper employees = mock(EmployeeMapper.class);
     private final LeaveWorkflowService leave = mock(LeaveWorkflowService.class);
+    private final WorktimeService worktime = mock(WorktimeService.class);
     private final AtomicBoolean reading = new AtomicBoolean();
     private WorkspaceQueries queries;
 
@@ -53,6 +55,7 @@ class WorkspaceQueriesTest {
                 .thenReturn(new EmployeeOverview("합성 직원", "합성 회사"));
         when(leave.mine(actor)).thenReturn(List.of());
         when(leave.buckets(actor, actor.employeeId())).thenReturn(List.of());
+        when(worktime.ownWeekProgress(eq(actor), any())).thenReturn(new WorktimeService.WeekProgress(null, 0));
     }
 
     @Test
@@ -80,6 +83,11 @@ class WorkspaceQueriesTest {
     @Test
     void defaultMonthAndHomeDateUseSeoulAcrossUtcYearBoundary() {
         var boundary = queryAt("2026-12-31T15:05:00Z");
+        var seoulDate = LocalDate.of(2027, 1, 1);
+        when(worktime.ownWeekProgress(actor, seoulDate)).thenAnswer(call -> {
+            assertTrue(reading.get(), "week progress must be inside the home read");
+            return new WorktimeService.WeekProgress(14_400_120L, 2);
+        });
         var month = boundary.calendar(actor, null, null);
         var home = boundary.home(actor);
 
@@ -88,6 +96,8 @@ class WorkspaceQueriesTest {
         assertEquals(LocalDate.of(2027, 1, 1), home.today().snapshot().workDate());
         assertEquals(LocalDate.of(2026, 12, 27), home.week().getFirst().snapshot().workDate());
         assertEquals(LocalDate.of(2027, 1, 2), home.week().getLast().snapshot().workDate());
+        assertEquals(14_400_120L, home.weeklyConfirmedWorkMillis());
+        assertEquals(2, home.weeklyUnconfirmedDays());
         assertNull(home.availableLeaveDays(), "no opening record must not become a zero-day balance");
         assertEquals("근무 일정 미배정", home.today().scheduleText());
         assertEquals("근로·휴게 자동 확인 전", home.today().confirmationText());
@@ -181,7 +191,8 @@ class WorkspaceQueriesTest {
 
     private WorkspaceQueries queryAt(String instant) {
         return new WorkspaceQueries(commands, clocks, employees, leave,
-                Clock.fixed(Instant.parse(instant), ZoneOffset.UTC), org.mockito.Mockito.mock(kr.tna.workspace.PersonalScheduleMapper.class));
+                Clock.fixed(Instant.parse(instant), ZoneOffset.UTC), org.mockito.Mockito.mock(kr.tna.workspace.PersonalScheduleMapper.class),
+                worktime);
     }
 
     private DaySnapshot snapshot(LocalDate date) {

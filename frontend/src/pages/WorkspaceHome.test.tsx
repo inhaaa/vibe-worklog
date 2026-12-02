@@ -25,8 +25,8 @@ const home = {
   availableLeaveDays: 0,
   pendingRequests: 1,
   recentRequests: [{
-    request: { id: 'request-1', fromDate: '2026-11-09', toDate: '2026-11-09' },
-    kindLabel: '종일 연차', statusLabel: '검토 중', tone: 'amber', effectiveLeave: false,
+    request: { id: 'request-1', fromDate: '2026-11-09', toDate: '2026-11-09', status: 'PENDING', effectStatus: 'NONE' },
+    kindLabel: '종일 연차',
   }],
 };
 
@@ -85,42 +85,103 @@ describe('업무 홈', () => {
     expect(within(today).getByText('38시간 30분')).toBeTruthy();
     expect(within(today).queryByRole('list')).toBeNull();
     expect(within(today).queryByText('예정 근무 시작')).toBeNull();
-    expect(screen.getByRole('link', { name: /종일 연차.*검토 중/ }).getAttribute('href')).toBe('/requests/request-1');
+    expect(screen.getByRole('link', { name: /종일 연차.*결재처리중/ }).getAttribute('href')).toBe('/requests/request-1');
     const week = screen.getByRole('region', { name: '이번 주 일정' });
     expect(within(week).getByRole('link', { current: 'date' }).getAttribute('href'))
       .toBe('/me/schedule?month=2026-11&date=2026-11-06');
   });
 
-  it('당일 조직 근무와 승인된 휴가, 생일의 이름과 월일만 표시한다', () => {
+  it('당일 조직 근태 요약은 직원마다 하나의 상태를 세고 승인 휴가를 함께 표시한다', () => {
     render(<WorkspaceHome data={{
       workspaceHome: home,
       homeTeamAttendance: { entries: [
         { employeeName: '가상 동료', scheduleText: '10:00 ~ 19:00', attendanceLabel: '근무 중', requests: [{ effectiveLeave: true, leavePart: 'AM' }] },
         { employeeName: '가상 팀원', scheduleText: '09:00 ~ 18:00', requests: [{ effectiveLeave: true, leavePart: 'FULL' }] },
+        { employeeName: '퇴근한 팀원', scheduleText: '09:00 ~ 18:00', attendanceLabel: '퇴근 완료', requests: [] },
+        { employeeName: '기타 팀원', scheduleText: '휴일', requests: [{ effectiveLeave: false, leavePart: 'FULL' }] },
+        { employeeName: '미기록 팀원', scheduleText: '09:00 ~ 18:00', requests: [] },
       ] },
-      homeAnniversaries: [
-        { employeeName: '김하늘', date: '11-15' },
-        { employeeName: '가상 동료', date: '02-29' },
-      ],
     }} />);
     const team = within(screen.getByRole('region', { name: '내 조직 근태현황' }));
-    expect(team.getByText('가상 동료')).toBeTruthy();
-    expect(team.getByText('10:00 ~ 19:00')).toBeTruthy();
-    expect(team.getByText('오전 반차')).toBeTruthy();
-    expect(team.getByText('연차')).toBeTruthy();
-    expect(team.getByText('근무 중')).toBeTruthy();
-    const dates = within(screen.getByRole('region', { name: '생일' }));
-    expect(dates.getByText('11월 15일')).toBeTruthy();
-    expect(dates.getByText('2월 29일')).toBeTruthy();
+    const roster = within(team.getByRole('list', { name: '오늘의 조직 근태' }));
+    expect(roster.getByText('가상 동료')).toBeTruthy();
+    expect(roster.getByText('10:00 ~ 19:00')).toBeTruthy();
+    expect(roster.getByText('오전 반차')).toBeTruthy();
+    expect(roster.getByText('연차')).toBeTruthy();
+    expect(roster.getByText('근무 중')).toBeTruthy();
+    const summary = within(team.getByRole('list', { name: '당일 근태 현황 요약' }));
+    expect(summary.getAllByRole('listitem').map(item => item.textContent))
+      .toEqual(['근무 중 1명', '퇴근 완료 1명', '휴가 1명', '기타 2명']);
+  });
+
+  it('홈 신청 카드에도 신청·결재 공통 상태를 표시한다', () => {
+    const statuses = ['PENDING', 'APPROVED', 'REJECTED', 'WITHDRAWN'];
+    const recentRequests = statuses.map((status, index) => ({
+      ...home.recentRequests[0],
+      request: { ...home.recentRequests[0].request, id: `request-${index}`, status },
+    }));
+    render(<WorkspaceHome data={{ workspaceHome: { ...home, recentRequests } }} />);
+    const recent = within(screen.getByRole('region', { name: '최근 내 신청' }));
+    for (const label of ['결재처리중', '완료', '반려', '철회']) expect(recent.getByText(label)).toBeTruthy();
+  });
+
+  it('생일 위젯에 달력과 오늘 선택일의 생일자 이름을 표시한다', () => {
+    render(<WorkspaceHome data={{
+      workspaceHome: home,
+      homeAnniversaries: [
+        { employeeName: '김하늘', date: '11-06' },
+        { employeeName: '가상 동료', date: '11-15' },
+      ],
+    }} />);
+    const dates = within(screen.getByRole('region', { name: '11월 생일' }));
+    expect(dates.getByRole('table')).toBeTruthy();
+    expect(dates.getByText('김하늘')).toBeTruthy();
+    expect(dates.queryByText('가상 동료')).toBeNull();
+    fireEvent.click(dates.getByRole('button', { name: '11월 15일, 생일 1명' }));
     expect(dates.getByText('가상 동료')).toBeTruthy();
-    expect(dates.queryByText('결혼기념일')).toBeNull();
-    expect(dates.queryByText(/2026/)).toBeNull();
+    expect(dates.queryByText('김하늘')).toBeNull();
+  });
+
+  it('이번 달 생일과 당일 조직 근태가 비어 있으면 안내를 표시한다', () => {
+    render(<WorkspaceHome data={{ workspaceHome: home, homeTeamAttendance: { entries: [] } }} />);
+    expect(screen.getByText('이번 달에 등록된 생일이 없습니다.')).toBeTruthy();
+    expect(screen.getByText('오늘 표시할 조직 근태가 없습니다.')).toBeTruthy();
+    expect(screen.queryByRole('list', { name: '당일 근태 현황 요약' })).toBeNull();
+  });
+
+  it('주 52시간 체크는 소정근로 대신 주간 확인 실근로와 확인 전 일수를 보여 준다', () => {
+    render(<WorkspaceHome data={{ workspaceHome: {
+      ...home, weeklyConfirmedWorkMillis: (20 * 60 + 45) * 60_000, weeklyUnconfirmedDays: 1,
+    } }} />);
+    const meter = within(screen.getByRole('region', { name: '주 52시간 체크' }));
+    expect(meter.getByText('20시간 45분')).toBeTruthy();
+    expect(meter.getByText('39%')).toBeTruthy();
+    expect(meter.getByText('확인 전 1일')).toBeTruthy();
+    expect(meter.queryByText(/기준까지/)).toBeNull();
+  });
+
+  it('주 52시간 체크는 정확한 기준 도달과 초과, 실근로 미확인을 구분한다', () => {
+    const limit = 52 * 3_600_000;
+    const withWork = (weeklyConfirmedWorkMillis: number | null) => <WorkspaceHome data={{ workspaceHome: {
+      ...home, weeklyConfirmedWorkMillis, weeklyUnconfirmedDays: 0,
+    } }} />;
+    const view = render(withWork(null));
+    const meter = () => within(screen.getByRole('region', { name: '주 52시간 체크' }));
+    expect(meter().getByText('확인된 실근로 없음')).toBeTruthy();
+    expect(meter().queryByText('0시간')).toBeNull();
+    view.rerender(withWork(0));
+    expect(meter().getByText('0시간')).toBeTruthy();
+    view.rerender(withWork(limit));
+    expect(meter().getByText('기준 도달')).toBeTruthy();
+    view.rerender(withWork(limit + 1_000));
+    expect(meter().getByText('기준 초과')).toBeTruthy();
+    expect(meter().getByText('52시간 1초')).toBeTruthy();
   });
 
   it('권한 없는 조직 위젯을 제외하고 소정시간 0과 확인 전을 구분한다', () => {
     const view = render(<WorkspaceHome data={{ workspaceHome: { ...home, weeklyScheduledMinutes: null } }} />);
     expect(screen.queryByRole('region', { name: '내 조직 근태현황' })).toBeNull();
-    expect(within(screen.getByRole('region', { name: '내 근무 현황' })).getByText('확인 전')).toBeTruthy();
+    expect(within(screen.getByRole('region', { name: '내 근무 현황' })).getByText('확인 전', { selector: 'dd' })).toBeTruthy();
     view.rerender(<WorkspaceHome data={{ workspaceHome: { ...home, weeklyScheduledMinutes: 0 } }} />);
     expect(within(screen.getByRole('region', { name: '내 근무 현황' })).getByText('0시간')).toBeTruthy();
   });

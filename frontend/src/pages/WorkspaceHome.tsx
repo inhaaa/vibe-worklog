@@ -6,13 +6,13 @@ import type { DaySnapshot } from './WorkflowTypes';
 import { HomeCheckoutFollowUps, type CheckoutFollowUpList } from './CheckoutFollowUps';
 import { calendarLeaveSummary, combinedLeavePart, leavePartNames, requestKindName, type LeavePart } from './leavePart';
 import { AttendanceTag } from './AttendancePeriodPage';
+import { HomeBirthdayCalendar } from './HomeBirthdayCalendar';
+import { requestStatus } from './requestStatus';
 import './WorkspaceHome.css';
 
 interface HomeRequest {
-  request: { id: string; fromDate: string; toDate: string };
+  request: { id: string; fromDate: string; toDate: string; status: string; effectStatus?: string | null };
   kindLabel: string;
-  statusLabel: string;
-  tone: string;
 }
 
 interface HomeDay {
@@ -56,6 +56,8 @@ interface HomeView {
   today: HomeToday;
   week: (HomeDay & { today: boolean })[];
   weeklyScheduledMinutes?: number | null;
+  weeklyConfirmedWorkMillis?: number | null;
+  weeklyUnconfirmedDays?: number;
   availableLeaveDays: number | null;
   pendingRequests: number;
   recentRequests: HomeRequest[];
@@ -77,6 +79,52 @@ function scheduledTime(total?: number | null) {
   if (!minutes) return `${hours}시간`;
   return hours ? `${hours}시간 ${minutes}분` : `${minutes}분`;
 }
+
+const weeklyLimit = 52 * 3_600_000;
+const weeklyNearLimit = 48 * 3_600_000;
+
+function workDuration(millis: number) {
+  if (millis > 0 && millis < 1_000) return '1초 미만';
+  const seconds = Math.floor(millis / 1_000);
+  const units = [
+    [Math.floor(seconds / 3_600), '시간'],
+    [Math.floor(seconds / 60) % 60, '분'],
+    [seconds % 60, '초'],
+  ] as const;
+  return units.filter(([value]) => value > 0).map(([value, unit]) => `${value}${unit}`).join(' ') || '0시간';
+}
+
+function WeeklyWorkMeter({ actual, unconfirmedDays = 0 }: { actual?: number | null; unconfirmedDays?: number }) {
+  const ratio = actual == null ? 0 : Math.min(100, actual / weeklyLimit * 100);
+  const tone = actual == null ? 'unknown' : actual > weeklyLimit ? 'over' : actual >= weeklyNearLimit ? 'near' : 'normal';
+  let status: string | undefined;
+  if (actual != null) {
+    if (actual > weeklyLimit) status = '기준 초과';
+    else if (actual === weeklyLimit) status = '기준 도달';
+    else if (!unconfirmedDays) status = `기준까지 ${workDuration(weeklyLimit - actual)}`;
+  }
+  return <section className="t-work-home-week-meter" data-tone={tone} aria-labelledby="home-week-meter-heading">
+    <div className="t-work-home-week-meter-ring">
+      <svg viewBox="0 0 100 100" fill="none" aria-hidden="true" focusable="false">
+        <circle className="t-work-home-week-meter-track" cx="50" cy="50" r="43" strokeWidth="8" />
+        {ratio > 0 && <circle className="t-work-home-week-meter-arc" cx="50" cy="50" r="43" strokeWidth="8"
+          pathLength="100" strokeDasharray={`${ratio} 100`} transform="rotate(-90 50 50)" strokeLinecap="round" />}
+      </svg>
+      {actual == null ? <span>확인 전</span> : <strong>{Math.floor(ratio)}%</strong>}
+    </div>
+    <div className="t-work-home-week-meter-info">
+      <h3 id="home-week-meter-heading">주 52시간 체크</h3>
+      <p className="t-work-home-week-meter-period">월~일 누적 확인 실근로</p>
+      {actual == null ? <strong className="t-work-home-week-meter-value">확인된 실근로 없음</strong>
+        : <p><strong className="t-work-home-week-meter-value">{workDuration(actual)}</strong><span className="t-work-home-week-meter-limit"> / 52시간</span></p>}
+      {(status || unconfirmedDays > 0) && <div className="t-work-home-week-meter-notes">
+        {status && <span>{status}</span>}
+        {unconfirmedDays > 0 && <span>확인 전 {unconfirmedDays}일</span>}
+      </div>}
+    </div>
+  </section>;
+}
+
 const clockErrorText = (status: number, message?: string) => status === 403 ? message || '출퇴근을 기록할 수 없습니다. 근무 장소를 확인해 주세요.'
   : status === 409 ? '오늘 이미 기록했습니다.' : '기록하지 못했습니다. 잠시 후 다시 시도해 주세요.';
 
@@ -147,12 +195,57 @@ const iconPaths = {
   settings: 'M10 3h4l.6 2.7 1.5.9 2.6-.8 2 3.4-2 1.9v1.8l2 1.9-2 3.4-2.6-.8-1.5.9L14 21h-4l-.6-2.7-1.5-.9-2.6.8-2-3.4 2-1.9v-1.8l-2-1.9 2-3.4 2.6.8 1.5-.9L10 3Z M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z',
   clock: 'M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18zM12 7v5l3 2',
   team: 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2m20 0v-2a4 4 0 0 0-3-4m-3-12a4 4 0 0 1 0 8M13 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0z',
-  gift: 'M3 8h18v4H3zM5 12v9h14v-9M12 8v13m0-13H8.5a2.5 2.5 0 1 1 2.2-3.7L12 8zm0 0h3.5a2.5 2.5 0 1 0-2.2-3.7L12 8z',
+  cake: 'M3 21h18M5 21v-7a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v7M5 16c1.75 0 1.75 1 3.5 1s1.75-1 3.5-1 1.75 1 3.5 1 1.75-1 3.5-1M12 12V9m0-2c-1.7 0-1.7-1.6 0-3.5 1.7 1.9 1.7 3.5 0 3.5Z',
 };
 
 function Icon({ name }: { name: keyof typeof iconPaths }) {
   return <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor"
     strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d={iconPaths[name]} /></svg>;
+}
+
+const teamStatuses = {
+  working: '근무 중',
+  completed: '퇴근 완료',
+  leave: '휴가',
+  other: '기타',
+} as const;
+
+function TeamAttendance({ entries }: HomeTeam) {
+  if (!entries.length) return <p className="t-work-home-empty">오늘 표시할 조직 근태가 없습니다.</p>;
+  const counts = { working: 0, completed: 0, leave: 0, other: 0 };
+  const rows = entries.map(entry => {
+    const leave = calendarLeaveSummary(entry.requests.filter(request => request.effectiveLeave));
+    if (entry.attendanceLabel === teamStatuses.working) counts.working++;
+    else if (entry.attendanceLabel === teamStatuses.completed) counts.completed++;
+    else if (leave) counts.leave++;
+    else counts.other++;
+    return { ...entry, leave };
+  });
+  const summary = (Object.keys(teamStatuses) as (keyof typeof teamStatuses)[]).filter(status => counts[status] > 0);
+
+  return <>
+    <div className="t-work-home-team-summary">
+      <div className="t-work-home-team-bar" aria-hidden="true">
+        {summary.map(status => <span key={status} data-status={status} style={{ flexGrow: counts[status] }} />)}
+      </div>
+      <ul className="t-work-home-team-legend" role="list" aria-label="당일 근태 현황 요약">
+        {summary.map(status => <li key={status} data-status={status}>
+          <span aria-hidden="true" />{teamStatuses[status]} {counts[status]}명
+        </li>)}
+      </ul>
+    </div>
+    <ul className="t-work-home-team" role="list" tabIndex={rows.length > 5 ? 0 : undefined} aria-label="오늘의 조직 근태">
+      {rows.map(({ employeeName, scheduleText, attendanceLabel, leave }, index) => <li key={`${employeeName}-${index}`}>
+        <span><strong>{employeeName}</strong><small>{scheduleText}</small></span>
+        <span className="t-work-home-team-badges">
+          {leave && <span className="t-work-home-badge" data-tone="green">{leave}</span>}
+          {attendanceLabel === teamStatuses.working || attendanceLabel === teamStatuses.completed
+            ? <span className="t-work-home-badge" data-tone={attendanceLabel === teamStatuses.working ? 'recorded' : 'green'}>{attendanceLabel}</span>
+            : attendanceLabel && <AttendanceTag label={attendanceLabel} />}
+        </span>
+      </li>)}
+    </ul>
+  </>;
 }
 
 const widgetIds = ['schedule', 'leave', 'pending', 'attendance', 'team', 'requests', 'week', 'anniversaries'] as const;
@@ -164,7 +257,7 @@ const widgets: Record<WidgetId, { title: string; icon: keyof typeof iconPaths; d
   pending: { title: '검토 중인 내 신청', icon: 'request', detail: '처리를 기다리는 신청 건수' },
   attendance: { title: '내 근무 현황', icon: 'clock', detail: '오늘 출퇴근과 이번 주 소정근로시간' },
   team: { title: '내 조직 근태현황', icon: 'team', detail: '오늘 조직의 근무 일정과 승인된 휴가' },
-  anniversaries: { title: '생일', icon: 'gift', detail: '등록된 생일의 이름과 월·일' },
+  anniversaries: { title: '이번 달 생일', icon: 'cake', detail: '이번 달 생일인 직원의 이름과 날짜' },
   requests: { title: '최근 내 신청', icon: 'request', detail: '최근 신청 내역과 결재 상태' },
   week: { title: '이번 주 일정', icon: 'calendar', detail: '요일별 근무와 휴가 일정' },
 };
@@ -298,7 +391,7 @@ function HomeDashboard({ home, clock, storageKey, busy, followUps, team, birthda
 
       {(showAttendance || showTeam) && <div className="t-work-home-columns">
         {showAttendance && <section className="t-work-home-panel" data-widget="attendance" aria-labelledby="home-work-heading">
-          <div className="t-work-home-panel-heading"><h2 id="home-work-heading"><span className="t-work-home-widget-icon"><Icon name="clock" /></span>내 근무 현황</h2>
+          <div className="t-work-home-panel-heading"><h2 id="home-work-heading"><span className="t-work-home-panel-icon"><Icon name="clock" /></span>내 근무 현황</h2>
             <time className="t-work-home-panel-date" dateTime={date}>{monthDayLabel.format(seoulDay(date))}</time></div>
           <dl className="t-work-home-work-summary">
             <div><dt>오늘 근무 일정</dt><dd>{today.scheduleText}</dd></div>
@@ -318,54 +411,43 @@ function HomeDashboard({ home, clock, storageKey, busy, followUps, team, birthda
             })}
           </div>
           {shortcuts}
+          <WeeklyWorkMeter actual={home.weeklyConfirmedWorkMillis} unconfirmedDays={home.weeklyUnconfirmedDays} />
         </section>}
 
         {showTeam && <section className="t-work-home-panel" data-widget="team" aria-labelledby="home-team-heading">
-          <div className="t-work-home-panel-heading"><h2 id="home-team-heading"><span className="t-work-home-widget-icon"><Icon name="team" /></span>내 조직 근태현황</h2>
+          <div className="t-work-home-panel-heading"><h2 id="home-team-heading"><span className="t-work-home-panel-icon"><Icon name="team" /></span>내 조직 근태현황</h2>
             <time className="t-work-home-panel-date" dateTime={date}>{monthDayLabel.format(seoulDay(date))}</time></div>
-          {team.entries.length ? <ul className="t-work-home-team" role="list" tabIndex={team.entries.length > 5 ? 0 : undefined} aria-label="오늘의 조직 근태">
-            {team.entries.map(({ employeeName, scheduleText, attendanceLabel, requests }, index) => {
-              const leave = calendarLeaveSummary(requests.filter(request => request.effectiveLeave));
-              return <li key={`${employeeName}-${index}`}>
-                <span><strong>{employeeName}</strong><small>{scheduleText}</small></span>
-                <span className="t-work-home-team-badges">
-                  {leave && <span className="t-work-home-badge" data-tone="green">{leave}</span>}
-                  {attendanceLabel === '근무 중' || attendanceLabel === '퇴근 완료'
-                    ? <span className="t-work-home-badge" data-tone={attendanceLabel === '근무 중' ? 'recorded' : 'green'}>{attendanceLabel}</span>
-                    : attendanceLabel && <AttendanceTag label={attendanceLabel} />}
-                </span>
-              </li>;
-            })}
-          </ul> : <p className="t-work-home-empty">오늘 표시할 조직 근태가 없습니다.</p>}
+          <TeamAttendance entries={team.entries} />
         </section>}
       </div>}
 
       {(showRequests || showBirthdays) && <div className="t-work-home-columns">
         {showRequests && <section className="t-work-home-panel" data-widget="requests" aria-labelledby="home-requests-heading">
-          <div className="t-work-home-panel-heading"><h2 id="home-requests-heading"><span className="t-work-home-widget-icon"><Icon name="request" /></span>최근 내 신청</h2><a href="/me/requests">전체 보기 <Icon name="arrow" /></a></div>
+          <div className="t-work-home-panel-heading"><h2 id="home-requests-heading"><span className="t-work-home-panel-icon"><Icon name="request" /></span>최근 내 신청</h2><a href="/me/requests">전체 보기 <Icon name="arrow" /></a></div>
           {recentRequests.length > 0 ? <ul className="t-work-home-recent" role="list">
-            {recentRequests.map(({ request, kindLabel, statusLabel, tone }) => <li key={request.id}>
-              <a href={`/requests/${request.id}`}>
-                <span className="t-work-home-request-icon"><Icon name="request" /></span>
-                <span><strong>{kindLabel}</strong><small>{request.fromDate === request.toDate ? request.fromDate : `${request.fromDate} ~ ${request.toDate}`}</small></span>
-                <span className="t-work-home-badge" data-tone={tone}>{statusLabel}</span>
-              </a>
-            </li>)}
+            {recentRequests.map(({ request, kindLabel }) => {
+              const { label, tone } = requestStatus(request);
+              return <li key={request.id}>
+                <a href={`/requests/${request.id}`}>
+                  <span className="t-work-home-request-icon"><Icon name="request" /></span>
+                  <span><strong>{kindLabel}</strong><small>{request.fromDate === request.toDate ? request.fromDate : `${request.fromDate} ~ ${request.toDate}`}</small></span>
+                  <span className="t-work-home-badge" data-tone={tone}>{label}</span>
+                </a>
+              </li>;
+            })}
           </ul> : <p className="t-work-home-empty">아직 본인 대상 신청이 없습니다.</p>}
         </section>}
         {showBirthdays && <section className="t-work-home-panel" data-widget="anniversaries" aria-labelledby="home-birthdays-heading">
-          <div className="t-work-home-panel-heading"><h2 id="home-birthdays-heading"><span className="t-work-home-widget-icon"><Icon name="gift" /></span>생일</h2></div>
-          {birthdays.length ? <ul className="t-work-home-anniversaries" role="list" tabIndex={birthdays.length > 6 ? 0 : undefined} aria-label="생일 목록">
-            {birthdays.map(({ employeeName, date }, index) => <li key={`${employeeName}-${date}-${index}`}>
-              <strong>{employeeName}</strong>
-              <time dateTime={date}>{Number(date.slice(0, 2))}월 {Number(date.slice(3))}일</time>
-            </li>)}
-          </ul> : <p className="t-work-home-empty">표시할 생일이 없습니다.</p>}
+          <div className="t-work-home-panel-heading">
+            <h2 id="home-birthdays-heading"><span className="t-work-home-panel-icon"><Icon name="cake" /></span>{Number(date.slice(5, 7))}월 생일</h2>
+            {birthdays.length > 0 && <span className="t-work-home-panel-date">{birthdays.length}명</span>}
+          </div>
+          <HomeBirthdayCalendar date={date} birthdays={birthdays} icon={<Icon name="cake" />} />
         </section>}
       </div>}
 
       {visible.includes('week') && <section className="t-work-home-panel" aria-labelledby="home-week-heading">
-        <div className="t-work-home-panel-heading"><h2 id="home-week-heading"><span className="t-work-home-widget-icon"><Icon name="calendar" /></span>이번 주 일정</h2><a href="/me/schedule">전체 일정 <Icon name="arrow" /></a></div>
+        <div className="t-work-home-panel-heading"><h2 id="home-week-heading"><span className="t-work-home-panel-icon"><Icon name="calendar" /></span>이번 주 일정</h2><a href="/me/schedule">전체 일정 <Icon name="arrow" /></a></div>
         <div className="t-work-home-week">
           {week.map(day => {
             const workDate = day.snapshot.workDate;

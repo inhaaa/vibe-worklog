@@ -41,7 +41,7 @@ it('휴가 목록의 상태와 페이지 이동에서 적용한 검색 조건을
   expect((view.getByLabelText('휴가 종류') as HTMLSelectElement).value).toBe('A03');
   expect((view.getByLabelText('시작일') as HTMLInputElement).value).toBe('2026-11-17');
   expect((view.getByLabelText('종료일') as HTMLInputElement).value).toBe('2026-11-18');
-  expect(view.getByRole('link', { name: '승인 61' }).getAttribute('aria-current')).toBe('page');
+  expect(view.getByRole('link', { name: '완료 61' }).getAttribute('aria-current')).toBe('page');
   const rejected = url(view.getByRole('link', { name: '반려 2' }));
   expect(Object.fromEntries(rejected.searchParams)).toMatchObject({
     scope: 'LEAVE', status: 'REJECTED', leaveTypeCode: 'A03', from: '2026-11-17', to: '2026-11-18',
@@ -55,13 +55,12 @@ it('휴가 목록의 상태와 페이지 이동에서 적용한 검색 조건을
   expect(new FormData(form).get('page')).toBeNull();
 });
 
-it('원신청의 승인 이력과 취소 효력을 별도로 표시하고 상세에 복귀 조건을 전달한다', () => {
+it('원신청의 취소 상태를 표시하고 상세에 복귀 조건을 전달한다', () => {
   const view = list({ leaveOperations: model });
   const rows = view.container.querySelectorAll<HTMLDetailsElement>('ul.leave-operations-rows details');
   expect(rows).toHaveLength(2);
   const original = within(rows[0]);
-  expect(original.getByText('승인')).toBeTruthy();
-  expect(original.getByText('취소됨')).toBeTruthy();
+  expect(original.getByText('취소 완료')).toBeTruthy();
   expect(original.getByText('기존 종일 연차')).toBeTruthy();
   fireEvent.click(rows[0].querySelector('summary')!);
   expect(original.getByText('실제 처리자')).toBeTruthy();
@@ -75,15 +74,15 @@ it('원신청의 승인 이력과 취소 효력을 별도로 표시하고 상세
     from: '2026-11-17', to: '2026-11-18', organizationId: model.organizationId, q: model.q, page: '1',
   });
   const cancellation = within(rows[1]);
-  expect(cancellation.getByText('승인')).toBeTruthy();
+  expect(cancellation.getByText('완료')).toBeTruthy();
   expect(cancellation.queryByText('유효')).toBeNull();
   expect(url(cancellation.getByText('원래 휴가 신청')).searchParams.get('returnTo')).toBe(detail.searchParams.get('returnTo'));
 });
 
 it('대기 조회가 비어 있으면 검색 안내를 표시하고 정정은 기존 목록에서 표시한다', () => {
   const view = list({ leaveOperations: { ...model, status: 'PENDING', rows: [], page: 0, hasNext: false } });
-  expect(view.getByRole('link', { name: '대기 3' }).getAttribute('aria-current')).toBe('page');
-  expect(view.getByText('선택한 조건에 맞는 대기 휴가 신청이 없습니다.')).toBeTruthy();
+  expect(view.getByRole('link', { name: '결재처리중 3' }).getAttribute('aria-current')).toBe('page');
+  expect(view.getByText('선택한 조건에 맞는 결재처리중 휴가 신청이 없습니다.')).toBeTruthy();
   view.unmount();
   const correction = list({ requestScope: 'CORRECTION', title: '출퇴근 정정 현황', requests: [] });
   expect(correction.getByRole('heading', { name: '출퇴근 정정 현황' })).toBeTruthy();

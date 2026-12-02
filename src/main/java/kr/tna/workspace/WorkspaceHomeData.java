@@ -12,7 +12,8 @@ import kr.tna.workspace.WorkspaceData.RequestItem;
 
 /** Home needs display summaries. Detailed evidence and reasons stay on their own pages. */
 public record WorkspaceHomeData(Employee employee, Today today, List<WeekDay> week,
-        Long weeklyScheduledMinutes, Double availableLeaveDays, long pendingRequests, List<RecentRequest> recentRequests) {
+        Long weeklyScheduledMinutes, Long weeklyConfirmedWorkMillis, int weeklyUnconfirmedDays,
+        Double availableLeaveDays, long pendingRequests, List<RecentRequest> recentRequests) {
     public record Employee(String employeeName) { }
     public record DateLabel(LocalDate workDate) { }
     public record LeaveStatus(boolean effectiveLeave, String leavePart, String companyLeaveName) { }
@@ -20,8 +21,8 @@ public record WorkspaceHomeData(Employee employee, Today today, List<WeekDay> we
             Instant inRecordedAt, Instant outRecordedAt, List<LeaveStatus> requests) { }
     public record WeekDay(DateLabel snapshot, boolean today, String scheduleText, String calendarText,
             List<LeaveStatus> requests, String attendanceLabel) { }
-    public record RequestPeriod(UUID id, LocalDate fromDate, LocalDate toDate) { }
-    public record RecentRequest(RequestPeriod request, String kindLabel, String statusLabel, String tone) { }
+    public record RequestPeriod(UUID id, LocalDate fromDate, LocalDate toDate, String status, String effectStatus) { }
+    public record RecentRequest(RequestPeriod request, String kindLabel) { }
 
     static WorkspaceHomeData from(HomeView view) {
         var day = view.today();
@@ -31,11 +32,12 @@ public record WorkspaceHomeData(Employee employee, Today today, List<WeekDay> we
                 item.scheduleText(), item.calendarText(), effectiveLeave(item), item.attendanceLabel())).toList();
         var recent = view.recentRequests().stream().map(item -> {
             var request = item.request();
-            return new RecentRequest(new RequestPeriod(request.id(), request.fromDate(), request.toDate()),
-                    item.kindLabel(), item.statusLabel(), item.tone());
+            return new RecentRequest(new RequestPeriod(request.id(), request.fromDate(), request.toDate(),
+                    request.status(), request.effectStatus()), item.kindLabel());
         }).toList();
         return new WorkspaceHomeData(new Employee(view.employee().employeeName()), today, week,
-                weeklyScheduledMinutes(view.week()), view.availableLeaveDays(), view.pendingRequests(), recent);
+                weeklyScheduledMinutes(view.week()), view.weeklyConfirmedWorkMillis(), view.weeklyUnconfirmedDays(),
+                view.availableLeaveDays(), view.pendingRequests(), recent);
     }
 
     private static Long weeklyScheduledMinutes(List<DayView> week) {
