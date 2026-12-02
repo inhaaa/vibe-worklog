@@ -105,6 +105,17 @@ it('실제 등록 폼에 선택 인사정보와 버전·CSRF·명령을 제출�
   expect((screen.getByLabelText('상태 적용일') as HTMLInputElement).min).toBe('2026-11-02');
 });
 
+it('직무는 사용 중인 직무명에서 고르고 목록에 없는 현재값을 보존한다', () => {
+  const view = render(<PersonnelPage page="org/personnel" data={{ personnel: model, jobOptions: ['기획', '운영'] }}
+    csrf={{ token: 'csrf-1', parameterName: '_csrf', headerName: 'X-CSRF-TOKEN' }} reload={() => {}} />);
+  const job = view.getByLabelText('직무') as HTMLSelectElement;
+  expect(Array.from(job.options, option => option.text)).toEqual(['미등록', '개발 (현재값)', '기획', '운영']);
+  expect(job.value).toBe('개발');
+  expect(new FormData(view.container.querySelector('form')!).get('jobName')).toBe('개발');
+  fireEvent.change(job, { target: { value: '' } });
+  expect(new FormData(view.container.querySelector('form')!).get('jobName')).toBe('');
+});
+
 it('충돌한 입력을 보존하고 최신 버전은 명시적 확인 후 사용한다', () => {
   const view = show({ ...model, version: 5 }, '다른 변경이 반영되었습니다.');
   const form = view.container.querySelector('form')!;

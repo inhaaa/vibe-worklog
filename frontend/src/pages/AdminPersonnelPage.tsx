@@ -102,17 +102,18 @@ export function AdminPersonnelPage({ data, busy = false }: PageProps) {
     {selection && header && details && personnel
       ? <SelectedPersonnel key={header.employeeId + ':' + selection.tab + ':' + (draft?.commandId ?? '')}
           selection={selection} header={header} details={details} personnel={personnel} lookup={lookup}
-          today={data.today as string} busy={busy} draft={draft} conflict={data.tabConflict === true} error={data.error as string | undefined} />
+          today={data.today as string} busy={busy} draft={draft} conflict={data.tabConflict === true} error={data.error as string | undefined}
+          jobOptions={(data.jobOptions as string[] | undefined) ?? []} />
       : <section className="t-card t-personnel-search-empty" aria-label="사원 선택">
           {lookup}<p>인사정보를 볼 사원을 선택하세요.</p>
         </section>}
   </>;
 }
 
-function SelectedPersonnel({ selection, header, details, personnel, lookup, today, busy, draft, conflict, error }: {
+function SelectedPersonnel({ selection, header, details, personnel, lookup, today, busy, draft, conflict, error, jobOptions }: {
   selection: AdminPersonnelView; header: EmployeeHeaderData; details: PersonalDetailsModel;
   personnel: PersonnelModel; lookup: React.ReactNode; today: string; busy: boolean;
-  draft?: TabDraft; conflict: boolean; error?: string;
+  draft?: TabDraft; conflict: boolean; error?: string; jobOptions: string[];
 }) {
   const [index, setIndex] = useState(Math.max(0, personnelTabIds.indexOf(selection.tab)));
   const [editing, setEditing] = useState(Boolean(draft));
@@ -152,7 +153,7 @@ function SelectedPersonnel({ selection, header, details, personnel, lookup, toda
         </>}
         editor={editing && selection.editable && <PersonnelTabEditor key={tab} tab={tab} selection={selection}
           personnel={personnel} details={details} today={today} busy={busy} draft={submitted}
-          conflict={conflict && Boolean(submitted)} error={submitted ? error : undefined} cancel={cancel} />} />
+          conflict={conflict && Boolean(submitted)} error={submitted ? error : undefined} cancel={cancel} jobOptions={jobOptions} />} />
     </div>
   </>;
 }

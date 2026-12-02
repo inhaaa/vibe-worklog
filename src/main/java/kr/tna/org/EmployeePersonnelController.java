@@ -31,13 +31,14 @@ public final class EmployeePersonnelController {
     private final PublicDemoIdentityGuard identityGuard;
     private final AdminPersonnelTabService tabs;
     private final OrganizationService organizations;
+    private final JobService jobs;
 
     public EmployeePersonnelController(EmployeePersonnelService personnel, EmployeePersonalDetailsService details,
             EmployeeService employees, OrgCommands commands, PublicDemoIdentityGuard identityGuard,
-            AdminPersonnelTabService tabs, OrganizationService organizations) {
+            AdminPersonnelTabService tabs, OrganizationService organizations, JobService jobs) {
         this.personnel = personnel; this.details = details;
         this.employees = employees; this.commands = commands; this.identityGuard = identityGuard;
-        this.tabs = tabs; this.organizations = organizations;
+        this.tabs = tabs; this.organizations = organizations; this.jobs = jobs;
     }
 
     @GetMapping("/admin/employees/personnel/search")
@@ -165,7 +166,7 @@ public final class EmployeePersonnelController {
         var data = submitted == null ? current : new Personnel(id, submitted, current.statusHistory(),
                 current.version(), current.currentForm());
         return new ModelAndView("org/personnel").addObject("personnel", data).addObject("today", personnel.today())
-                .addObject("personalDetails", details.get(actor, id));
+                .addObject("personalDetails", details.get(actor, id)).addObject("jobOptions", jobs.activeNames(actor));
     }
 
     private ResponseEntity<byte[]> image(EmployeePhoto.Photo photo) {

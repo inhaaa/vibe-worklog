@@ -38,6 +38,19 @@ it('submits only the selected family tab and protects its draft on tab changes',
   expect(submitted?.has('title')).toBe(false);
 });
 
+it('chooses the job from active job names and keeps an unlisted current job selected', () => {
+  const view = render(<PersonnelPage page="org/personnel"
+    data={{ ...data, adminPersonnel: { ...data.adminPersonnel, tab: 'basic' }, personnel: { version: 1, form: { jobName: '레거시 직무' } }, jobOptions: ['개발', '기획'] }}
+    csrf={{ token: 'token', parameterName: '_csrf', headerName: 'X-CSRF-TOKEN' }} reload={() => {}} />);
+  const panel = view.getByRole('tabpanel', { name: '기본사항' });
+  fireEvent.click(within(panel).getByRole('button', { name: '입력·수정' }));
+  const job = within(panel).getByLabelText('직무') as HTMLSelectElement;
+  expect(Array.from(job.options, option => option.text)).toEqual(['미등록', '레거시 직무 (현재값)', '개발', '기획']);
+  expect(job.value).toBe('레거시 직무');
+  fireEvent.change(job, { target: { value: '기획' } });
+  expect(new FormData(job.form!).get('jobName')).toBe('기획');
+});
+
 it('opens organization options from a normal initial page and exports the active tab', () => {
   const view = render(<PersonnelPage page="org/personnel"
     data={{ ...data, adminPersonnel: { ...data.adminPersonnel, tab: 'basic', exportAllowed: true,

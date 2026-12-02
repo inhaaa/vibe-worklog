@@ -45,6 +45,7 @@ interface TypeVersion {
   createdAt: string; createdBy?: string; createdByName?: string | null;
 }
 interface TypeModel { today: string; q: string; page: number; hasNext: boolean; types: Entry[]; versions: TypeVersion[]; sheet: Sheet }
+interface JobModel { q: string; page: number; hasNext: boolean; jobs: Entry[]; sheet: Sheet }
 interface Field {
   key: string; label: string; kind?: 'check' | 'number' | 'date' | 'select';
   max?: number; required?: boolean; choices?: [string, string][];
@@ -54,6 +55,12 @@ const commonFields: Field[] = [
   { key: 'name', label: '이름', max: 120, required: true },
   { key: 'description', label: '설명', max: 500 },
   { key: 'sortOrder', label: '정렬', kind: 'number', required: true },
+  { key: 'active', label: '사용', kind: 'check' },
+];
+const jobFields: Field[] = [
+  { key: 'code', label: '직무코드', max: 40, required: true },
+  { key: 'name', label: '직무명', max: 120, required: true },
+  { key: 'sortOrder', label: '순서', kind: 'number', required: true },
   { key: 'active', label: '사용', kind: 'check' },
 ];
 const typeFields: Field[] = [
@@ -89,6 +96,7 @@ function CodeSheet({ title, heading, action, model, fields, context, today, grou
 }) {
   const attendance = Boolean(today);
   const detail = action === '/admin/common-codes/bulk';
+  const job = action === '/admin/jobs/bulk';
   const [rows, setRows] = useState(model.rows);
   const [reason, setReason] = useState(model.reason);
   const [commandId, setCommandId] = useState(model.commandId);
@@ -234,9 +242,10 @@ function CodeSheet({ title, heading, action, model, fields, context, today, grou
         ? sheetColumn<Row>(column, (row, index) => checkCell(row, index, field))
         : sheetEditorColumn<Row>(column, (row, index) => editorField(row, index, field));
     }),
-    sheetColumn<Row>({ colId: 'protection', headerName: attendance ? '유형·신청 가능' : '보호·상세', minWidth: attendance ? 280 : 180,
+    // Jobs have no system rows or detail codes, so the protection column would only link to an unrelated code group.
+    ...(job ? [] : [sheetColumn<Row>({ colId: 'protection', headerName: attendance ? '유형·신청 가능' : '보호·상세', minWidth: attendance ? 280 : 180,
       valueGetter: ({ data }) => data ? attendance ? `${systemText(data.systemKind, data.recognitionRule)} ${data.id ? latest.get(data.id)?.capabilityMessage ?? '' : ''}` : data.id && latest.get(data.id)?.systemOwned ? '시스템 보호' : '사용자 관리' : '',
-    }, row => protection(row)),
+    }, row => protection(row))]),
   ];
   const fieldErrors = errors.some(item => fields.some(field => field.key === item.field));
   return <div className="t-org-sheet" ref={sheetElement} data-unsaved-changes={String(unsaved)}>
@@ -367,8 +376,19 @@ function AttendanceTypes({ model: m, error, busy }: { model: TypeModel; error?: 
     <AttendanceTypeHistory key={`${m.page}:${m.q}`} types={m.types} history={m.versions} query={m.q} />
   </section>;
 }
+function Jobs({ model: m, error, busy }: { model: JobModel; error?: string | null; busy?: boolean }) {
+  return <section className="t-code-management">
+    <PageHeader title="직무관리" help="인사정보의 직무 선택 목록을 관리합니다. 기존 행 삭제는 이력을 보존하는 비활성 처리입니다." />
+    <section className="wl-section">
+      <form action="/admin/jobs" method="get" className="wl-querybar" role="search" aria-label="직무 검색"><label htmlFor="job-q">직무 검색</label><input id="job-q" className="t-input" type="search" name="q" maxLength={120} defaultValue={m.q} placeholder="코드 또는 이름" /><div className="wl-querybar-actions"><button className="t-btn wl-query-submit" type="submit">조회</button></div></form>
+      <CodeSheet title="직무" action="/admin/jobs/bulk" model={m.sheet} fields={jobFields} context={{ q: m.q, page: m.page }} error={error} busy={busy}
+        pagination={<Pagination title="직무" page={m.page} hasNext={m.hasNext} values={{ q: m.q }} path="/admin/jobs" />} />
+    </section>
+  </section>;
+}
 export function CodePages({ page, data, busy }: PageProps) {
   if (page === 'org/common-codes') return <CommonCodes model={data.commonCodes as CommonModel} error={data.error as string | undefined} busy={busy} />;
   if (page === 'org/attendance-types') return <AttendanceTypes model={data.attendanceTypes as TypeModel} error={data.error as string | undefined} busy={busy} />;
+  if (page === 'org/jobs') return <Jobs model={data.jobs as JobModel} error={data.error as string | undefined} busy={busy} />;
   return null;
 }
