@@ -22,9 +22,18 @@ const entryLabels = {
   language: ['언어·시험명', '등급 또는 점수', '취득일', '만료일'],
 } as const;
 
-export function PersonnelTabEditor({ tab, selection, personnel, details, today, busy, draft, conflict, error, cancel }: {
+/** Active job names; a stored name outside them (old free text, retired job) stays selectable as 현재값. */
+export function jobChoices(options: string[], current?: string | null) {
+  return <>
+    <option value="">미등록</option>
+    {current && !options.includes(current) && <option value={current}>{current} (현재값)</option>}
+    {options.map(name => <option key={name} value={name}>{name}</option>)}
+  </>;
+}
+
+export function PersonnelTabEditor({ tab, selection, personnel, details, today, busy, draft, conflict, error, cancel, jobOptions }: {
   tab: PersonnelTabId; selection: AdminPersonnelView; personnel: PersonnelModel; details: PersonalDetailsModel;
-  today: string; busy: boolean; draft?: TabDraft; conflict: boolean; error?: string; cancel: () => void;
+  today: string; busy: boolean; draft?: TabDraft; conflict: boolean; error?: string; cancel: () => void; jobOptions: string[];
 }) {
   const [dirty, setDirty] = useState(Boolean(draft));
   const [reviewed, setReviewed] = useState(false);
@@ -111,7 +120,7 @@ export function PersonnelTabEditor({ tab, selection, personnel, details, today, 
         {date('birthDate', '생년월일')}
         {input('gradeName', '직급', { maxLength: 120 })}
         {input('positionName', '직책', { maxLength: 120 })}
-        {input('jobName', '직무', { maxLength: 120 })}
+        <label>직무<select name="jobName" defaultValue={value('jobName')}>{jobChoices(jobOptions, value('jobName'))}</select></label>
         {select('employmentStatus', '재직 상태', choices.employment, '')}
         {input('effectiveFrom', '재직 상태 적용일', { type: 'date', min: today }, today)}
         {select('admissionType', '입사구분', choices.admission)}
