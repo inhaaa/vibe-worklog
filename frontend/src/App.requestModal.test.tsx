@@ -135,7 +135,7 @@ describe('신청 공통 모달 통합', () => {
     expect(location.pathname).toBe('/me/requests/new');
     expect(fetcher).toHaveBeenCalledTimes(1);
 
-    await waitFor(() => expect(screen.getByText('11월 5일').getAttribute('datetime')).toBe('2026-11-05'));
+    await waitFor(() => expect(screen.getByText('11월 5일', { selector: '.t-work-home-panel-date' }).getAttribute('datetime')).toBe('2026-11-05'));
     expect(location.pathname + location.search).toBe('/me/home');
     expect(fetcher).toHaveBeenCalledTimes(2);
   });
@@ -154,7 +154,7 @@ describe('신청 공통 모달 통합', () => {
 
     vi.setSystemTime(new Date('2026-11-04T15:00:00Z'));
     fireEvent.focus(window);
-    await waitFor(() => expect(screen.getByText('11월 5일').getAttribute('datetime')).toBe('2026-11-05'));
+    await waitFor(() => expect(screen.getByText('11월 5일', { selector: '.t-work-home-panel-date' }).getAttribute('datetime')).toBe('2026-11-05'));
     expect(screen.getByRole('dialog', { name: '위젯 설정' })).toBe(dialog);
     expect(document.activeElement).toBe(leave);
     expect(leave.checked).toBe(false);
