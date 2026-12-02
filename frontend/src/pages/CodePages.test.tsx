@@ -31,7 +31,9 @@ async function show(initial: PageEnvelope) {
 }
 async function editCell(view: ReturnType<typeof render>, label: string, value: string, finish = true) {
   const display = await view.findByLabelText(label);
-  if (!display.matches('input,select')) fireEvent.click(display.closest('.ag-cell')!, { detail: 1 });
+  // 행 추가 직후에는 시트가 새 행 편집을 스스로 열면서 표시 칸이 사라질 수 있다. 그때는 열린 편집기를 기다린다.
+  const cell = display.matches('input,select') ? null : display.closest('.ag-cell');
+  if (cell) fireEvent.click(cell, { detail: 1 });
   const input = await waitFor(() => {
     const editor = view.getByLabelText(label);
     expect(editor.matches('input,select')).toBe(true);

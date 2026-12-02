@@ -217,16 +217,16 @@ export function OrganizationWorkspacePage({ model, busy = false }: { model: Orga
   const fixed = { sortable: false, filter: false } as const;
   const columns = [
     sheetStateColumn<Draft>(row => sheetStateOf(row, changed(row))),
-    { ...sheetEditorColumn<Draft>({ ...fixed, colId: 'name', headerName: '조직명', minWidth: 260, flex: 2, cellClass: 'wl-org-tree-col' },
+    { ...sheetEditorColumn<Draft>({ ...fixed, colId: 'name', headerName: '조직명', minWidth: 200, flex: 2, cellClass: 'wl-org-tree-col' },
       (row, index) => field(row, index, 'name', '조직 이름', { maxLength: 120, required: true })),
     cellRenderer: nameRenderer.cellRenderer, cellRendererParams: nameRenderer.cellRendererParams },
-    sheetEditorColumn<Draft>({ ...fixed, colId: 'code', headerName: '조직코드', minWidth: 110, flex: 0, width: 130 },
+    sheetEditorColumn<Draft>({ ...fixed, colId: 'code', headerName: '조직코드', minWidth: 100, flex: 0, width: 108 },
       (row, index) => ({ label: `조직 코드 ${index + 1}`, value: row.id ? row.code : '저장 시 자동 발급', readOnly: true, onChange: () => {} })),
-    sheetColumn<Draft>({ ...fixed, colId: 'head', headerName: '조직장', minWidth: 100, flex: 1 },
+    sheetColumn<Draft>({ ...fixed, colId: 'head', headerName: '조직장', minWidth: 84, flex: 1 },
       row => row.id ? model.organizationHeadsById?.[row.id]?.employeeName ?? '' : ''),
-    sheetEditorColumn<Draft>({ ...fixed, colId: 'sortOrder', headerName: '순서', minWidth: 80, flex: 0, width: 84 },
+    sheetEditorColumn<Draft>({ ...fixed, colId: 'sortOrder', headerName: '순서', minWidth: 64, flex: 0, width: 68 },
       (row, index) => field(row, index, 'sortOrder', '순서', { type: 'number', min: 0, step: 1, required: true })),
-    sheetColumn<Draft>({ ...fixed, colId: 'active', headerName: '사용', minWidth: 70, flex: 0, width: 72, cellClass: 'w-sheet-center' },
+    sheetColumn<Draft>({ ...fixed, colId: 'active', headerName: '사용', minWidth: 60, flex: 0, width: 62, cellClass: 'w-sheet-center' },
       (row, index) => <input className="t-sheet-check" type="checkbox" aria-label={`사용 ${index + 1}`} checked={row.active}
         disabled={row.operation === 'DEACTIVATE'} onChange={event => update(row.key, { active: event.target.checked })} />),
   ];
