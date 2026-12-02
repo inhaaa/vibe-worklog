@@ -696,6 +696,8 @@ describe('조직도 편집과 선택 조직 상세', () => {
     expect(postedRows(view)).toEqual([]);
   });
   it('상위 조직은 상세에서 자기·하위를 빼고 고르며 바꾸면 시트 위치와 저장 값이 바뀐다', async () => {
+    // 다른 행으로 초점이 옮겨 가면 그 조직 상세를 불러온다. 네트워크 대신 응답 없는 요청으로 고정한다.
+    vi.stubGlobal('fetch', vi.fn<typeof fetch>().mockImplementation(() => new Promise(() => {})));
     const child = { ...organization, id: 'o-2', code: 'BACK', name: '백엔드팀', parentId: 'o-1' };
     const view = await show(savedTree({ organizationSheet: { commandId: 'batch-command', reason: '',
       rows: [{ ...orgRow, clientRowId: 'o-1' }, { ...child, version: undefined, clientRowId: 'o-2', expectedVersion: 3, operation: 'UPDATE' }],
@@ -709,9 +711,8 @@ describe('조직도 편집과 선택 조직 상세', () => {
     expect(view.getByRole('link', { name: '인사정보 일괄관리에서 보기' }).getAttribute('href')).toBe('/admin/employees/bulk-edit?organizationId=o-1');
     fireEvent.click(view.getByRole('tab', { name: '조직장' }));
     expect(view.container.querySelector('.wl-org-detail .wl-head-chart')).toBeTruthy();
-    await changeCell(view, '조직 이름 1', '개발본부');
-    // Enter로 편집을 마치면 초점이 다음 행으로 내려가 상세도 따라간다. 첫 행을 다시 선택한다.
-    fireEvent.click(view.getByLabelText('조직 코드 1'));
+    // 초점을 옮기지 않는 편집(사용 해제)으로 미저장 상태를 만든다. 선택 조직은 그대로다.
+    fireEvent.click(view.getByLabelText('사용 1'));
     expect(await view.findByText('조직도 시트의 변경을 먼저 저장하거나 취소하세요.')).toBeTruthy();
     expect(view.queryByRole('button', { name: '조직장 배정' })).toBeNull();
   });
