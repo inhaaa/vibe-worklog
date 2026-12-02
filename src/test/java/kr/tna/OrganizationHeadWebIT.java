@@ -363,6 +363,52 @@ class OrganizationHeadWebIT {
     }
 
     @Test
+    void workspaceHeadCommandsPreviewOnTheOrganizationScreenAndReturnToTheSelectedOrganization() throws Exception {
+        UUID command = UUID.randomUUID();
+        mvc.perform(chartCommand("ASSIGN", 0, command).param("employeeId", head.toString())
+                        .param("validFrom", today.toString()).param("intent", "PREVIEW").param("view", "organizations"))
+                .andExpect(status().isOk()).andExpect(view().name("org/organizations"))
+                .andExpect(ReactPageAssertions.data("/selectedOrganizationId", organization.toString()))
+                .andExpect(ReactPageAssertions.dataPresent("/headPreview/after"))
+                .andExpect(ReactPageAssertions.data("/headChartUrl", "/admin/organizations?organizationId=" + organization));
+        mvc.perform(chartCommand("ASSIGN", 0, command).param("employeeId", head.toString())
+                        .param("validFrom", today.toString()).param("view", "organizations"))
+                .andExpect(status().isSeeOther())
+                .andExpect(redirectedUrl("/admin/organizations?organizationId=" + organization + "&headSaved=true"));
+        mvc.perform(get("/admin/organizations").with(as(admin)).accept(JSON).param("organizationId", organization.toString()))
+                .andExpect(status().isOk())
+                .andExpect(ReactPageAssertions.data("/organizationHeadsById/" + organization + "/employeeName", "합성 HEAD"))
+                .andExpect(ReactPageAssertions.data("/organizationPanel/heads/history/0/employeeId", head.toString()))
+                .andExpect(ReactPageAssertions.data("/organizationPanel/members/0/id", employee.employeeId().toString()));
+        mvc.perform(chartCommand("ASSIGN", 0, UUID.randomUUID()).param("employeeId", head.toString())
+                        .param("validFrom", today.toString()).param("view", "organizations"))
+                .andExpect(status().isConflict()).andExpect(view().name("org/organizations"))
+                .andExpect(ReactPageAssertions.data("/headConflict", true));
+        mvc.perform(chartCommand("ASSIGN", 1, UUID.randomUUID()).param("employeeId", head.toString())
+                        .param("validFrom", today.toString()).param("view", "chart"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void organizationPanelShowsCurrentMembersAndHidesOtherCompanies() throws Exception {
+        mvc.perform(get("/admin/organizations/" + organization + "/panel").with(as(admin)).accept(JSON))
+                .andExpect(status().isOk()).andExpect(view().name("org/organization-panel"))
+                .andExpect(ReactPageAssertions.data("/organizationPanel/organizationId", organization.toString()))
+                .andExpect(ReactPageAssertions.data("/organizationPanel/members/0/id", employee.employeeId().toString()))
+                .andExpect(ReactPageAssertions.data("/organizationPanel/membersHasNext", false));
+        UUID foreignTenant = UUID.randomUUID(), foreignPerson = UUID.randomUUID(), foreignAccount = UUID.randomUUID(), foreign = UUID.randomUUID();
+        db.update("INSERT INTO platform.tenant_registry(id,company_code,display_name) VALUES (?,?,'합성 다른 회사')", foreignTenant, "HEAD-" + foreignTenant);
+        db.update("INSERT INTO tna.employee(tenant_id,id,employee_no,display_name,joined_on) VALUES (?,?,?,'다른 회사 사원',?)",
+                foreignTenant, foreignPerson, "FOREIGN", today.minusYears(1));
+        db.update("INSERT INTO tna.tenant_account(tenant_id,id,employee_id,email,password_hash) VALUES (?,?,?,?,?)",
+                foreignTenant, foreignAccount, foreignPerson, foreignAccount + "@example.test", "synthetic-head-hash");
+        db.update("INSERT INTO tna.organization(tenant_id,id,code,name,created_by,updated_by) VALUES (?,?,'FOREIGN','다른 회사 조직',?,?)",
+                foreignTenant, foreign, foreignAccount, foreignAccount);
+        mvc.perform(get("/admin/organizations/" + foreign + "/panel").with(as(admin)).accept(JSON)).andExpect(status().isNotFound());
+        mvc.perform(get("/admin/organizations/" + organization + "/panel").with(as(employee)).accept(JSON)).andExpect(status().isForbidden());
+    }
+
+    @Test
     void replacementPreservesTheLaterReservationAndReportsTheNewVacancy() throws Exception {
         set(head, today, 0, UUID.randomUUID()).andExpect(status().isSeeOther());
         set(secondHead, today.plusDays(10), 1, UUID.randomUUID()).andExpect(status().isSeeOther());
