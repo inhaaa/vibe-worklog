@@ -11,11 +11,14 @@ public final class BulkData {
     public interface Row {
         String clientRowId(); UUID id(); Long expectedVersion(); Operation operation();
     }
+    /** {@code parentClientRowId} names a CREATE row of the same request as the parent; {@code sortOrder} null keeps the stored order. */
     public record OrganizationRow(String clientRowId, UUID id, Long expectedVersion, Operation operation,
             String code, String name, UUID parentId, boolean active,
-            @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL) String approvalUnit) implements Row {
+            @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL) String approvalUnit,
+            Integer sortOrder,
+            @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL) String parentClientRowId) implements Row {
         public OrganizationRow(String clientRowId,UUID id,Long expectedVersion,Operation operation,String code,String name,UUID parentId,boolean active) {
-            this(clientRowId,id,expectedVersion,operation,code,name,parentId,active,null);
+            this(clientRowId,id,expectedVersion,operation,code,name,parentId,active,null,null,null);
         }
     }
     public record EmployeeRow(String clientRowId, UUID id, Long expectedVersion, Operation operation,
@@ -31,7 +34,7 @@ public final class BulkData {
     public static Sheet organizations(UUID commandId, String reason, List<OrgData.Organization> latest,
                                       List<OrganizationRow> dirty, List<FieldError> errors) {
         var base = latest.stream().map(row -> new OrganizationRow(row.id().toString(), row.id(), row.version(),
-                Operation.UPDATE, row.code(), row.name(), row.parentId(), row.active(), row.approvalUnit())).toList();
+                Operation.UPDATE, row.code(), row.name(), row.parentId(), row.active(), row.approvalUnit(), row.sortOrder(), null)).toList();
         return new Sheet(commandId, reason, overlay(base, dirty), latest, errors);
     }
 

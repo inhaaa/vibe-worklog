@@ -14,6 +14,13 @@ describe('업무 트리', () => {
     expect(screen.queryByRole('tree')).toBeNull();
   });
 
+  it('조직관리 대메뉴 앞에 선형 아이콘을 표시한다', () => {
+    render(<WorkspaceNavigation roles={['EMPLOYEE', 'ATTENDANCE_ADMIN']} page="org/organizations" pathname="/admin/organizations" />);
+    const group = screen.getByRole('button', { name: '조직관리' });
+    expect(group.querySelector('.t-navigation-group-icon path')?.getAttribute('d')).toBeTruthy();
+    expect(screen.getByRole('link', { name: '조직관리' }).getAttribute('aria-current')).toBe('page');
+  });
+
   it('현재 업무의 조상 강조는 접힘과 무관하게 유지되고 화면 이동을 따른다', () => {
     const roles = ['EMPLOYEE', 'ATTENDANCE_ADMIN'];
     const view = render(<WorkspaceNavigation roles={roles} page="org/personnel" pathname="/admin/employees/e-1/personnel" />);

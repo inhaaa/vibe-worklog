@@ -51,6 +51,9 @@ public final class OrganizationHeadData {
 
     public record Member(UUID id, String employeeNo, String employeeName, String organizationName) { }
 
+    /** Selected organization detail of the organization workspace: head management and up to 50 current members. */
+    public record OrganizationPanel(UUID organizationId, ManagementView heads, List<Member> members, boolean membersHasNext) { }
+
     public record CompanyView(Instant asOf, LocalDate today, UUID organizationId, String q, int page,
             boolean hasNext, List<OrganizationNode> organizations, OrganizationNode selectedOrganization,
             List<Member> employees) { }

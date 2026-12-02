@@ -8,10 +8,11 @@ import org.springframework.format.annotation.DateTimeFormat;
 
 public final class OrgData {
     private OrgData() { }
-    public record Organization(UUID id, String code, String name, UUID parentId, boolean active, long version, String approvalUnit) {
+    public record Organization(UUID id, String code, String name, UUID parentId, boolean active, long version, String approvalUnit,
+                               int sortOrder) {
         @org.apache.ibatis.annotations.AutomapConstructor public Organization { }
         public Organization(UUID id,String code,String name,UUID parentId,boolean active,long version) {
-            this(id,code,name,parentId,active,version,null);
+            this(id,code,name,parentId,active,version,null,0);
         }
     }
     static String approvalUnit(String requested, String current) {

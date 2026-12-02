@@ -27,8 +27,10 @@ public final class OrgBulkController {
     private static final JsonMapper JSON = JsonMapper.builder()
             .enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
             .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS).build();
-    private static final Set<String> PARAMETERS = Set.of("commandId", "reason", "rows", "q", "page", "organizationId", "status", "_csrf");
-    private static final Set<String> ORGANIZATION_FIELDS = Set.of("clientRowId", "id", "expectedVersion", "operation", "code", "name", "parentId", "active", "approvalUnit");
+    private static final Set<String> PARAMETERS = Set.of("commandId", "reason", "rows", "q", "page", "organizationId", "status", "view", "_csrf");
+    private static final Set<String> ORGANIZATION_FIELDS = Set.of("clientRowId", "id", "expectedVersion", "operation", "code", "name", "parentId",
+            "active", "approvalUnit", "sortOrder", "parentClientRowId");
+    private static final String APPROVAL_UNITS = "approval-units";
     private static final Set<String> EMPLOYEE_FIELDS = Set.of("clientRowId", "id", "expectedVersion", "operation", "employeeNo", "displayName", "joinedOn", "leftOn", "active");
     private final OrgBulkService service;
     private final OrgAdminController pages;
@@ -42,19 +44,20 @@ public final class OrgBulkController {
         Context context = context(request);
         var rows = new ArrayList<OrganizationRow>();
         for (JsonNode row : rows(request, ORGANIZATION_FIELDS)) {
+            String parentClientRowId = text(row, "parentClientRowId");
             rows.add(new OrganizationRow(clientId(row), uuid(row, "id"), version(row), operation(row),
-                    text(row, "code"), text(row, "name"), uuid(row, "parentId"), active(row), row.has("approvalUnit") ? text(row, "approvalUnit") : null));
+                    text(row, "code"), text(row, "name"), uuid(row, "parentId"), active(row), row.has("approvalUnit") ? text(row, "approvalUnit") : null,
+                    integer(row, "sortOrder"), parentClientRowId.isEmpty() ? null : parentClientRowId));
         }
         var form = new Form<>(context.commandId(), context.reason(), List.copyOf(rows));
-        // Validate the navigation scope before committing a mutation that redirects into it.
-        pages.organizationList(actor, context.q(), context.page(), null);
+        boolean approvalUnits = APPROVAL_UNITS.equals(context.view());
         try {
             service.organizations(actor, form);
-            return redirect("organizations", context);
+            return redirect(approvalUnits ? APPROVAL_UNITS : "organizations", context);
         } catch (OrgException error) {
             if (error.status() != 409 && error.status() != 422) throw error;
-            var page = pages.organizationList(actor, context.q(), context.page(), null);
-            var originals = service.organizationOriginals(actor, organizationRows(page), form.rows());
+            var page = approvalUnits ? pages.approvalUnits(actor) : pages.organizationWorkspace(actor, context.organizationId());
+            var originals = service.organizationOriginals(actor, OrgAdminController.workspaceOrganizations(page), form.rows());
             return failed(page, "organizationSheet", BulkData.organizations(form.commandId(), form.reason(),
                     originals, form.rows(), errors(error)), error);
         }
@@ -94,9 +97,11 @@ public final class OrgBulkController {
             if (page < 0 || page > 1_000_000) throw malformed();
             String status = parameter(request, "status", "all");
             if (!Set.of("all", "active", "inactive").contains(status)) throw malformed();
+            String view = parameter(request, "view", "organizations");
+            if (!Set.of("organizations", APPROVAL_UNITS).contains(view)) throw malformed();
             return new Context(UUID.fromString(parameter(request, "commandId", "")),
                     parameter(request, "reason", ""), q, page,
-                    optionalUuid(parameter(request, "organizationId", "")), status);
+                    optionalUuid(parameter(request, "organizationId", "")), status, view);
         } catch (IllegalArgumentException invalid) { throw malformed(); }
     }
 
@@ -134,6 +139,12 @@ public final class OrgBulkController {
         try { return value.isEmpty() ? null : UUID.fromString(value); }
         catch (IllegalArgumentException invalid) { throw malformed(); }
     }
+    private static Integer integer(JsonNode row, String field) {
+        JsonNode value = row.get(field);
+        if (value == null || value.isNull()) return null;
+        if (!value.isIntegralNumber() || !value.canConvertToInt()) throw malformed();
+        return value.asInt();
+    }
     private static Long version(JsonNode row) {
         JsonNode value = row.get("expectedVersion");
         if (value == null || value.isNull()) return null;
@@ -168,27 +179,25 @@ public final class OrgBulkController {
         return page;
     }
     private static ModelAndView redirect(String kind, Context context) {
+        if (kind.equals(APPROVAL_UNITS)) {
+            var redirect = new RedirectView("/admin/approval-units?saved", true);
+            redirect.setStatusCode(HttpStatus.SEE_OTHER);
+            return new ModelAndView(redirect);
+        }
         boolean employees = kind.equals("employees");
         String path = employees ? OrgAdminController.EMPLOYEE_BULK_EDIT_PATH : "/admin/organizations";
         var uri = UriComponentsBuilder.fromPath(path).queryParam("q", context.q())
                 .queryParam("page", context.page()).queryParam("saved", "");
-        if (employees) {
-            uri.queryParam("status", context.status());
-            if (context.organizationId() != null) uri.queryParam("organizationId", context.organizationId());
-        } else {
-            uri.queryParam("createdCommand", context.commandId());
-        }
+        if (employees) uri.queryParam("status", context.status());
+        else uri.queryParam("createdCommand", context.commandId());
+        if (context.organizationId() != null) uri.queryParam("organizationId", context.organizationId());
         var redirect = new RedirectView(uri.build().encode().toUriString(), true);
         redirect.setStatusCode(HttpStatus.SEE_OTHER);
         return new ModelAndView(redirect);
     }
     @SuppressWarnings("unchecked")
-    private static List<OrgData.Organization> organizationRows(ModelAndView page) {
-        return (List<OrgData.Organization>) page.getModel().get("organizations");
-    }
-    @SuppressWarnings("unchecked")
     private static List<OrgData.Employee> employeeRows(ModelAndView page) {
         return (List<OrgData.Employee>) page.getModel().get("employees");
     }
-    private record Context(UUID commandId, String reason, String q, int page, UUID organizationId, String status) { }
+    private record Context(UUID commandId, String reason, String q, int page, UUID organizationId, String status, String view) { }
 }

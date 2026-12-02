@@ -41,11 +41,21 @@ public class OrgAdminController {
 
     @GetMapping("/admin/organizations")
     ModelAndView organizations(@AuthenticationPrincipal TnaPrincipal actor,
-            @RequestParam(defaultValue = "") String q, @RequestParam(defaultValue = "0") int page,
-            @RequestParam(required = false) UUID createdCommand) {
-        var view = organizationList(actor, q, page, null);
+            @RequestParam(required = false) UUID organizationId, @RequestParam(required = false) UUID createdCommand,
+            @RequestParam(defaultValue = "false") boolean headSaved) {
+        var view = organizationWorkspace(actor, organizationId).addObject("headSaved", headSaved);
         if (createdCommand != null) view.addObject("createdOrganizations", organizations.creationResults(actor, createdCommand));
         return view;
+    }
+
+    @GetMapping("/admin/organizations/{id}/panel")
+    ModelAndView organizationPanel(@AuthenticationPrincipal TnaPrincipal actor, @PathVariable UUID id) {
+        return new ModelAndView("org/organization-panel").addObject("organizationPanel", heads.panel(actor, id));
+    }
+
+    @GetMapping("/admin/approval-units")
+    ModelAndView approvalUnitsPage(@AuthenticationPrincipal TnaPrincipal actor) {
+        return approvalUnits(actor);
     }
 
     @PostMapping("/admin/organizations")
@@ -53,7 +63,7 @@ public class OrgAdminController {
             @ModelAttribute("form") OrgData.OrganizationForm form, BindingResult binding) {
         checkBinding(binding);
         return submit(() -> organizations.create(actor, form), "/admin/organizations/",
-                error -> organizationList(actor, "", 0, form));
+                error -> organizationWorkspace(actor, form.parentId()));
     }
 
     @GetMapping("/admin/organizations/{id}")
@@ -124,18 +134,34 @@ public class OrgAdminController {
                 error -> employeeDetail(actor, id, null, form));
     }
 
-    ModelAndView organizationList(TnaPrincipal actor, String q, int page, OrgData.OrganizationForm form) {
-        var list = organizations.list(actor, q, page);
+    /** The whole organization tree in one sheet; the selected organization's detail travels with the page. */
+    ModelAndView organizationWorkspace(TnaPrincipal actor, UUID requested) {
+        // ponytail: every organization in one payload; page the tree server-side if a tenant outgrows a few thousand units.
+        var all = organizations.options(actor);
+        UUID selected = requested != null && all.stream().anyMatch(row -> row.id().equals(requested)) ? requested : firstRoot(all);
         var view = new ModelAndView("org/organizations")
-                .addObject("organizations", list.stream().limit(50).toList())
-                .addObject("hasNext", list.size() > 50).addObject("q", q).addObject("page", page)
-                .addObject("organizationSheet", BulkData.organizations(UUID.randomUUID(), "",
-                        list.stream().limit(50).toList(), List.of(), List.of()))
+                .addObject("organizationSheet", BulkData.organizations(UUID.randomUUID(), "", all, List.of(), List.of()))
                 .addObject("organizationHeadsById", heads.organizationSheetHeads(actor))
-                .addObject("organizationCreateFailed", form != null)
-                .addObject("form", form != null ? form : new OrgData.OrganizationForm(
-                        "", "", null, true, null, "", UUID.randomUUID()));
-        return options(view, actor);
+                .addObject("selectedOrganizationId", selected);
+        if (selected != null) view.addObject("organizationPanel", heads.panel(actor, selected));
+        return view;
+    }
+
+    ModelAndView approvalUnits(TnaPrincipal actor) {
+        return new ModelAndView("org/approval-units").addObject("organizationSheet",
+                BulkData.organizations(UUID.randomUUID(), "", organizations.options(actor), List.of(), List.of()));
+    }
+
+    @SuppressWarnings("unchecked")
+    static List<OrgData.Organization> workspaceOrganizations(ModelAndView page) {
+        return (List<OrgData.Organization>) ((BulkData.Sheet) page.getModel().get("organizationSheet")).latestRows();
+    }
+
+    private static UUID firstRoot(List<OrgData.Organization> all) {
+        var ids = all.stream().map(OrgData.Organization::id).collect(Collectors.toSet());
+        return all.stream().filter(row -> row.active() && (row.parentId() == null || !ids.contains(row.parentId())))
+                .min(java.util.Comparator.comparingInt(OrgData.Organization::sortOrder).thenComparing(OrgData.Organization::code))
+                .map(OrgData.Organization::id).orElse(null);
     }
 
     private ModelAndView organizationDetail(TnaPrincipal actor, UUID id, OrgData.OrganizationForm form) {

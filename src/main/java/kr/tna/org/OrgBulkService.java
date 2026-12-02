@@ -3,6 +3,7 @@ package kr.tna.org;
 import static kr.tna.org.OrgCommands.*;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -45,7 +46,17 @@ public final class OrgBulkService {
         List<OrganizationRow> rows = form.rows().stream().map(row -> new OrganizationRow(row.clientRowId(), row.id(),
                 row.expectedVersion(), row.operation(), text(row, "code", () -> OrganizationCodes.normalize(row.code())),
                 text(row, "name", () -> requiredText(row.name(), 120, "조직 이름")), row.parentId(),
-                row.operation() != Operation.DEACTIVATE && row.active(), row.approvalUnit())).toList();
+                row.operation() != Operation.DEACTIVATE && row.active(), row.approvalUnit(), sortOrder(row),
+                row.parentClientRowId())).toList();
+        Set<String> created = rows.stream().filter(row -> row.operation() == Operation.CREATE)
+                .map(OrganizationRow::clientRowId).collect(Collectors.toSet());
+        for (var row : rows) {
+            if (row.parentClientRowId() == null) continue;
+            if (row.parentId() != null) throw issue(row, "parentId", 422, "상위 조직은 하나만 지정해 주세요.");
+            if (row.parentClientRowId().equals(row.clientRowId()) || !created.contains(row.parentClientRowId())) {
+                throw issue(row, "parentId", 422, "같은 저장의 신규 조직만 상위 조직으로 지정할 수 있습니다.");
+            }
+        }
         String action = "ORGANIZATION_BULK";
         return commands.executeBatch(actor, form.commandId(), action, "ORGANIZATION",
                 fingerprint(action, reason, json.writeValueAsString(rows)), reason, () -> {
@@ -55,6 +66,8 @@ public final class OrgBulkService {
                     var codes = new OrganizationCodes(createdAt, before.values().stream().map(Organization::code).toList());
                     Map<UUID, Organization> after = new HashMap<>(before);
                     Map<UUID, OrganizationRow> changed = new LinkedHashMap<>();
+                    Map<String, UUID> createdIds = new HashMap<>();
+                    for (var row : rows) if (row.operation() == Operation.CREATE) createdIds.put(row.clientRowId(), UUID.randomUUID());
                     for (var row : rows) {
                         Organization old = row.id() == null ? null : before.get(row.id());
                         if (row.id() != null && old == null) throw OrgException.notFound();
@@ -64,21 +77,26 @@ public final class OrgBulkService {
                                 throw issue(row, "code", 422, "조직 코드는 변경할 수 없습니다.");
                             }
                         }
-                        UUID id = old == null ? UUID.randomUUID() : old.id();
+                        UUID id = old == null ? createdIds.get(row.clientRowId()) : old.id();
                         String code = old == null ? text(row, "code", () -> codes.issue(row.code())) : old.code();
-                        after.put(id, new Organization(id, code, row.name(), row.parentId(), row.active(),
+                        UUID parentId = row.parentClientRowId() == null ? row.parentId() : createdIds.get(row.parentClientRowId());
+                        int order = row.sortOrder() != null ? row.sortOrder() : old == null ? 0 : old.sortOrder();
+                        after.put(id, new Organization(id, code, row.name(), parentId, row.active(),
                                 old == null ? 0 : old.version() + 1, text(row, "approvalUnit",
-                                        () -> OrgData.approvalUnit(row.approvalUnit(), old == null ? null : old.approvalUnit()))));
+                                        () -> OrgData.approvalUnit(row.approvalUnit(), old == null ? null : old.approvalUnit())), order));
                         changed.put(id, row);
                     }
                     validateOrganizations(actor, before, after, changed);
+                    // New parents must exist before their new children; existing rows keep the request order afterwards.
+                    var writeOrder = new ArrayList<>(changed.keySet());
+                    writeOrder.sort(Comparator.comparingInt(id -> before.containsKey(id) ? Integer.MAX_VALUE : depth(after, id)));
                     var changes = new ArrayList<BulkData.Change>();
-                    for (var entry : changed.entrySet()) {
-                        Organization old = before.get(entry.getKey()), current = after.get(entry.getKey());
+                    for (UUID key : writeOrder) {
+                        Organization old = before.get(key), current = after.get(key);
                         if (old == null) changed(organizations.insert(actor.tenantId(), current, actor.accountId(), createdAt));
                         else changed(organizations.update(actor.tenantId(), new Organization(current.id(), current.code(), current.name(),
-                                current.parentId(), current.active(), old.version(), current.approvalUnit()), actor.accountId()));
-                        changes.add(new BulkData.Change(entry.getValue().clientRowId(), current.id(), current.version(), old, current));
+                                current.parentId(), current.active(), old.version(), current.approvalUnit(), current.sortOrder()), actor.accountId()));
+                        changes.add(new BulkData.Change(changed.get(key).clientRowId(), current.id(), current.version(), old, current));
                     }
                     return changes;
                 });
@@ -235,6 +253,19 @@ public final class OrgBulkService {
                 cursor = after.get(cursor).parentId();
             }
         }
+    }
+
+    private static Integer sortOrder(OrganizationRow row) {
+        if (row.sortOrder() != null && (row.sortOrder() < 0 || row.sortOrder() > 999_999)) {
+            throw issue(row, "sortOrder", 422, "순서는 0~999999 사이의 정수로 입력해 주세요.");
+        }
+        return row.sortOrder();
+    }
+
+    private static int depth(Map<UUID, Organization> organizations, UUID id) {
+        int depth = 0;
+        for (UUID cursor = organizations.get(id).parentId(); cursor != null; cursor = organizations.get(cursor).parentId()) depth++;
+        return depth;
     }
 
     private <R extends Row> String validate(Form<R> form) {

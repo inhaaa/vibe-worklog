@@ -44,7 +44,7 @@ public final class OrganizationService {
                     String code = new OrganizationCodes(createdAt, organizations.codes(actor.tenantId())).issue(normalized.code());
                     UUID id = UUID.randomUUID();
                     var created = new OrgData.Organization(id, code, normalized.name(),
-                            normalized.parentId(), normalized.active(), 0, OrgData.approvalUnit(normalized.approvalUnit(), null));
+                            normalized.parentId(), normalized.active(), 0, OrgData.approvalUnit(normalized.approvalUnit(), null), 0);
                     organizations.insert(actor.tenantId(), created, actor.accountId(), createdAt);
                     return new OrgCommands.Change(id, null, requireOrganization(actor.tenantId(), id));
                 });
@@ -72,7 +72,8 @@ public final class OrganizationService {
                         }
                     }
                     var updated = new OrgData.Organization(id, before.code(), normalized.name(),
-                            normalized.parentId(), normalized.active(), before.version(), OrgData.approvalUnit(normalized.approvalUnit(), before.approvalUnit()));
+                            normalized.parentId(), normalized.active(), before.version(), OrgData.approvalUnit(normalized.approvalUnit(), before.approvalUnit()),
+                            before.sortOrder());
                     if (organizations.update(actor.tenantId(), updated, actor.accountId()) != 1) {
                         throw OrgException.conflict("다른 변경이 반영되었습니다. 최신 내용을 확인해 주세요.");
                     }

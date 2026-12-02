@@ -52,9 +52,10 @@ const navigation: NavigationGroup[] = [
   ] },
   { id: 'organizations', label: '조직관리', children: [
     { id: 'organization', label: '조직', children: [
-      item('organizations', '조직 관리', '/admin/organizations', admin, 'org/organizations', 'org/organization'),
-      item('organization-heads', '조직장 배정', '/admin/organization-heads?chart=true', admin, 'org/organization-heads'),
-      item('organization-chart', '조직도', '/company/organizations', company, 'company/organizations'),
+      item('legal-entity', '법인관리', '/admin/legal-entity', admin, 'org/legal-entity'),
+      item('organizations', '조직관리', '/admin/organizations', admin, 'org/organizations', 'org/organization', 'org/organization-heads'),
+      item('jobs', '직무관리', '/admin/jobs', admin, 'org/jobs'),
+      item('organization-chart', '조직도', '/company/organizations', ['COMPANY_REPRESENTATIVE'], 'company/organizations'),
     ] },
   ] },
   { id: 'operations', label: '근태 운영', children: [
@@ -96,6 +97,7 @@ const navigation: NavigationGroup[] = [
       item('request-forms', '신청서코드 관리', '/admin/request-forms', admin, 'org/request-forms'),
       item('approval-routes', '결재선 관리', '/admin/approval-routes', admin, 'org/approval-routes'),
       item('approval-assignments', '결재선 배정', '/admin/approval-route-assignments', admin, 'org/approval-route-assignments'),
+      item('approval-units', '결재 단위', '/admin/approval-units', admin, 'org/approval-units'),
     ] },
     { id: 'security', label: '보안·이력', children: [
       item('networks', '허용 네트워크', '/admin/networks', admin, 'clock/networks'),
@@ -179,6 +181,8 @@ export function getNavigationContext(page: string, location: string, data: Recor
       ? source : data.admin === true ? '/admin/attendance' : '/me/worktime';
   } else if (page === 'worktime/month') {
     href = pathname.startsWith('/admin/attendance') || data.admin === true ? '/admin/attendance' : '/me/worktime';
+  } else if (page === 'company/organizations' && pathname === '/admin/organization-heads') {
+    href = '/admin/organizations';
   }
   const detailTitle = detailTitles[page];
   const legacy = legacyRequests[href as keyof typeof legacyRequests];

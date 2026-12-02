@@ -66,6 +66,12 @@ public final class OrganizationHeadService {
         });
     }
 
+    public OrganizationPanel panel(TnaPrincipal actor, UUID organizationId) {
+        var heads = management(actor, organizationId, "", null);
+        var found = commands.read(actor, () -> mapper.members(actor.tenantId(), organizationId, commands.today(), "", 0));
+        return new OrganizationPanel(organizationId, heads, List.copyOf(found.subList(0, Math.min(50, found.size()))), found.size() > 50);
+    }
+
     public UUID set(TnaPrincipal actor, HeadForm form) { return change(actor, form, false); }
 
     public UUID end(TnaPrincipal actor, HeadForm form) { return change(actor, form, true); }

@@ -20,9 +20,13 @@ import org.springframework.web.util.UriComponentsBuilder;
 
 @Controller
 public final class OrganizationHeadController {
+    private static final String WORKSPACE = "organizations";
     private final OrganizationHeadService service;
+    private final OrgAdminController pages;
 
-    public OrganizationHeadController(OrganizationHeadService service) { this.service = service; }
+    public OrganizationHeadController(OrganizationHeadService service, OrgAdminController pages) {
+        this.service = service; this.pages = pages;
+    }
 
     @GetMapping("/admin/organization-heads")
     ModelAndView management(@AuthenticationPrincipal TnaPrincipal actor, @RequestParam(required = false) UUID organizationId,
@@ -60,26 +64,29 @@ public final class OrganizationHeadController {
     @PostMapping("/admin/organization-heads/commands")
     ModelAndView command(@AuthenticationPrincipal TnaPrincipal actor, @ModelAttribute HeadCommand form, BindingResult binding,
             @RequestParam(defaultValue = "") String q, @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "SAVE") CommandIntent intent) {
+            @RequestParam(defaultValue = "SAVE") CommandIntent intent, @RequestParam(defaultValue = "") String view) {
         check(binding);
+        if (!view.isEmpty() && !view.equals(WORKSPACE)) throw new OrgException(400, "돌아갈 화면을 확인해 주세요.");
+        boolean workspace = view.equals(WORKSPACE);
         // Validate navigation before changing data so a successful command always has a valid destination.
         OrgCommands.offset(page);
         String memberQuery = q.isBlank() ? "" : OrgCommands.requiredText(q, 100, "검색어");
         try {
             if (intent == CommandIntent.PREVIEW) {
                 var preview = service.preview(actor, form);
-                return chart(actor, form.organizationId(), memberQuery, page).addObject("headCommand", form).addObject("headPreview", preview);
+                return (workspace ? workspace(actor, form.organizationId()) : chart(actor, form.organizationId(), memberQuery, page))
+                        .addObject("headCommand", form).addObject("headPreview", preview);
             }
             UUID organizationId = service.command(actor, form);
-            var redirect = new RedirectView(chartUrl(organizationId, memberQuery, page, true), true);
+            var redirect = new RedirectView(workspace ? workspaceUrl(organizationId, true) : chartUrl(organizationId, memberQuery, page, true), true);
             redirect.setStatusCode(HttpStatus.SEE_OTHER);
             return new ModelAndView(redirect);
         } catch (OrgException error) {
             if ((error.status() != 409 && error.status() != 422) || form.organizationId() == null) throw error;
-            var view = chart(actor, form.organizationId(), memberQuery, page).addObject("headCommand", form)
-                    .addObject("headError", error.getMessage()).addObject("headConflict", error.status() == 409);
-            view.setStatus(HttpStatusCode.valueOf(error.status()));
-            return view;
+            var failed = (workspace ? workspace(actor, form.organizationId()) : chart(actor, form.organizationId(), memberQuery, page))
+                    .addObject("headCommand", form).addObject("headError", error.getMessage()).addObject("headConflict", error.status() == 409);
+            failed.setStatus(HttpStatusCode.valueOf(error.status()));
+            return failed;
         }
     }
 
@@ -88,6 +95,16 @@ public final class OrganizationHeadController {
         var company = (OrganizationHeadData.CompanyView) model.getModel().get("companyOrganizations");
         return model.addObject("organizationHeads", service.management(actor, company.organizationId(), "", null))
                 .addObject("headChartUrl", chartUrl(company.organizationId(), company.q(), page, false));
+    }
+
+    private ModelAndView workspace(TnaPrincipal actor, UUID organizationId) {
+        return pages.organizationWorkspace(actor, organizationId).addObject("headChartUrl", workspaceUrl(organizationId, false));
+    }
+
+    private static String workspaceUrl(UUID organization, boolean saved) {
+        var url = UriComponentsBuilder.fromPath("/admin/organizations").queryParam("organizationId", organization);
+        if (saved) url.queryParam("headSaved", true);
+        return url.encode().toUriString();
     }
 
     private static String chartUrl(UUID organization, String q, int page, boolean saved) {
