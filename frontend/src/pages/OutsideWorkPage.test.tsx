@@ -59,6 +59,8 @@ it('시작일은 오늘부터 고르고 최근 신청을 종류·기간·상태�
   expect(screen.getByLabelText('시작일').getAttribute('min')).toBe('2026-11-27');
   expect(screen.getByText('출장(사외 근무)')).toBeTruthy();
   expect(screen.getByText('출장(사외 근무) 취소')).toBeTruthy();
+  expect(screen.getByRole('cell', { name: '완료' })).toBeTruthy();
+  expect(screen.getByRole('cell', { name: '결재처리중 · 1/1단계' })).toBeTruthy();
   expect(screen.getAllByText('2026-12-01 ~ 2026-12-03')).toHaveLength(2);
   expect(screen.getAllByRole('link', { name: '상세 보기' })[0].getAttribute('href')).toBe('/requests/r1');
 });

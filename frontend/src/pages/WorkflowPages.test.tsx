@@ -139,6 +139,14 @@ describe('WorkflowPages', () => {
     expect(view.container.textContent).toContain(request.targetEmployeeName);
     expect(view.container.querySelector('script')).toBeNull();
   });
+  it('관리 신청 목록은 승인 결정과 취소·대체 효력을 한 번씩 표시한다', async () => {
+    const view = await render('request/rows', { requests: [
+      { ...request, status: 'APPROVED', effectStatus: 'CANCELED' },
+      { ...request, id: 'replaced', kind: 'ATTENDANCE_CORRECTION', status: 'APPROVED', effectStatus: 'SUPERSEDED' },
+    ] });
+    expect(await view.findByText('완료 / 취소')).toBeTruthy();
+    expect(await view.findByText('완료 / 대체')).toBeTruthy();
+  });
   it('알 수 없는 페이지는 다른 화면에 위임한다', async () => {
     expect((await render('unknown/page', {})).container.innerHTML).toBe('');
   });
@@ -183,11 +191,18 @@ describe('WorkflowPages', () => {
     const text = view.container.textContent;
     for (const value of ['이 페이지 2건', '본인이 승인하거나 반려한 신청입니다.', '철회는 처리한 결재에 포함하지 않습니다.', '유효']) expect(text).toContain(value);
     expect(view.getByRole('link', { name: '내가 처리한 결재' }).getAttribute('aria-current')).toBe('page');
-    expect(view.container.querySelector('[data-status="APPROVED"]')?.textContent).toBe('승인');
+    expect(view.container.querySelector('[data-status="APPROVED"]')?.textContent).toBe('완료');
     expect(view.container.querySelector('[data-status="REJECTED"]')?.textContent).toBe('반려');
     expect(view.getAllByRole('link', { name: '상세 보기' })).toHaveLength(2);
     expect(view.getByRole('link', { name: '이전' }).getAttribute('href')).toBe('/approvals/completed?page=0');
     expect(view.queryByRole('link', { name: '다음' })).toBeNull();
+  });
+  it('결재 완료함의 취소된 신청은 완료 배지 옆에 취소 효력을 따로 보여 준다', async () => {
+    const view = await render('request/list', { title: '내가 처리한 결재', completed: true,
+      requests: [{ ...request, status: 'APPROVED', effectStatus: 'CANCELED' }],
+    });
+    expect(view.container.querySelector('[data-status="APPROVED"]')?.textContent).toBe('완료');
+    expect(view.getByText('효력 취소')).toBeTruthy();
   });
   it('결재 목록의 빈 상태는 대기와 처리 완료를 구분하고 가상 신청을 만들지 않는다', async () => {
     const waiting = await render('request/list', { title: '결재 대기함', requests: [], completed: false, page: 0, hasNext: false });
@@ -324,7 +339,7 @@ describe('WorkflowPages', () => {
     const approval = view.getByRole('region', { name: '결재 진행' });
     const steps = within(within(approval).getByRole('list', { name: '결재란' })).getAllByRole('listitem');
     expect(steps.map(step => step.querySelector('strong')?.textContent)).toEqual([request.targetEmployeeName, '승인자']);
-    expect(within(steps[1]).getByText('결재 대기').className).toBe('t-tag amber');
+    expect(within(steps[1]).getByText('결재처리중').className).toBe('t-tag amber');
   });
   it.each(['ATTENDANCE_CORRECTION', 'CANCEL_LEAVE'])('대리 작성한 %s 상세에서 대상 사원을 기안자로 표시하지 않는다', async kind => {
     const view = await render('request/detail', {
@@ -353,7 +368,7 @@ describe('WorkflowPages', () => {
     expect(view.container.querySelector('.t-request-detail-page')).toBeTruthy();
     expect(view.getByRole('heading', { name: '신청 상세', level: 1 })).toBeTruthy();
     expect(view.getByRole('link', { name: '내 신청' }).getAttribute('href')).toBe('/me/requests');
-    expect(view.getByLabelText('현재 상태').textContent).toBe('결재 대기');
+    expect(view.getByLabelText('현재 상태').textContent).toBe('결재처리중');
     const text = view.container.textContent;
     for (const label of ['종일 연차', '현재 효력', '효력 없음', '신청 기간', '신청 사유', '결재 담당', '2일', '확정 휴일']) expect(text).toContain(label);
     expect(text).toContain(request.reason);
@@ -381,7 +396,7 @@ describe('WorkflowPages', () => {
     expect(times[0].getAttribute('datetime')).toBe('2026-11-01T00:00:00.123Z');
     expect(times[0].textContent).toBe('2026-11-01 09:00:00');
     const text = view.container.textContent;
-    for (const label of ['신청 제출', '결재 대기 → 승인', '검토 완료', '유효']) expect(text).toContain(label);
+    for (const label of ['신청 제출', '결재처리중 → 완료', '검토 완료', '유효']) expect(text).toContain(label);
     for (const code of ['SUBMITTED', 'APPROVED', 'null']) expect(text).not.toContain(code);
   });
   it('저장 이력이 없으면 가상의 제출·완료 단계를 만들지 않는다', async () => {
@@ -403,6 +418,7 @@ describe('WorkflowPages', () => {
     });
     const text = view.container.textContent;
     for (const label of ['출퇴근·휴게 정정', '후속 정정으로 대체', '출근 유지', '퇴근 변경', '2026-11-01 18:00:00']) expect(text).toContain(label);
+    expect(view.getByLabelText('현재 상태').textContent).toBe('완료');
     for (const code of [' DAY', 'KEEP', 'SET']) expect(text).not.toContain(code);
   });
   it('제출 당시 결재선과 취소의 원신청 연결을 보이고 정책·버전은 숨긴다', async () => {
@@ -434,7 +450,7 @@ describe('WorkflowPages', () => {
     const text = view.container.textContent;
     for (const code of ['FUTURE_KIND', 'FUTURE_STATUS', 'FUTURE_EFFECT', 'FUTURE_EVENT', 'FUTURE_ACTION']) expect(text).toContain(code);
     expect(text).toContain('출근 제거');
-    expect(text).toContain('FUTURE_STATUS → 결재 대기');
+    expect(text).toContain('FUTURE_STATUS → 결재처리중');
     expect(text).not.toContain(' DAY');
   });
   it('미지원 결재선 코드도 기존 의미로 추정하지 않고 원래 값을 표시한다', async () => {

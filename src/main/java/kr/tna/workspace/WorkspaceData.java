@@ -85,7 +85,8 @@ public final class WorkspaceData {
     }
 
     public record HomeView(EmployeeOverview employee, DayView today, List<DayView> week,
-            Double availableLeaveDays, long pendingRequests, List<RequestItem> recentRequests) { }
+            Double availableLeaveDays, long pendingRequests, List<RequestItem> recentRequests,
+            Long weeklyConfirmedWorkMillis, int weeklyUnconfirmedDays) { }
 
     public record MonthView(YearMonth month, LocalDate selectedDate, List<DayView> days,
             List<Integer> leadingBlanks, YearMonth previousMonth, YearMonth nextMonth, DayView selectedDay,

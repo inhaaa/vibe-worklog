@@ -61,44 +61,121 @@
 .t-clock-buttons { display: flex; gap: 6px; }
 
 /* Home (T5): greeting, a metrics strip and flat bordered panels; widget settings unchanged. */
-.t-work-home { color: var(--g900); }
+.t-work-home { --home-danger-ink: color-mix(in srgb, var(--danger) 85%, var(--g900)); color: var(--g900); }
 .t-work-home-welcome { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px 16px; margin: 0 0 20px; padding: 0; border: 0; background: transparent; box-shadow: none; }
 .t-work-home-date { display: flex; align-items: center; gap: 6px; margin: 0; color: var(--g600); font-size: 13px; font-weight: 600; }
 .t-work-home-date svg { width: 15px; height: 15px; }
 .t-work-home-intro h1 { margin: 4px 0 0; color: var(--g900); font: 700 22px/1.35 var(--font-ui); letter-spacing: -.025em; }
 .t-work-home-intro > p:not(.t-work-home-date) { margin: 2px 0 0; color: var(--g600); font-size: 13px; }
 .t-work-home-actions { display: flex; flex-wrap: wrap; gap: 6px; }
-.t-work-home-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 10px; }
-.t-work-home-toolbar h2 { margin: 0; color: var(--g900); font: 700 15px/1.4 var(--font-ui); letter-spacing: -.02em; }
 .t-btn.t-work-home-settings-trigger { display: inline-grid; place-items: center; width: var(--h-ctl); min-width: var(--h-ctl); height: var(--h-ctl); min-height: var(--h-ctl); padding: 0; border: 1px solid var(--g300); border-radius: var(--r-ctl); background: var(--g0); color: var(--g700); box-shadow: none; }
 .t-btn.t-work-home-settings-trigger:hover:not(:disabled) { border-color: var(--g400); background: var(--g50); }
 .t-work-home-local-note { margin: 0 0 10px; color: var(--g600); font-size: 12.5px; }
 .t-work-home-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 0; margin: 0 0 16px; overflow: hidden; border: 1px solid var(--g200); border-radius: var(--r-pop); }
-.t-work-home-metric { margin: 0; padding: 14px 16px; border: 0; border-left: 1px solid var(--g200); border-radius: 0; background: var(--g0); box-shadow: none; }
+.t-work-home-metric { margin: 0; padding: 14px 16px; border: 0; border-left: 1px solid var(--g200); border-radius: 0; background: var(--home-metric-bg, var(--g0)); box-shadow: none; }
+.t-work-home-metric[data-widget="schedule"] { --home-metric-bg: var(--t-blue-soft); --home-metric-ink: var(--t-accent-ink); }
+.t-work-home-metric[data-widget="leave"] { --home-metric-bg: var(--t-green-soft); --home-metric-ink: var(--t-green); }
+.t-work-home-metric[data-widget="pending"] { --home-metric-bg: var(--t-amber-soft); --home-metric-ink: var(--t-amber); }
 .t-work-home-metric:first-child { border-left: 0; }
-.t-work-home-metric dt { display: flex; align-items: center; gap: 6px; color: var(--g600); font: 600 12.5px/1.4 var(--font-ui); }
+.t-work-home-metric dt { display: flex; align-items: center; gap: 6px; color: var(--g700); font: 600 12.5px/1.4 var(--font-ui); }
 .t-work-home-metric dd { margin: 4px 0 0; }
-.t-work-home-metric strong { display: block; color: var(--g900); font: 700 22px/1.25 var(--font-ui); letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
-.t-work-home-metric small { color: var(--g600); font-size: 12px; }
+.t-work-home-metric strong { display: block; color: var(--home-metric-ink, var(--g900)); font: 700 22px/1.25 var(--font-ui); letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.t-work-home-metric small { color: var(--g700); font-size: 12px; }
 .t-work-home-widget-icon { display: inline-grid; place-items: center; width: 18px; height: 18px; padding: 0; border: 0; border-radius: 0; background: transparent; color: var(--g600); }
 .t-work-home-widget-icon svg { width: 15px; height: 15px; }
 .t-work-home-columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin: 0 0 16px; }
-.t-work-home-panel { margin: 0; padding: 16px; border: 1px solid var(--g200); border-radius: var(--r-pop); background: var(--g0); box-shadow: none; }
+.t-work-home-panel {
+  --home-panel-pad: 16px;
+  margin: 0; padding: var(--home-panel-pad); border: 1px solid var(--g200); border-radius: var(--r-pop); background: var(--g0); box-shadow: none;
+}
+.t-work-home-columns > .t-work-home-panel[data-widget] {
+  border-color: var(--brand-tint-2);
+}
 .t-work-home-columns + .t-work-home-panel { margin-top: 0; }
 .t-work-home-panel-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 12px; }
+.t-work-home-columns > .t-work-home-panel[data-widget] > .t-work-home-panel-heading {
+  flex-wrap: wrap; row-gap: 4px;
+  margin-block-start: calc(-1 * var(--home-panel-pad));
+  margin-inline: calc(-1 * var(--home-panel-pad));
+  padding: 4px var(--home-panel-pad); min-block-size: 53px;
+  border-block-end: 1px solid var(--brand-tint-2);
+  border-start-start-radius: calc(var(--r-pop) - 1px); border-start-end-radius: calc(var(--r-pop) - 1px);
+  background: color-mix(in srgb, var(--brand-tint) 50%, var(--g0));
+}
 .t-work-home-panel-heading h2 { display: flex; align-items: center; gap: 6px; margin: 0; color: var(--g900); font: 700 15px/1.4 var(--font-ui); }
 .t-work-home-panel-heading a { color: var(--link); font-size: 12.5px; font-weight: 600; text-decoration: none; }
+.t-work-home-panel-icon {
+  display: inline-grid; flex: none; place-items: center; inline-size: 28px; block-size: 28px; border-radius: var(--r-pop);
+  background: var(--panel-icon-bg, var(--brand-tint)); color: var(--panel-icon-ink, var(--brand-ink));
+}
+.t-work-home-panel-icon svg { inline-size: 16px; block-size: 16px; }
+.t-work-home-panel[data-widget="attendance"] { --panel-icon-bg: var(--ev-work); --panel-icon-ink: var(--ev-work-ink); }
+.t-work-home-panel[data-widget="team"] { --panel-icon-bg: var(--ok-bg); --panel-icon-ink: var(--ok); }
+.t-work-home-panel[data-widget="requests"] { --panel-icon-bg: var(--warn-bg); --panel-icon-ink: var(--warn); }
+.t-work-home-week-meter {
+  --meter-ink: var(--brand-ink); --meter-accent: var(--brand); --meter-tint: var(--brand-tint);
+  display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 14px;
+  margin-block-start: 14px; padding: 12px 14px; border: 1px solid var(--g150); border-radius: var(--r-pop);
+  background: linear-gradient(105deg, var(--meter-tint), var(--g0) 76%);
+}
+.t-work-home-week-meter[data-tone="near"] {
+  --meter-ink: var(--warn); --meter-accent: var(--warn); --meter-tint: var(--warn-bg);
+}
+.t-work-home-week-meter[data-tone="over"] {
+  --meter-ink: var(--home-danger-ink); --meter-accent: var(--danger); --meter-tint: var(--danger-bg);
+}
+.t-work-home-week-meter[data-tone="unknown"] {
+  --meter-ink: var(--g700); --meter-tint: var(--g50);
+}
+.t-work-home-week-meter-ring {
+  display: grid; position: relative; place-items: center; inline-size: clamp(64px, 17vw, 92px); aspect-ratio: 1;
+  color: var(--meter-ink); font: 600 12px/1 var(--font-ui); font-variant-numeric: tabular-nums;
+}
+.t-work-home-week-meter-ring svg { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; }
+.t-work-home-week-meter-ring strong { font-size: clamp(16px, 4vw, 22px); }
+.t-work-home-week-meter-track { stroke: color-mix(in srgb, var(--meter-ink) 18%, var(--g0)); }
+.t-work-home-week-meter-arc { stroke: var(--meter-accent); }
+.t-work-home-week-meter-info { display: grid; gap: 4px; }
+.t-work-home-week-meter-info h3 { margin: 0; color: var(--g900); font: 700 14px/1.4 var(--font-ui); }
+.t-work-home-week-meter-info p { margin: 0; }
+.t-work-home-week-meter-period, .t-work-home-week-meter-limit { color: var(--g700); font-size: 12px; }
+.t-work-home-week-meter-value { color: var(--g900); font-size: 17px; font-variant-numeric: tabular-nums; }
+.t-work-home-week-meter-notes { display: flex; flex-wrap: wrap; gap: 4px; }
+.t-work-home-week-meter-notes span {
+  padding: 2px 6px; border-radius: var(--r-ctl); background: var(--meter-tint); color: var(--meter-ink);
+  font: 600 12px/1.4 var(--font-ui);
+}
+.t-work-home-team-summary {
+  display: grid; gap: 8px; margin: 0 0 8px; padding: 9px 10px;
+  border: 1px solid var(--g150); border-radius: var(--r-pop); background: var(--g50);
+}
+.t-work-home-team-summary [data-status="working"] { --team-status-color: var(--ev-work-ink); }
+.t-work-home-team-summary [data-status="completed"] { --team-status-color: var(--ok); }
+.t-work-home-team-summary [data-status="leave"] { --team-status-color: var(--ev-off-ink); }
+.t-work-home-team-summary [data-status="other"] { --team-status-color: var(--g600); }
+.t-work-home-team-bar { display: flex; block-size: 7px; border-radius: 999px; overflow: hidden; background: var(--g200); }
+.t-work-home-team-bar > span { min-inline-size: 0; flex-basis: 0; background: var(--team-status-color); }
+.t-work-home-team-legend { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 0; padding: 0; list-style: none; }
+.t-work-home-team-legend > li {
+  display: inline-flex; align-items: center; gap: 5px; color: var(--g700);
+  font: 600 12px/1.4 var(--font-ui); white-space: nowrap; font-variant-numeric: tabular-nums;
+}
+.t-work-home-team-legend > li > span[aria-hidden="true"] {
+  flex: none; inline-size: 8px; block-size: 8px; border-radius: 50%; background: var(--team-status-color);
+}
 .t-work-home-clock { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 20px; margin: 0 0 10px; }
-.t-work-home-confirmation, .t-work-home-empty { margin: 0; color: var(--g600); font-size: 12.5px; }
-.t-work-home-timeline, .t-work-home-recent { margin: 8px 0 0; padding: 0; border-top: 1px solid var(--g150); list-style: none; }
-.t-work-home-timeline li, .t-work-home-recent li { padding: 8px 0; border-bottom: 1px solid var(--g150); font-size: 13px; }
+.t-work-home-empty { margin: 0; color: var(--g600); font-size: 12.5px; }
+.t-work-home-recent { margin: 8px 0 0; padding: 0; border-top: 1px solid var(--g150); list-style: none; }
+.t-work-home-recent li { padding: 8px 0; border-bottom: 1px solid var(--g150); font-size: 13px; }
 .t-work-home-request-icon { display: none; }
 .t-work-home-recent a { min-block-size: 0; padding-block: 0; grid-template-columns: minmax(0, 1fr) auto; }
 .t-work-home-recent strong { font-size: 13px; font-weight: 600; }
 .t-work-home-recent small { display: block; color: var(--g600); font-size: 12px; font-variant-numeric: tabular-nums; }
-.t-work-home-badge { display: inline-flex; align-items: center; min-height: 22px; padding: 0 7px; border-radius: var(--r-ctl); background: var(--g100); color: var(--g700); font: 600 12px/1 var(--font-ui); }
+.t-work-home-badge { display: inline-flex; align-items: center; min-height: 22px; padding: 0 7px; border-radius: var(--r-ctl); background: var(--g100); color: var(--g700); font: 600 12px/1 var(--font-ui); white-space: nowrap; }
 .t-work-home-badge[data-tone="amber"] { background: var(--warn-bg); color: var(--warn); }
-.t-work-home-badge[data-tone="green"], .t-work-home-badge[data-tone="recorded"] { background: var(--ok-bg); color: var(--ok); }
+.t-work-home-badge[data-tone="green"] { background: var(--ok-bg); color: var(--ok); }
+.t-work-home-badge[data-tone="red"] { background: var(--danger-bg); color: var(--home-danger-ink); }
+.t-work-home-badge[data-tone="recorded"] { background: var(--ev-work); color: var(--ev-work-ink); }
 .t-work-home-week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 0; border-top: 2px solid var(--g800); }
 .t-work-home-week > * { min-width: 0; padding: 10px; border: 0; border-right: 1px solid var(--g150); border-bottom: 1px solid var(--g150); border-radius: 0; background: var(--g0); box-shadow: none; }
 .t-work-home-week > :last-child { border-right: 0; }
@@ -114,8 +191,14 @@
   .t-work-home-welcome { flex-direction: column; align-items: stretch; }
   .t-work-home-actions { width: 100%; }
   .t-work-home-actions > * { flex: 1 1 0; }
+  .t-work-home-panel { --home-panel-pad: 12px; }
   .t-work-home-week { grid-template-columns: minmax(0, 1fr); }
   .t-work-home-week > * { border-right: 0; }
   .t-work-home-metric { border-top: 1px solid var(--g200); border-left: 0; }
   .t-work-home-metric:first-child { border-top: 0; }
+}
+@media (forced-colors: active) {
+  .t-work-home-team-bar, .t-work-home-team-legend > li > span[aria-hidden="true"] { display: none; }
+  .t-work-home-week-meter-track { stroke: GrayText; }
+  .t-work-home-week-meter-arc { stroke: Highlight; }
 }

@@ -41,7 +41,8 @@ public final class ReactPageViewResolver implements ViewResolver, Ordered {
             page("payroll/handoff-detail", "payrollDetail"),
             page("fragments/status"), page("workspace/schedule", "workspaceCalendar", "selectedDay"),
             page("workspace/profile", "profile", "personalDetails"), page("workspace/home", "workspaceHome", "homeWidgetScope",
-                    "clockInCommand", "clockOutCommand", "clockError", "clockErrorMessage", "checkoutFollowUps"),
+                    "clockInCommand", "clockOutCommand", "clockError", "clockErrorMessage", "checkoutFollowUps",
+                    "homeTeamAttendance", "homeAnniversaries"),
             page("attendance/follow-ups", "checkoutFollowUps"),
             page("company/attendance", "companyAttendance", "checkoutOperations", "monthEndReview", "monthCloseBlockers", "attendanceExceptions", "weeklyHours", "canViewCheckout"), page("company/requests", "companyRequests"),
             page("org/access-list", "roleDirectory"), page("org/accounts", "accountDirectory"),
@@ -130,6 +131,7 @@ public final class ReactPageViewResolver implements ViewResolver, Ordered {
             response.setContentType("text/html;charset=UTF-8");
             response.getWriter().write("<!DOCTYPE html><html lang=\"ko\"><head><meta charset=\"UTF-8\">"
                     + "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><meta name=\"referrer\" content=\"no-referrer\"><title>WorkLog</title>"
+                    + "<link rel=\"icon\" type=\"image/svg+xml\" href=\"/react/worklog-icon.svg\">"
                     + "<link rel=\"stylesheet\" href=\"/app.css\"><link rel=\"stylesheet\" href=\"/react/app.css\"><link rel=\"stylesheet\" href=\"/react/sheet.css\"></head><body><div id=\"root\"></div>"
                     + "<noscript>WorkLog 화면을 사용하려면 JavaScript를 켜 주세요.</noscript>"
                     + "<script id=\"worklog-page\" type=\"application/json\">" + escapeBoot(payload) + "</script>"

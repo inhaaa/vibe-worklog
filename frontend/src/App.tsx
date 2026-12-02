@@ -327,7 +327,7 @@ function Workspace({
             </Form>
           </div>
         </div>
-        <WorkspaceTabs active={{
+        <WorkspaceTabs active={page === 'workspace/home' ? null : {
           id: contextHref ?? tabUrl.pathname,
           href: tabUrl.pathname + tabUrl.search + tabUrl.hash,
           label: context?.breadcrumbs[2]?.label ?? title,
@@ -795,7 +795,7 @@ export function App({ initial }: { initial: PageEnvelope }) {
             pageUrl={background?.url ?? currentUrl.current}
             title={base.data.applicationHub === true ? requestApplicationTitle : titles[base.page] ?? '업무'}
             busy={busy}
-            onTabNavigate={href => navigate(href, {}, 'push', false, false)}
+            onTabNavigate={href => navigate(href, {}, 'push', false, href === '/me/home')}
           >
             {content}
           </Workspace>

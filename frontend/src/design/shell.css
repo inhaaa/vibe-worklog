@@ -5,9 +5,10 @@
   background: var(--g0); color: var(--g900); font-size: 14px;
 }
 .t-sidebar {
+  --sidebar-surface: color-mix(in srgb, var(--brand-tint) 50%, var(--g0));
   grid-area: side; position: sticky; top: 0; display: flex; flex-direction: column; height: 100vh; overflow-y: auto;
-  padding: 0 0 14px; border-right: 1px solid var(--g200); background: var(--g0); color: var(--g800);
-  scrollbar-color: var(--g300) var(--g0);
+  padding: 0 0 14px; border-right: 1px solid var(--g200); background: var(--sidebar-surface); color: var(--g800);
+  scrollbar-color: var(--g300) var(--sidebar-surface);
 }
 .t-sidebar .t-brand-button {
   display: flex; align-items: center; gap: 10px; flex: none; height: 56px; margin: 0; padding: 0 18px;

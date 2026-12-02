@@ -15,12 +15,11 @@ import './RequestWorkspace.css';
 import { RequestApprovalPreview } from './RequestApprovalPreview';
 import { Notice } from '../components/Notice';
 import { leavePartNames, requestKindName } from './leavePart';
+import { requestStatus } from './requestStatus';
 import { useLeaveTypes } from './useLeaveTypes';
 import { ApplicationCards, ApplicationIcon, applicationDescriptions, applicationNames, isApplicationKind, requestFormHref } from './RequestApplicationLinks';
 import type { ApplicationKind } from './RequestApplicationLinks';
 
-const statusName = (status: string) => ({ PENDING: '결재 대기', APPROVED: '승인', REJECTED: '반려', WITHDRAWN: '철회', CANCELED: '취소 완료', SUPERSEDED: '후속 정정으로 대체' }[status] ?? status);
-const currentRequestStatus = (row: RequestView) => row.effectStatus === 'CANCELED' || row.effectStatus === 'SUPERSEDED' ? row.effectStatus : row.status;
 const actionName = (action: string) => ({ KEEP: '유지', SET: '시각 수정', CLEAR: '누락으로 정정' }[action] ?? '확인 필요');
 const hidden = (name: string, value: string | number | boolean | null | undefined) => <input type="hidden" name={name} value={value == null ? '' : String(value)} />;
 function CloseIcon() {
@@ -37,8 +36,8 @@ function RequestTable({ label, rows, year, canResubmit = [] }: { label: string; 
       <thead><tr><th scope="col">신청 유형</th><th scope="col">대상</th><th scope="col">시작일</th><th scope="col">종료일</th><th scope="col">일수</th><th scope="col">결재자</th><th scope="col">상태</th><th scope="col" className="t-request-action">상세</th><th scope="col" className="t-request-action">재신청</th></tr></thead>
       <tbody>{rows.length ? rows.map(row => {
         const kind = requestKindName(row.kind, row.leavePart, row.companyLeaveName, row.outsideWorkKind);
-        const status = currentRequestStatus(row);
-        const step = status === 'PENDING' && row.currentStep && (row.totalSteps ?? 0) > 1 ? ` · ${row.currentStep}/${row.totalSteps}단계` : '';
+        const status = requestStatus(row);
+        const step = status.code === 'PENDING' && row.currentStep && (row.totalSteps ?? 0) > 1 ? ` · ${row.currentStep}/${row.totalSteps}단계` : '';
         const days = (row.kind === 'LEAVE_DAY' || row.kind === 'CANCEL_LEAVE') && row.quantityDays != null ? `${row.quantityDays}일` : '—';
         const detail = `${kind} 상세`;
         const resubmittable = year && canResubmit.includes(row.id) && ['REJECTED', 'WITHDRAWN'].includes(row.status) && ['LEAVE_DAY', 'ATTENDANCE_CORRECTION'].includes(row.kind);
@@ -49,7 +48,7 @@ function RequestTable({ label, rows, year, canResubmit = [] }: { label: string; 
           <td>{fmtDate(row.toDate)}</td>
           <td>{days}</td>
           <td>{row.approverName || '미지정'}</td>
-          <td><span className={`t-request-status t-request-status-${status.toLowerCase()}`}>{statusName(status)}{step}</span></td>
+          <td><span className={`t-request-status t-request-status-${status.code.toLowerCase()}`}>{status.label}{step}</span></td>
           <td className="t-request-action"><ViewDetailsLink href={`/requests/${row.id}`} label={detail}/></td>
           <td className="t-request-action">
             {resubmittable && <a className="wl-view-details" href={url('/me/requests/new', { year, kind: row.kind, date: row.fromDate, predecessorRequestId: row.id })} aria-label="재신청" title="재신청">
@@ -479,7 +478,7 @@ function Annual({ model: m, submitting }: { model: AnnualModel; submitting: bool
       <div className="t-request-filter-field"><label htmlFor="annual-status">상태</label>
         <select id="annual-status" name="status" className="t-select" defaultValue={a.status}>
           <option value="">전체 상태</option>
-          {['PENDING','APPROVED','REJECTED','WITHDRAWN'].map(status=><option key={status} value={status}>{statusName(status)}</option>)}
+          {['PENDING','APPROVED','REJECTED','WITHDRAWN'].map(status=><option key={status} value={status}>{requestStatus({status}).label}</option>)}
         </select>
       </div>
       <div className="wl-querybar-actions"><button className="t-btn wl-query-submit">조회</button></div>

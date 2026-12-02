@@ -5,6 +5,7 @@ import './RecordDetails.css';
 import './WorktimeWeekCards.css';
 import { ApprovalWorkspace } from './ApprovalWorkspace';
 import { requestKindName, leavePartNames, outsideRecordLabel, outsideWorkNames, type LeavePart } from './leavePart';
+import { requestStatus } from './requestStatus';
 import { LeaveOperationsPage, type LeaveOperations } from './LeaveOperationsPage';
 import { LeaveBalanceBatch } from './LeaveBalanceBatch';
 import { AnnualLeaveCycle } from './AnnualLeaveCycle';
@@ -130,15 +131,16 @@ function storedIntervals(value: string | null): string {
 }
 
 const requestName = (value: string, names: Record<string, string>) => names[value] ?? value;
-const requestStateName = (status: string) => requestName(status, { PENDING: '결재 대기', APPROVED: '승인', REJECTED: '반려', WITHDRAWN: '철회' });
 const requestEffectName = (effect: string) => requestName(effect, { EFFECTIVE: '반영', CANCELED: '취소', SUPERSEDED: '대체', NONE: '미반영' });
+const requestStateAndEffect = ({ status, effectStatus }: RequestView) =>
+  `${requestStatus({ status }).label} / ${requestEffectName(effectStatus)}`;
 
 function RequestRows({ requests, pagination }: { requests: RequestView[]; pagination?: React.ReactNode }) {
   const columns = [
     sheetColumn<RequestView>({ field: 'targetEmployeeName', headerName: '대상', minWidth: 170, pinned: 'left' }, request => request.targetEmployeeName),
     sheetColumn<RequestView>({ field: 'kind', headerName: '종류', minWidth: 170, valueGetter: ({ data }) => data && requestKindName(data.kind,data.leavePart,data.companyLeaveName,data.outsideWorkKind) }, request => <a href={`/requests/${request.id}`}>{requestKindName(request.kind,request.leavePart,request.companyLeaveName,request.outsideWorkKind)}</a>),
     sheetColumn<RequestView>({ field: 'fromDate', headerName: '기간', minWidth: 230, valueGetter: ({ data }) => data ? `${fmtDate(data.fromDate)} ~ ${fmtDate(data.toDate)}` : '' }, request => `${fmtDate(request.fromDate)} ~ ${fmtDate(request.toDate)}`),
-    sheetColumn<RequestView>({ colId: 'state', headerName: '상태·효력', minWidth: 190, valueGetter: ({ data }) => data ? `${requestStateName(data.status)} / ${requestEffectName(data.effectStatus)}` : '' }, request => `${requestStateName(request.status)} / ${requestEffectName(request.effectStatus)}`),
+    sheetColumn<RequestView>({ colId: 'state', headerName: '상태·효력', minWidth: 190, valueGetter: ({ data }) => data ? requestStateAndEffect(data) : '' }, requestStateAndEffect),
     sheetColumn<RequestView>({ field: 'approverName', headerName: '승인자', minWidth: 150, flex: 1 }, request => request.status === 'PENDING' && request.totalSteps ? `${request.approverName} · ${request.currentStep}/${request.totalSteps}단계` : request.approverName),
   ];
   return <WorklogSheet label="근태 신청 목록" rows={requests} columns={columns} getRowId={request => request.id} emptyMessage="신청이 없습니다." pagination={pagination} />;
@@ -210,13 +212,13 @@ function RequestDetailPage({ model: m }: { model: RequestDetailModel }) {
   const hasLeaveDecision = staffLeave && (r.status === 'APPROVED' || r.status === 'REJECTED');
   const label = (value: string, names: Record<string, string>) => Object.hasOwn(names, value) ? names[value] : value;
   const kindName = requestKindName(r.kind,r.leavePart,r.companyLeaveName,r.outsideWorkKind);
-  const statusName = (value: string) => label(value, { PENDING: '결재 대기', APPROVED: '승인', REJECTED: '반려', WITHDRAWN: '철회' });
+  const status = requestStatus({ status: r.status });
   const effectName = label(r.effectStatus, { NONE: '효력 없음', EFFECTIVE: '유효', CANCELED: overtime || outside ? '취소됨' : '효력 취소', SUPERSEDED: '후속 정정으로 대체' });
   const eventName = (value: string) => label(value, { SUBMITTED: '신청 제출', STEP_APPROVED: '중간 승인', APPROVED: '승인', REJECTED: '반려', WITHDRAWN: '신청 철회', REASSIGNED: '결재 담당 재할당' });
   const steps = d.steps ?? [];
   const activeStep = steps.find(step => step.status === 'ACTIVE');
   const intermediate = r.status === 'PENDING' && (r.currentStep ?? 1) < (r.totalSteps ?? 1);
-  const stepState = (s: string) => label(s, { ACTIVE:'결재 중', WAITING:'예정', APPROVED:'승인', REJECTED:'반려', CLOSED:'진행 종료' });
+  const stepState = (s: string) => label(s, { ACTIVE:'결재처리중', WAITING:'예정', APPROVED:'승인', REJECTED:'반려', CLOSED:'진행 종료' });
   const correctionAction = (value: string) => label(value, { KEEP: '유지', SET: '변경', CLEAR: '제거' });
   const comparison = d.correctionComparison;
   const correctionTimes = (times: string[] | null) =>
@@ -261,7 +263,7 @@ function RequestDetailPage({ model: m }: { model: RequestDetailModel }) {
             ...(steps.length ? steps.map(step => ({
               role: step.role, name: step.decidedByName || step.approverName,
               detail: step.decidedAt ? fmtDateTime(step.decidedAt) : undefined, state: stepState(step.status),
-            })) : [{ role: '결재', name: r.approverName || '미지정', detail: d.routeSnapshot?.routeName, state: statusName(r.status), tone: approvalTone }]),
+            })) : [{ role: '결재', name: r.approverName || '미지정', detail: d.routeSnapshot?.routeName, state: status.label, tone: approvalTone }]),
           ]} />
         </section>
         {d.routeSnapshot ? <section className="t-card t-request-route t-request-record-routing" aria-labelledby="request-record-route-title">
@@ -276,7 +278,7 @@ function RequestDetailPage({ model: m }: { model: RequestDetailModel }) {
         <section className="t-card t-request-detail-summary" aria-labelledby="request-record-application-title">
           <div className="t-request-detail-summary-head">
             <div><h2 id="request-record-application-title">신청서</h2><p className="t-request-detail-person">{r.targetEmployeeName} · {kindName}</p></div>
-            <span className="t-request-detail-status" data-status={r.status} aria-label="현재 상태">{statusName(r.status)}</span>
+            <span className="t-request-detail-status" data-status={status.code} aria-label="현재 상태">{status.label}</span>
           </div>
           <p className="t-request-detail-effect">현재 효력 <strong>{effectName}</strong></p>
           <div className="t-request-detail-overview">
@@ -346,7 +348,7 @@ function RequestDetailPage({ model: m }: { model: RequestDetailModel }) {
             {d.history.length === 0 ? <p className="t-request-detail-empty">저장된 처리 이력이 없습니다.</p> : <ol className="t-request-detail-timeline">
               {d.history.map((h, i) => <li key={i}>
                 <div className="t-request-detail-event"><strong>{eventName(h.eventKind)}</strong><time dateTime={h.createdAt}>{fmtDateTime(h.createdAt)}</time></div>
-                <p className="t-request-detail-transition">{h.fromStatus ? `${statusName(h.fromStatus)} → ` : ''}{statusName(h.toStatus)}</p>
+                <p className="t-request-detail-transition">{h.fromStatus ? `${requestStatus({ status: h.fromStatus }).label} → ` : ''}{requestStatus({ status: h.toStatus }).label}</p>
                 <p className="t-request-detail-reason">{h.reason}</p>
               </li>)}
             </ol>}

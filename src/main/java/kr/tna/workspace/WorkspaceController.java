@@ -17,9 +17,15 @@ import org.springframework.web.servlet.ModelAndView;
 public final class WorkspaceController {
     private final WorkspaceQueries queries;
     private final CheckoutFollowUpService followUps;
-    public WorkspaceController(WorkspaceQueries queries, CheckoutFollowUpService followUps) {
+    private final WorkspaceTeamAttendance teamAttendance;
+    private final WorkspaceAnniversaries anniversaries;
+
+    public WorkspaceController(WorkspaceQueries queries, CheckoutFollowUpService followUps,
+            WorkspaceTeamAttendance teamAttendance, WorkspaceAnniversaries anniversaries) {
         this.queries = queries;
         this.followUps = followUps;
+        this.teamAttendance = teamAttendance;
+        this.anniversaries = anniversaries;
     }
 
     @GetMapping("/me/home")
@@ -27,11 +33,15 @@ public final class WorkspaceController {
         var scope = UUID.nameUUIDFromBytes(("worklog.home-widget:" + actor.tenantId() + ":" + actor.accountId())
                 .getBytes(StandardCharsets.UTF_8));
         var home = WorkspaceHomeData.from(queries.home(actor));
+        var today = home.today().snapshot().workDate();
         var page = new ModelAndView("workspace/home")
                 .addObject("workspaceHome", home)
                 .addObject("checkoutFollowUps", followUps.mine(actor, 0, 3))
+                .addObject("homeAnniversaries", anniversaries.forHome(actor, today))
                 .addObject("homeWidgetScope", scope.toString())
                 .addObject("clockError", clockError);
+        var team = teamAttendance.forHome(actor, today);
+        if (team != null) page.addObject("homeTeamAttendance", team);
         if (home.today().inRecordedAt() == null) page.addObject("clockInCommand", UUID.randomUUID());
         if (home.today().outRecordedAt() == null) page.addObject("clockOutCommand", UUID.randomUUID());
         return page;

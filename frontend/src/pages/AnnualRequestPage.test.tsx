@@ -453,10 +453,10 @@ describe('연도별 본인 현황과 모달 신청',()=>{
   const own=within(view.getByRole('region',{name:'내 대상 신청 이력'}));
   expect(own.getAllByRole('columnheader').map(cell=>cell.textContent)).toEqual(columns);
   expect(own.getAllByRole('cell').map(cell=>cell.textContent?.trim())).toEqual([
-   '종일 연차','합성 직원','2026-11-01','2026-11-01','1일','합성 조직장','승인','','',
+   '종일 연차','합성 직원','2026-11-01','2026-11-01','1일','합성 조직장','완료','','',
    '종일 연차','합성 직원','2026-11-01','2026-11-02','2일','합성 조직장','취소 완료','','',
    '출퇴근·휴게 정정','합성 직원','2026-11-01','2026-11-01','—','합성 조직장','후속 정정으로 대체','','',
-   '오전 반차','합성 직원','2026-11-01','2026-11-01','0.5일','합성 조직장','결재 대기 · 2/3단계','','',
+   '오전 반차','합성 직원','2026-11-01','2026-11-01','0.5일','합성 조직장','결재처리중 · 2/3단계','','',
   ]);
   expect(own.getByRole('table').closest('.t-sheet-compact')).toBeTruthy();
   expect(own.queryByRole('navigation',{name:'내 신청 페이지'})).toBeNull();

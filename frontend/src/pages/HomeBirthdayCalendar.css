@@ -1,0 +1,69 @@
+.t-home-birthday-calendar { --birthday-day-size: 32px; min-inline-size: 0; }
+.t-home-birthday-calendar table {
+  inline-size: 100%; margin: 0; border: 0; border-spacing: 2px; border-collapse: separate;
+  table-layout: fixed; font-variant-numeric: tabular-nums;
+}
+.t-home-birthday-calendar :is(th, td) { border: 0; padding: 0; background: transparent; text-align: center; }
+.t-home-birthday-calendar tbody tr { background: transparent; }
+.t-home-birthday-calendar th { block-size: 24px; color: var(--g600); font: 600 12px/1.3 var(--font-ui); }
+.t-home-birthday-calendar td { block-size: var(--birthday-day-size); }
+.t-home-birthday-calendar :is(.t-home-birthday-day, .t-home-birthday-leap) {
+  box-sizing: border-box; display: grid; place-items: center; min-inline-size: 0; min-block-size: var(--birthday-day-size);
+  border: 1px solid transparent; border-radius: var(--r-ctl); background: transparent; color: var(--g800);
+  box-shadow: none; font: 600 13px/1.2 var(--font-ui); cursor: pointer;
+}
+.t-home-birthday-day { position: relative; inline-size: 100%; margin: 0; padding: 2px 0 6px; }
+.t-home-birthday-calendar .t-home-birthday-leap {
+  margin: 4px 3px 0; padding: 4px 10px; border-color: var(--g150); background: var(--g50);
+}
+.t-home-birthday-day[data-birthday] { color: var(--brand-ink); font-weight: 750; }
+.t-home-birthday-day[data-birthday]::after {
+  content: ""; position: absolute; inset-block-end: 4px; inset-inline-start: calc(50% - 2px);
+  inline-size: 4px; block-size: 4px; border-radius: 50%; background: currentColor;
+}
+.t-home-birthday-day[aria-current="date"] { border-color: var(--brand); color: var(--brand-ink); font-weight: 750; }
+.t-home-birthday-calendar :is(.t-home-birthday-day, .t-home-birthday-leap)[aria-pressed="true"] {
+  border-color: var(--brand-tint-2); background: var(--brand-tint); color: var(--brand-ink); font-weight: 750;
+}
+.t-home-birthday-calendar :is(.t-home-birthday-day, .t-home-birthday-leap):focus-visible {
+  z-index: 1; outline: 2px solid var(--brand); outline-offset: 2px;
+}
+@media (hover: hover) {
+  .t-home-birthday-calendar :is(.t-home-birthday-day, .t-home-birthday-leap):not([aria-pressed="true"]):hover {
+    background: var(--g50);
+  }
+}
+.t-home-birthday-selection {
+  display: flex; align-items: center; gap: 10px; margin-block-start: 10px; padding: 4px 10px;
+  border: 1px solid var(--brand-tint-2); border-radius: var(--r-pop);
+  background: color-mix(in srgb, var(--brand-tint) 44%, var(--g0));
+}
+.t-home-birthday-selection-icon {
+  display: grid; flex: none; place-items: center; inline-size: 24px; block-size: 24px;
+  border-radius: var(--r-pop); background: var(--brand-tint); color: var(--brand-ink);
+}
+.t-home-birthday-selection-icon svg { inline-size: 15px; block-size: 15px; }
+.t-home-birthday-selection-content {
+  display: grid; flex: 1; min-inline-size: 0;
+  grid-template-columns: max-content minmax(0, 1fr); align-items: baseline; column-gap: 12px;
+}
+.t-home-birthday-selection h3 { margin: 0; color: var(--g900); font: 700 14px/1.4 var(--font-ui); }
+.t-home-birthday-selection .t-work-home-empty { margin: 0; padding: 0; color: var(--g700); }
+.t-home-birthday-names {
+  display: flex; flex-wrap: wrap; gap: 2px 10px; margin: 0; padding: 0; list-style: none;
+  max-block-size: 132px; overflow: auto;
+  color: var(--g700); font: 550 13px/1.4 var(--font-ui);
+}
+.t-home-birthday-names li { min-inline-size: 0; max-inline-size: 100%; overflow-wrap: anywhere; }
+@media (max-width: 600px), (pointer: coarse) {
+  .t-home-birthday-calendar { --birthday-day-size: 44px; }
+}
+@media (forced-colors: active) {
+  .t-home-birthday-day[aria-current="date"] { border-color: ButtonText; border-style: dashed; }
+  .t-home-birthday-calendar :is(.t-home-birthday-day, .t-home-birthday-leap)[aria-pressed="true"] {
+    forced-color-adjust: none; border-color: Highlight; background: Highlight; color: HighlightText;
+  }
+  .t-home-birthday-day[aria-current="date"][aria-pressed="true"] { border-color: HighlightText; }
+  .t-home-birthday-day[data-birthday]::after { forced-color-adjust: none; }
+  .t-home-birthday-calendar :is(.t-home-birthday-day, .t-home-birthday-leap):focus-visible { outline-color: Highlight; }
+}

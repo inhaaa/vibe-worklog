@@ -36,7 +36,7 @@ it('불가능한 근무일에 신청서를 닫고 서버 판정 사유를 표시
 it('담당자가 승인 상태와 실제 기록을 구분하고 필터를 페이지 링크에 유지한다',()=>{
   draw(true,{rows:[row],q:'김',status:'PENDING',hasNext:true});
   expect(screen.getByRole('heading',{name:'연장근무 신청현황'})).toBeTruthy();
-  expect(screen.getByText(/2\/2단계/)).toBeTruthy();expect(screen.getByText('20:00')).toBeTruthy();
+  expect(screen.getByRole('cell',{name:'결재처리중 · 2/2단계'})).toBeTruthy();expect(screen.getByText('20:00')).toBeTruthy();
   expect(screen.getByRole('link',{name:'상세 보기'}).getAttribute('href')).toContain('/requests/a');
   const next=new URL(screen.getByRole('link',{name:'다음'}).getAttribute('href')!,location.origin);
   expect(next.searchParams.get('q')).toBe('김');expect(next.searchParams.get('status')).toBe('PENDING');expect(next.searchParams.get('page')).toBe('1');

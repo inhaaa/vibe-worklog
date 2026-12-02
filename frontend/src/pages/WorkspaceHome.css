@@ -47,7 +47,6 @@
   overflow-wrap: anywhere;
   word-break: keep-all;
 }
-#tna-app .t-work-home-intro > p { color: var(--t-muted); word-break: keep-all; }
 #tna-app .t-work-home p.t-work-home-date {
   display: flex;
   align-items: center;
@@ -57,6 +56,7 @@
   font-weight: 650;
 }
 #tna-app .t-work-home-actions { display: flex; flex-wrap: wrap; gap: var(--space-xs); }
+#tna-app .t-work-home-panel > .t-work-home-actions { margin-block-start: var(--space-sm); }
 #tna-app .t-work-home .t-work-home-actions a {
   display: inline-flex;
   align-items: center;
@@ -79,13 +79,12 @@
   background: var(--t-blue);
   color: var(--t-paper);
 }
-#tna-app .t-work-home-toolbar {
+#tna-app .t-work-home-controls {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-end;
   gap: var(--space-xs);
 }
-#tna-app .t-work-home-toolbar h2 { font-size: 22px; line-height: 1.3; letter-spacing: -.025em; }
 #tna-app .t-work-home .t-work-home-local-note { color: var(--t-muted); font-size: 14px; }
 #tna-app .t-work-home .t-work-home-settings-trigger {
   display: grid;
@@ -244,21 +243,38 @@
   padding-block: var(--space-xs);
 }
 #tna-app .t-work-home-clock .t-btn { inline-size: 100%; font-variant-numeric: tabular-nums; }
-#tna-app .t-work-home-panel-date { margin-inline-end: auto; color: var(--t-muted); font-size: 14px; }
-#tna-app .t-work-home .t-work-home-schedule { font-size: 17px; font-weight: 700; font-variant-numeric: tabular-nums; }
-#tna-app .t-work-home .t-work-home-confirmation { margin-block: var(--space-xs) var(--space-md); color: var(--t-muted); font-size: 14px; }
-#tna-app .t-work-home :is(.t-work-home-timeline, .t-work-home-recent) { list-style: none; margin: 0; padding: 0; }
-#tna-app .t-work-home :is(.t-work-home-timeline, .t-work-home-recent) > li { border-block-start: 1px solid var(--t-line); }
-#tna-app .t-work-home-timeline li {
+#tna-app .t-work-home-panel-date { color: var(--t-muted); font-size: 14px; }
+#tna-app .t-work-home-work-summary {
   display: grid;
-  grid-template-columns: 3.15rem minmax(0, 1fr) auto;
-  align-items: center;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-xs);
-  min-block-size: 46px;
-  padding-block: var(--space-2xs);
-  font-size: 14px;
+  padding: var(--space-sm);
+  border-radius: var(--radius-input);
+  background: var(--t-surface);
 }
-#tna-app .t-work-home-timeline time { color: var(--t-accent-ink); font-weight: 650; font-variant-numeric: tabular-nums; }
+#tna-app .t-work-home-work-summary dt { color: var(--t-muted); font-size: 13px; }
+#tna-app .t-work-home-work-summary dd {
+  margin-block-start: var(--space-2xs);
+  color: var(--t-ink);
+  font-size: 17px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+#tna-app .t-work-home :is(.t-work-home-recent, .t-work-home-team) { list-style: none; margin: 0; padding: 0; }
+#tna-app .t-work-home :is(.t-work-home-recent, .t-work-home-team) > li { border-block-start: 1px solid var(--t-line); }
+#tna-app .t-work-home .t-work-home-team { max-block-size: 340px; overflow: auto; }
+#tna-app .t-work-home-team li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-xs) var(--space-sm);
+  min-block-size: 56px;
+  padding: var(--space-xs) var(--space-2xs);
+  overflow-wrap: anywhere;
+}
+#tna-app .t-work-home-team small { display: block; color: var(--t-muted); }
+#tna-app .t-work-home-team-badges { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-2xs); }
 #tna-app .t-work-home-badge {
   justify-self: end;
   max-inline-size: 100%;
@@ -269,7 +285,6 @@
   font-size: 13px;
   overflow-wrap: anywhere;
 }
-#tna-app .t-work-home-badge[data-tone="recorded"] { background: var(--t-blue-soft); color: var(--t-accent-ink); }
 #tna-app .t-work-home-badge[data-tone="amber"] { background: var(--t-amber-soft); color: var(--t-amber); }
 #tna-app .t-work-home-badge[data-tone="green"] { background: var(--t-green-soft); color: var(--t-green); }
 #tna-app .t-work-home-recent a {
@@ -354,7 +369,8 @@
 }
 
 @container work-home (max-width: 720px) {
-  #tna-app .t-work-home-welcome { align-items: flex-start; flex-direction: column; gap: var(--space-md); }
+  #tna-app .t-work-home-welcome { align-items: flex-start; gap: var(--space-sm); }
+  #tna-app .t-work-home-welcome:has(.t-work-home-actions) { flex-direction: column; }
 }
 
 @container work-home (max-width: 475px) {
