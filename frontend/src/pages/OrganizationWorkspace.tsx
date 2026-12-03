@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
-import { Form, FormRow, FormTable } from '../ui';
+import { ErrorNotice, Field, Form, FormRow, FormTable, TextAreaField } from '../ui';
 import { fetchPage } from '../transport';
 import { PageHeader } from '../components/PageHeader';
 import { SectionHeader } from '../components/SectionHeader';
@@ -30,7 +30,6 @@ export interface OrganizationWorkspaceModel {
   organizationHeadsById?: Record<string, { employeeName: string }>;
   selectedOrganizationId?: string | null;
   organizationPanel?: Panel;
-  createdOrganizations?: { clientRowId: string; id: string; code: string }[];
   headSaved?: boolean; headCommand?: HeadCommand; headPreview?: HeadPreview; headError?: string; headConflict?: boolean;
   error?: string | null;
 }
@@ -82,7 +81,11 @@ function TreeName({ line, label, collapsed, onToggle, children }: {
   </span>;
 }
 
-export function OrganizationWorkspacePage({ model, busy = false }: { model: OrganizationWorkspaceModel; busy?: boolean }) {
+/** 조직도관리에서 쓰는 버전 문맥. 없으면 오늘 적용 조직도를 읽기 전용으로 보여 주는 조직관리(조직장·조직원) 화면이다. */
+export interface ChartContext { versionId: string; expectedVersion: number; editable: boolean; aside: ReactNode }
+
+export function OrganizationWorkspacePage({ model, busy = false, chart }: { model: OrganizationWorkspaceModel; busy?: boolean; chart?: ChartContext }) {
+  const editable = Boolean(chart?.editable);
   const sheetModel = model.organizationSheet;
   const latest = useMemo(() => new Map(sheetModel.latestRows.map(row => [row.id, row])), [sheetModel.latestRows]);
   const [rows, setRows] = useState(() => toDrafts(sheetModel, latest));
@@ -94,7 +97,9 @@ export function OrganizationWorkspacePage({ model, busy = false }: { model: Orga
   const [query, setQuery] = useState('');
   const [includeInactive, setIncludeInactive] = useState(false);
   const [collapsed, setCollapsed] = useState(new Set<string>());
-  const [activeKey, setActiveKey] = useState<string | null>(model.selectedOrganizationId ?? null);
+  // 조직도관리는 처음에 첫 최상위 조직을 고른다(조직관리는 서버가 고른 조직).
+  const [activeKey, setActiveKey] = useState<string | null>(() => model.selectedOrganizationId
+    ?? (chart ? buildTree(treeItems(rows)).find(line => line.item.active)?.item.key ?? null : null));
   const formId = useId();
   const searchId = useId();
   const sheet = useRef<WorklogSheetHandle>(null);
@@ -196,7 +201,7 @@ export function OrganizationWorkspacePage({ model, busy = false }: { model: Orga
     const stored = row.id ? latest.get(row.id) : undefined;
     const value = key === 'name' ? row.name : String(row.sortOrder);
     return {
-      label: `${caption} ${index + 1}`, value, disabled: row.operation === 'DEACTIVATE',
+      label: `${caption} ${index + 1}`, value, disabled: row.operation === 'DEACTIVATE', readOnly: !editable,
       error: errors.find(item => item.clientRowId === row.key && item.field === key)?.message,
       changed: !stored || (key === 'name' ? row.name !== stored.name : row.sortOrder !== (stored.sortOrder ?? 0)),
       onChange: next => update(row.key, key === 'name' ? { name: next } : { sortOrder: next === '' ? 0 : Math.trunc(Number(next)) }),
@@ -208,8 +213,8 @@ export function OrganizationWorkspacePage({ model, busy = false }: { model: Orga
     const nameField = field(row, index, 'name', '조직 이름');
     return <TreeName line={lineByKey.get(row.key)} label={row.name || '새 조직'} collapsed={collapsed.has(row.key) && !query.trim()}
       onToggle={query.trim() ? undefined : () => toggle(row.key)}>
-      <span className={`w-sheet-value wl-org-name${nameField.disabled ? ' w-sheet-readonly' : ' w-sheet-editable'}`}
-        data-active-row={row.key === activeKey || undefined} aria-label={nameField.label} aria-readonly={false}
+      <span className={`w-sheet-value wl-org-name${nameField.disabled || !editable ? ' w-sheet-readonly' : ' w-sheet-editable'}`}
+        data-active-row={row.key === activeKey || undefined} aria-label={nameField.label} aria-readonly={!editable}
         aria-disabled={Boolean(nameField.disabled)} aria-invalid={Boolean(nameField.error)}
         data-changed={String(Boolean(nameField.changed))} title={nameField.error ?? row.name}>{row.name || '조직명 입력'}</span>
     </TreeName>;
@@ -222,42 +227,33 @@ export function OrganizationWorkspacePage({ model, busy = false }: { model: Orga
     cellRenderer: nameRenderer.cellRenderer, cellRendererParams: nameRenderer.cellRendererParams },
     sheetEditorColumn<Draft>({ ...fixed, colId: 'code', headerName: '조직코드', minWidth: 100, flex: 0, width: 108 },
       (row, index) => ({ label: `조직 코드 ${index + 1}`, value: row.id ? row.code : '저장 시 자동 발급', readOnly: true, onChange: () => {} })),
-    sheetColumn<Draft>({ ...fixed, colId: 'head', headerName: '조직장', minWidth: 84, flex: 1 },
-      row => row.id ? model.organizationHeadsById?.[row.id]?.employeeName ?? '' : ''),
+    ...(chart ? [] : [sheetColumn<Draft>({ ...fixed, colId: 'head', headerName: '조직장', minWidth: 84, flex: 1 },
+      row => row.id ? model.organizationHeadsById?.[row.id]?.employeeName ?? '' : '')]),
     sheetEditorColumn<Draft>({ ...fixed, colId: 'sortOrder', headerName: '순서', minWidth: 64, flex: 0, width: 68 },
       (row, index) => field(row, index, 'sortOrder', '순서', { type: 'number', min: 0, step: 1, required: true })),
     sheetColumn<Draft>({ ...fixed, colId: 'active', headerName: '사용', minWidth: 60, flex: 0, width: 62, cellClass: 'w-sheet-center' },
       (row, index) => <input className="t-sheet-check" type="checkbox" aria-label={`사용 ${index + 1}`} checked={row.active}
-        disabled={row.operation === 'DEACTIVATE'} onChange={event => update(row.key, { active: event.target.checked })} />),
+        disabled={!editable || row.operation === 'DEACTIVATE'} onChange={event => update(row.key, { active: event.target.checked })} />),
   ];
   const canAddChild = !active || (active.active && active.operation !== 'DEACTIVATE');
-  const created = model.createdOrganizations ?? [];
-  return <section className="wl-org-workspace" data-unsaved-changes={String(unsaved)}>
-    <PageHeader title="조직관리" help={<>
-      <p>왼쪽 조직도에서 상하위 구조를 편집하고, 선택한 조직의 조직장과 조직원을 오른쪽에서 관리하세요.</p>
-      <p>한 번에 최대 50행을 저장합니다. 저장된 조직의 삭제는 이력을 보존하는 비활성 처리입니다.</p>
-    </>} />
-    {created.length > 0 && <p className="notice" role="status">새 조직 코드를 발급했습니다: {created.map((item, index) => <span key={item.clientRowId}>
-      {index > 0 && ', '}<a href={`/admin/organizations?organizationId=${item.id}`}>{item.code}</a></span>)}</p>}
-    <div className="wl-querybar" role="search" aria-label="조직 찾기">
-      <div>
-        <label htmlFor={searchId}>조직 검색</label>
-        <input id={searchId} className="t-input" type="search" value={query} maxLength={120} placeholder="조직명 또는 코드"
-          onChange={event => setQuery(event.target.value)} />
-        <label className="wl-org-inactive"><input type="checkbox" checked={includeInactive}
-          onChange={event => setIncludeInactive(event.target.checked)} /> 비활성 포함</label>
-      </div>
-      <div className="wl-querybar-actions" role="group" aria-label="조직도 펼침">
-        <button type="button" className="t-btn" onClick={() => expandTo(1)}>1단계</button>
-        <button type="button" className="t-btn" onClick={() => expandTo(null)}>전체 펼치기</button>
-        <button type="button" className="t-btn" onClick={() => expandTo(0)}>전체 접기</button>
-      </div>
-    </div>
-    <div className="wl-org-layout">
-      <Form id={formId} action="/admin/organizations/bulk" onSubmit={submit} className="t-sheet-form wl-org-sheet">
+  const toolbar = editable ? <div className="w-sheet-tools" role="group" aria-label="조직도 편집">
+    <button className="t-btn" type="button" onClick={() => add(active?.key ?? null)}
+      disabled={dirty.length >= PAGE_LIMIT || !canAddChild} title={canAddChild ? '선택한 조직 아래에 새 조직을 추가합니다.' : '비활성 조직 아래에는 추가할 수 없습니다.'}>하위 조직 추가</button>
+    <button className="t-btn" type="button" onClick={() => add(active?.parentKey ?? null)}
+      disabled={dirty.length >= PAGE_LIMIT}>같은 레벨 추가</button>
+    <button className="t-btn" type="button" onClick={deactivate} disabled={selected.size === 0}
+      title="저장 전 새 조직은 지우고 저장된 조직은 비활성 예정으로 표시합니다.">비활성화</button>
+    <span className="w-sheet-divider" aria-hidden="true" />
+    <button className="t-btn" type="button" onClick={cancel} disabled={!unsaved}>변경 취소</button>
+    <button className="t-btn primary" type="submit" disabled={busy || dirty.length < 1 || dirty.length > PAGE_LIMIT || conflicts.length > 0}>저장</button>
+  </div> : chart ? <span className="hint">지난 조직도는 조회만 할 수 있습니다.</span>
+    : <a className="t-btn" href="/admin/organization-chart">조직도관리에서 변경</a>;
+  const layout = <div className={`wl-org-layout${chart ? ' wl-org-stack' : ''}`}>
+      <Form id={formId} action={chart ? `/admin/organization-chart/${chart.versionId}/bulk` : '/admin/organizations/bulk'} onSubmit={submit} className="t-sheet-form wl-org-sheet">
         <input type="hidden" name="commandId" value={commandId} />
         <input type="hidden" name="rows" value={JSON.stringify(dirty.map(serialize))} />
-        <input type="hidden" name="organizationId" value={active?.id ?? ''} />
+        {chart ? <input type="hidden" name="expectedVersion" value={chart.expectedVersion} />
+          : <input type="hidden" name="organizationId" value={active?.id ?? ''} />}
         {!reasonError && (model.error || errors.length > 0) && <div className="notice error" role="alert" tabIndex={-1}
           data-error-focus={errors.some(error => ['name', 'sortOrder'].includes(error.field)) ? undefined : 'true'}>
           <p>{model.error ?? '입력을 확인해 주세요. 편집 내용은 보존되어 있습니다.'}</p>
@@ -271,24 +267,39 @@ export function OrganizationWorkspacePage({ model, busy = false }: { model: Orga
         </section>}
         <WorklogSheet ref={sheet} label="조직 편집 시트" title="조직도" count={rows.length} rows={shown} columns={columns}
           getRowId={row => row.key} find={false} onFocusRow={row => setActiveKey(row.key)}
-          selectedIds={selected} onSelectionChange={setSelected} selectionLabel={(_row, index) => `${index + 1}행 선택`}
+          selectedIds={editable ? selected : undefined} onSelectionChange={editable ? setSelected : undefined}
+          selectionLabel={(_row, index) => `${index + 1}행 선택`}
           changedIds={dirtyKeys} errors={errors} scope="all"
-          emptyMessage="등록된 조직이 없습니다. 하위 조직 추가로 최상위 조직을 만드세요."
-          actions={<div className="w-sheet-tools" role="group" aria-label="조직도 편집">
-            <button className="t-btn" type="button" onClick={() => add(active?.key ?? null)}
-              disabled={dirty.length >= PAGE_LIMIT || !canAddChild} title={canAddChild ? '선택한 조직 아래에 새 조직을 추가합니다.' : '비활성 조직 아래에는 추가할 수 없습니다.'}>하위 조직 추가</button>
-            <button className="t-btn" type="button" onClick={() => add(active?.parentKey ?? null)}
-              disabled={dirty.length >= PAGE_LIMIT}>같은 레벨 추가</button>
-            <button className="t-btn" type="button" onClick={deactivate} disabled={selected.size === 0}
-              title="저장 전 새 조직은 지우고 저장된 조직은 비활성 예정으로 표시합니다.">비활성화</button>
-            <span className="w-sheet-divider" aria-hidden="true" />
-            <button className="t-btn" type="button" onClick={cancel} disabled={!unsaved}>변경 취소</button>
-            <button className="t-btn primary" type="submit" disabled={busy || dirty.length < 1 || dirty.length > PAGE_LIMIT || conflicts.length > 0}>저장</button>
-          </div>} />
+          emptyMessage={editable ? '등록된 조직이 없습니다. 하위 조직 추가로 최상위 조직을 만드세요.' : '등록된 조직이 없습니다. 조직도관리에서 조직도를 만드세요.'}
+          actions={toolbar} />
       </Form>
       <OrganizationDetail key={active?.key ?? 'none'} row={active} rows={rows} items={items} lineByKey={lineByKey} latest={latest}
-        model={model} unsaved={unsaved} onMove={moveTo} />
+        model={model} unsaved={unsaved} onMove={moveTo} chart={Boolean(chart)} editable={editable} />
+    </div>;
+  return <section className="wl-org-workspace" data-unsaved-changes={String(unsaved)}>
+    <PageHeader title={chart ? '조직도관리' : '조직관리'} help={chart ? <>
+      <p>조직도를 바꿀 때마다 시작일을 정해 새 조직도를 만들고, 그 조직도의 상하위 구조를 편집하세요.</p>
+      <p>적용중 조직도를 저장하면 바로 반영되고, 예정 조직도는 시작일 0시에 반영됩니다. 지난 조직도는 조회만 됩니다.</p>
+      <p>한 번에 최대 50행을 저장합니다. 저장된 조직의 삭제는 이력을 보존하는 비활성 처리입니다.</p>
+    </> : <>
+      <p>오늘 적용 중인 조직도입니다. 조직을 고르면 조직장과 조직원을 오른쪽에서 관리합니다.</p>
+      <p>조직 추가·이동·이름 변경은 조직도관리에서 시작일을 정해 바꿉니다.</p>
+    </>} />
+    <div className="wl-querybar" role="search" aria-label="조직 찾기">
+      <div>
+        <label htmlFor={searchId}>조직 검색</label>
+        <input id={searchId} className="t-input" type="search" value={query} maxLength={120} placeholder="조직명 또는 코드"
+          onChange={event => setQuery(event.target.value)} />
+        {!chart && <label className="wl-org-inactive"><input type="checkbox" checked={includeInactive}
+          onChange={event => setIncludeInactive(event.target.checked)} /> 비활성 포함</label>}
+      </div>
+      <div className="wl-querybar-actions" role="group" aria-label="조직도 펼침">
+        <button type="button" className="t-btn" onClick={() => expandTo(1)}>1단계</button>
+        <button type="button" className="t-btn" onClick={() => expandTo(null)}>전체 펼치기</button>
+        <button type="button" className="t-btn" onClick={() => expandTo(0)}>전체 접기</button>
+      </div>
     </div>
+    {chart ? <div className="wl-org-chart-layout">{chart.aside}{layout}</div> : layout}
     {confirming && <SheetSaveDialog formId={formId} label="일괄 변경 사유" reason={reason} error={reasonError}
       counts={sheetChangeCounts(dirty)} busy={busy} onReasonChange={value => {
         setReason(value); setErrors(current => current.filter(error => error.field !== 'reason')); renew();
@@ -296,10 +307,10 @@ export function OrganizationWorkspacePage({ model, busy = false }: { model: Orga
   </section>;
 }
 
-function OrganizationDetail({ row, rows, items, lineByKey, latest, model, unsaved, onMove }: {
+function OrganizationDetail({ row, rows, items, lineByKey, latest, model, unsaved, onMove, chart, editable }: {
   row: Draft | undefined; rows: Draft[]; items: TreeInput[]; lineByKey: Map<string, TreeLine<TreeInput>>;
   latest: Map<string, Organization>; model: OrganizationWorkspaceModel; unsaved: boolean;
-  onMove: (key: string, parentKey: string | null) => void;
+  onMove: (key: string, parentKey: string | null) => void; chart: boolean; editable: boolean;
 }) {
   const parentId = useId();
   const [tab, setTab] = useState<'heads' | 'members'>('heads');
@@ -307,7 +318,7 @@ function OrganizationDetail({ row, rows, items, lineByKey, latest, model, unsave
   const [panel, setPanel] = useState<Panel | undefined>(initial);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
-    if (!row?.id || panel?.organizationId === row.id) return;
+    if (chart || !row?.id || panel?.organizationId === row.id) return;
     const controller = new AbortController();
     fetchPage(`/admin/organizations/${row.id}/panel`, { signal: controller.signal })
       .then(({ envelope, status }) => {
@@ -319,7 +330,7 @@ function OrganizationDetail({ row, rows, items, lineByKey, latest, model, unsave
   }, [row?.id]);
   if (!row) return <section className="wl-section wl-org-detail" aria-label="선택 조직 상세">
     <SectionHeader title="선택 조직" />
-    <p className="hint">왼쪽 조직도에서 조직을 선택하세요.</p>
+    <p className="hint">조직도에서 조직을 선택하세요.</p>
   </section>;
   const names = new Map(rows.map(item => [item.key, item.name || '새 조직']));
   const path = (lineByKey.get(row.key)?.path ?? [row.key]).map(key => names.get(key)).join(' › ');
@@ -334,7 +345,7 @@ function OrganizationDetail({ row, rows, items, lineByKey, latest, model, unsave
     <SectionHeader title={row.name || '새 조직'} />
     <FormTable>
       <FormRow label="조직코드">{row.id ? row.code : '저장 시 발급'}</FormRow>
-      <FormRow label="상위 조직" htmlFor={parentId}>
+      {editable ? <FormRow label="상위 조직" htmlFor={parentId}>
         <select id={parentId} className="t-select" value={row.parentKey ?? ''} disabled={row.operation === 'DEACTIVATE'}
           onChange={event => onMove(row.key, event.target.value || null)}>
           <option value="">최상위 조직</option>
@@ -342,10 +353,11 @@ function OrganizationDetail({ row, rows, items, lineByKey, latest, model, unsave
           {candidates.map(item => <option key={item.key} value={item.key}>
             {'  '.repeat(lineByKey.get(item.key)?.depth ?? 0)}{item.name || '새 조직'}{item.code ? ` · ${item.code}` : ''}</option>)}
         </select>
-      </FormRow>
+      </FormRow> : <FormRow label="상위 조직">{row.parentKey ? names.get(row.parentKey) : '최상위 조직'}</FormRow>}
       <FormRow label="경로"><span className="wl-org-path">{path}</span></FormRow>
-      <FormRow label="하위·인원">하위 조직 {children}개 · 소속 {memberCount}</FormRow>
+      <FormRow label={chart ? '하위 조직' : '하위·인원'}>{chart ? `${children}개` : `하위 조직 ${children}개 · 소속 ${memberCount}`}</FormRow>
     </FormTable>
+    {!chart && <>
     <div className="wl-org-tabs" role="tablist" aria-label="선택 조직 관리">
       <button type="button" role="tab" id={`${parentId}-heads`} aria-selected={tab === 'heads'} aria-controls={`${parentId}-heads-panel`} onClick={() => setTab('heads')}>조직장</button>
       <button type="button" role="tab" id={`${parentId}-members`} aria-selected={tab === 'members'} aria-controls={`${parentId}-members-panel`} onClick={() => setTab('members')}>조직원{panel ? ` ${panel.members.length}${panel.membersHasNext ? '+' : ''}` : ''}</button>
@@ -367,6 +379,7 @@ function OrganizationDetail({ row, rows, items, lineByKey, latest, model, unsave
                 <p><a href={`/admin/employees/bulk-edit?organizationId=${row.id}`}>인사정보 일괄관리에서 보기</a></p>
               </>}
     </div>
+    </>}
   </section>;
 }
 
@@ -436,4 +449,70 @@ export function ApprovalUnitsPage({ model, busy = false }: { model: { organizati
         setReason(value); setErrors(current => current.filter(error => error.field !== 'reason')); setCommandId(crypto.randomUUID());
       }} onClose={() => setConfirming(false)} />}
   </section>;
+}
+
+interface ChartVersion {
+  id: string; name: string; validFrom: string; lastDay: string | null; status: 'PAST' | 'CURRENT' | 'FUTURE' | 'PENDING';
+  applyError: string | null; version: number; nodeCount: number;
+}
+interface ChartModel {
+  today: string; versions: ChartVersion[]; selected: ChartVersion | null; editable: boolean; sheet: OrganizationSheet | null;
+  createForm: { commandId: string; validFrom: string | null; name: string; reason: string };
+}
+const versionStatus: Record<ChartVersion['status'], [string, string]> = {
+  PAST: ['지난', 'gray'], CURRENT: ['적용중', 'green'], FUTURE: ['예정', 'blue'], PENDING: ['적용 대기', 'amber'],
+};
+
+/** 조직도관리: 왼쪽 시작일별 조직도 이력, 오른쪽 고른 조직도의 계층 시트 */
+export function OrganizationChartPage({ data, busy = false }: { data: Record<string, unknown>; busy?: boolean }) {
+  const m = data.organizationChart as ChartModel;
+  const error = data.error as string | undefined;
+  const [deleteCommand] = useState(() => crypto.randomUUID());
+  const createFailed = Boolean(error) && Boolean(m.createForm.validFrom || m.createForm.reason);
+  const selected = m.selected;
+  const aside = <aside className="wl-section wl-org-versions" aria-label="조직도 이력">
+    <SectionHeader title="조직도 이력" count={m.versions.length} />
+    <table className="t-table wl-org-version-table">
+      <thead><tr><th scope="col">조직도명</th><th scope="col">시작일</th><th scope="col">종료일</th><th scope="col">상태</th></tr></thead>
+      <tbody>{[...m.versions].reverse().map(version => {
+        const [label, color] = versionStatus[version.status];
+        return <tr key={version.id} aria-current={version.id === selected?.id ? 'true' : undefined}>
+          <td><a href={`/admin/organization-chart?versionId=${version.id}`}>{version.name}</a></td>
+          <td>{version.validFrom}</td><td>{version.lastDay ?? ''}</td>
+          <td><span className={`t-tag ${color}`}>{label}</span>{version.applyError && <small className="wl-org-apply-error">{version.applyError}</small>}</td>
+        </tr>;
+      })}</tbody>
+    </table>
+    {!m.versions.length && <p className="hint">아직 조직도가 없습니다. 새 조직도를 만드세요.</p>}
+    <details className="wl-org-version-form" open={createFailed || !m.versions.length || undefined}>
+      <summary>새 조직도</summary>
+      {createFailed && <ErrorNotice message={error} />}
+      <Form action="/admin/organization-chart" className="wl-form">
+        <input type="hidden" name="commandId" value={m.createForm.commandId} />
+        <FormTable>
+          <Field label="시작일" name="validFrom" type="date" min={m.today} value={m.createForm.validFrom ?? ''} required />
+          <Field label="조직도명" name="name" value={m.createForm.name} maxLength={120} placeholder="비우면 '시작일 조직도'" />
+          <TextAreaField label="변경 사유" name="reason" value={m.createForm.reason} rows={2} maxLength={500} required />
+        </FormTable>
+        <p className="hint">시작일 직전 조직도를 복사해 만듭니다. 시작일이 오늘이면 바로 적용됩니다.</p>
+        <div className="wl-form-actions"><button className="t-btn" type="submit" disabled={busy}>만들기</button></div>
+      </Form>
+    </details>
+    {selected?.status === 'FUTURE' && <details className="wl-org-version-form">
+      <summary>예정 조직도 삭제</summary>
+      <Form action={`/admin/organization-chart/${selected.id}/delete`} className="wl-form">
+        <input type="hidden" name="commandId" value={deleteCommand} />
+        <input type="hidden" name="expectedVersion" value={selected.version} />
+        <FormTable><TextAreaField label="삭제 사유" name="reason" rows={2} maxLength={500} required /></FormTable>
+        <div className="wl-form-actions"><button className="t-btn" type="submit" disabled={busy}>{selected.name} 삭제</button></div>
+      </Form>
+    </details>}
+  </aside>;
+  if (!selected || !m.sheet) return <section className="wl-org-workspace">
+    <PageHeader title="조직도관리" />
+    <div className="wl-org-chart-layout">{aside}<p className="notice">조직도를 만들면 오른쪽에서 편집할 수 있습니다.</p></div>
+  </section>;
+  return <OrganizationWorkspacePage key={`${selected.id}-${selected.version}`} busy={busy}
+    model={{ organizationSheet: m.sheet, error: createFailed ? undefined : error }}
+    chart={{ versionId: selected.id, expectedVersion: selected.version, editable: m.editable, aside }} />;
 }

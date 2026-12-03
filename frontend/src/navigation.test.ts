@@ -16,14 +16,14 @@ describe('업무 메뉴 계약', () => {
       '/me/profile', '/me/attendance', '/me/schedule', '/me/worktime', '/me/attendance/follow-ups', '/me/requests/apply', '/me/requests', '/me/notifications',
       '/approvals', '/approvals/completed',
       '/admin/employees', '/admin/employees/bulk-edit', '/admin/employees/onboarding', '/admin/employees/import',
-      '/admin/legal-entity', '/admin/organizations', '/admin/jobs', '/company/organizations',
+      '/admin/legal-entity', '/admin/organization-chart', '/admin/organizations', '/admin/jobs', '/company/organizations',
       '/company/attendance', '/admin/requests?scope=CORRECTION', '/company/requests?scope=CORRECTION', '/admin/overtime', '/admin/requests?scope=OUTSIDE_WORK', '/admin/attendance',
       '/admin/schedules', '/admin/holidays', '/admin/attendance-types', '/admin/work-policies',
       '/admin/requests?scope=LEAVE', '/company/requests?scope=LEAVE', '/admin/leave-balances',
       '/admin/payroll/handoffs', '/payroll/handoffs',
       '/admin/access', '/admin/accounts', '/admin/common-codes', '/admin/request-forms', '/admin/approval-routes', '/admin/approval-route-assignments', '/admin/approval-units', '/admin/networks', '/admin/audit',
     ]);
-    expect(new Set(links(allRoles).map(item => item.id)).size).toBe(42);
+    expect(new Set(links(allRoles).map(item => item.id)).size).toBe(43);
     expect(getNavigationContext('org/request-forms', '/admin/request-forms')?.breadcrumbs.at(-1)?.label).toBe('신청서코드 관리');
     expect(getNavigationContext('org/personnel-home', '/admin/employees')?.href).toBe('/admin/employees');
     expect(getNavigationContext('org/employees', '/admin/employees/bulk-edit')?.href).toBe('/admin/employees/bulk-edit');
@@ -35,7 +35,7 @@ describe('업무 메뉴 계약', () => {
   it('조직관리는 담당자에게 법인·조직·직무를, 대표에게 조직도만 보여 주고 조직장 화면은 조직관리에 속한다', () => {
     const organizationMenu = (roles: string[]) => getNavigation(roles).find(group => group.id === 'organizations')
       ?.children.flatMap(section => section.children.map(item => item.label));
-    expect(organizationMenu(['ATTENDANCE_ADMIN'])).toEqual(['법인관리', '조직관리', '직무관리']);
+    expect(organizationMenu(['ATTENDANCE_ADMIN'])).toEqual(['법인관리', '조직도관리', '조직관리', '직무관리']);
     expect(organizationMenu(['COMPANY_REPRESENTATIVE'])).toEqual(['조직도']);
     expect(getNavigationContext('org/organization-heads', '/admin/organization-heads')?.href).toBe('/admin/organizations');
     expect(getNavigationContext('company/organizations', '/admin/organization-heads?chart=true')?.href).toBe('/admin/organizations');

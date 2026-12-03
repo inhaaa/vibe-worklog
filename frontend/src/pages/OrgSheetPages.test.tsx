@@ -10,7 +10,20 @@ const employee = { id: 'e-1', employeeNo: 'E001', displayName: '김직원', join
 const orgRow = { ...organization, version: undefined, clientRowId: 'row-org', expectedVersion: 3, operation: 'UPDATE' };
 const employeeRow = { ...employee, version: undefined, clientRowId: 'row-employee', expectedVersion: 7, operation: 'UPDATE' };
 const csrf = { token: 'csrf', parameterName: '_csrf', headerName: 'X-CSRF-TOKEN' };
+/** 조직 편집은 조직도관리(적용중 버전)에서 한다. 'organizations'는 그 편집 화면을, headsPage는 읽기 전용 조직관리 화면을 만든다. */
 function page(kind: 'organizations' | 'employees' = 'organizations', overrides: Record<string, unknown> = {}): PageEnvelope {
+  const base = basePage(kind, overrides);
+  if (kind !== 'organizations') return base;
+  const current = { id: 'v-1', name: '최초 조직도', validFrom: '2026-01-01', lastDay: null, status: 'CURRENT', applyError: null, version: 0, nodeCount: 1 };
+  return { ...base, page: 'org/organization-chart', data: { ...base.data, organizationChart: {
+    today: '2026-10-27', versions: [current], selected: current, editable: true, sheet: base.data.organizationSheet,
+    createForm: { commandId: 'create-command', validFrom: null, name: '', reason: '' },
+  } } };
+}
+function headsPage(overrides: Record<string, unknown> = {}): PageEnvelope {
+  return basePage('organizations', overrides);
+}
+function basePage(kind: 'organizations' | 'employees', overrides: Record<string, unknown>): PageEnvelope {
   const isOrg = kind === 'organizations';
   return { page: `org/${kind}`, csrf, data: {
     workspacePrincipal: { roles: ['EMPLOYEE', 'ATTENDANCE_ADMIN'] },
@@ -34,7 +47,8 @@ async function show(initial = page()) {
   return view;
 }
 function bulkForm(view: ReturnType<typeof render>, kind = 'organizations') {
-  return view.container.querySelector(`form[action="/admin/${kind}/bulk"]`) as HTMLFormElement;
+  return (view.container.querySelector(`form[action="/admin/${kind}/bulk"]`)
+    ?? view.container.querySelector('form[action="/admin/organization-chart/v-1/bulk"]')) as HTMLFormElement;
 }
 it('결재 단위 화면에서 고른 값만 바꾸고 조직의 나머지 값은 최신값 그대로 보낸다', async () => {
   history.replaceState(null, '', '/admin/approval-units');
@@ -203,13 +217,6 @@ describe('조직·사원 시트 편집', () => {
     expect(postedRows(view)).toEqual([]);
   });
 
-  it('저장 결과의 새 조직 코드는 조직도에서 그 조직을 선택하는 링크다', async () => {
-    const view = await show(page('organizations', {
-      createdOrganizations: [{ clientRowId: 'new-row', id: 'new-id', code: '20260002' }],
-    }));
-    expect(view.getByRole('link', { name: '20260002' }).getAttribute('href')).toBe('/admin/organizations?organizationId=new-id');
-  });
-
   it('사원 등록은 입사 예정 흐름에서 시작하고 기존 사번은 읽기 전용이다', async () => {
     const view = await show(page('employees'));
     expect(view.getByLabelText('사번 1').getAttribute('aria-readonly')).toBe('true');
@@ -366,7 +373,7 @@ describe('조직·사원 시트 편집', () => {
   });
 
   it('조직·사원 시트에 현재 조직장·근무를 읽기 전용으로 표시한다', async () => {
-    const org = await show(page('organizations', { organizationHeadsById: { 'o-1': { employeeName: '박조직장', eligible: false, approverEligible: false } } }));
+    const org = await show(headsPage({ organizationHeadsById: { 'o-1': { employeeName: '박조직장', eligible: false, approverEligible: false } } }));
     expect(org.container.querySelector('[row-id="row-org"] [col-id="head"]')?.textContent).toBe('박조직장');
     expect(org.container.querySelector('.wl-org-workspace')?.textContent).not.toContain('재지정 필요');
     cleanup();
@@ -670,7 +677,7 @@ describe('조직장·조직도', () => {
 
 describe('조직장 칸 표시', () => {
   it('조직장이 없으면 빈칸으로 두고 미배정 문구를 쓰지 않는다', async () => {
-    const view = await show();
+    const view = await show(headsPage());
     expect(view.container.querySelector('.ag-row [col-id="head"]')?.textContent).toBe('');
     expect(view.container.querySelector('.wl-org-workspace')?.textContent).not.toContain('미배정');
   });
@@ -678,8 +685,13 @@ describe('조직장 칸 표시', () => {
 
 describe('조직도 편집과 선택 조직 상세', () => {
   const panel = { organizationId: 'o-1', heads: organizationHeads, members: [{ id: 'e-1', employeeNo: 'E001', employeeName: '김직원' }], membersHasNext: false };
-  const savedTree = (overrides: Record<string, unknown> = {}) => page('organizations', { selectedOrganizationId: 'o-1', organizationPanel: panel,
+  const treeData = (overrides: Record<string, unknown> = {}) => ({ selectedOrganizationId: 'o-1', organizationPanel: panel,
     organizationSheet: { commandId: 'batch-command', reason: '', rows: [{ ...orgRow, clientRowId: 'o-1' }], latestRows: [organization], errors: [] }, ...overrides });
+  const savedTree = (overrides: Record<string, unknown> = {}) => page('organizations', treeData(overrides));
+  const child = { ...organization, id: 'o-2', code: 'BACK', name: '백엔드팀', parentId: 'o-1' };
+  const twoLevels = { organizationSheet: { commandId: 'batch-command', reason: '',
+    rows: [{ ...orgRow, clientRowId: 'o-1' }, { ...child, version: undefined, clientRowId: 'o-2', expectedVersion: 3, operation: 'UPDATE' }],
+    latestRows: [organization, child], errors: [] } };
   it('하위 조직 추가는 선택 조직 아래에 새 행을 넣고 저장 전 새 상위는 parentClientRowId로 보낸다', async () => {
     const view = await show(savedTree());
     fireEvent.click(view.getByRole('button', { name: '하위 조직 추가' }));
@@ -695,32 +707,69 @@ describe('조직도 편집과 선택 조직 상세', () => {
     fireEvent.click(view.getByRole('button', { name: '비활성화' }));
     expect(postedRows(view)).toEqual([]);
   });
-  it('상위 조직은 상세에서 자기·하위를 빼고 고르며 바꾸면 시트 위치와 저장 값이 바뀐다', async () => {
-    // 다른 행으로 초점이 옮겨 가면 그 조직 상세를 불러온다. 네트워크 대신 응답 없는 요청으로 고정한다.
-    vi.stubGlobal('fetch', vi.fn<typeof fetch>().mockImplementation(() => new Promise(() => {})));
-    const child = { ...organization, id: 'o-2', code: 'BACK', name: '백엔드팀', parentId: 'o-1' };
-    const view = await show(savedTree({ organizationSheet: { commandId: 'batch-command', reason: '',
-      rows: [{ ...orgRow, clientRowId: 'o-1' }, { ...child, version: undefined, clientRowId: 'o-2', expectedVersion: 3, operation: 'UPDATE' }],
-      latestRows: [organization, child], errors: [] } }));
-    const parent = within(view.getByRole('region', { name: '선택 조직 상세' })).getByLabelText('상위 조직') as HTMLSelectElement;
+  it('조직도관리 상세의 상위 조직 후보에서 자기·하위를 빼고 경로와 하위 수를 보여 준다', async () => {
+    const view = await show(savedTree(twoLevels));
+    const detail = view.getByRole('region', { name: '선택 조직 상세' });
+    const parent = within(detail).getByLabelText('상위 조직') as HTMLSelectElement;
     expect(Array.from(parent.options).map(option => option.value)).toEqual(['']);
     expect(view.getByText('개발팀', { selector: '.wl-org-path' })).toBeTruthy();
+    expect(within(detail).queryByRole('tab', { name: '조직장' })).toBeNull();
+  });
+  it('조직관리는 오늘 조직도를 읽기 전용으로 보여 주고 상세에서 조직원·조직장을 관리한다', async () => {
+    const view = await show(headsPage(treeData(twoLevels)));
+    expect(view.getByRole('heading', { name: '조직관리' })).toBeTruthy();
+    expect(view.queryByRole('button', { name: '하위 조직 추가' })).toBeNull();
+    expect(view.queryByRole('button', { name: '저장' })).toBeNull();
+    expect(view.getByRole('link', { name: '조직도관리에서 변경' }).getAttribute('href')).toBe('/admin/organization-chart');
+    expect(view.getByLabelText('조직 이름 1').getAttribute('aria-readonly')).toBe('true');
+    const detail = view.getByRole('region', { name: '선택 조직 상세' });
+    expect(within(detail).queryByRole('combobox', { name: '상위 조직' })).toBeNull();
     expect(view.getByText('하위 조직 1개 · 소속 1명')).toBeTruthy();
     fireEvent.click(view.getByRole('tab', { name: '조직원 1' }));
     expect(view.getByRole('cell', { name: 'E001' })).toBeTruthy();
     expect(view.getByRole('link', { name: '인사정보 일괄관리에서 보기' }).getAttribute('href')).toBe('/admin/employees/bulk-edit?organizationId=o-1');
     fireEvent.click(view.getByRole('tab', { name: '조직장' }));
     expect(view.container.querySelector('.wl-org-detail .wl-head-chart')).toBeTruthy();
-    // 초점을 옮기지 않는 편집(사용 해제)으로 미저장 상태를 만든다. 선택 조직은 그대로다.
-    fireEvent.click(view.getByLabelText('사용 1'));
-    expect(await view.findByText('조직도 시트의 변경을 먼저 저장하거나 취소하세요.')).toBeTruthy();
-    expect(view.queryByRole('button', { name: '조직장 배정' })).toBeNull();
   });
   it('조직장 명령은 조직관리 화면으로 돌아오도록 view를 보낸다', async () => {
-    const view = await show(savedTree());
+    const view = await show(headsPage(treeData()));
     fireEvent.click(view.getByRole('button', { name: '조직장 배정' }));
     const form = view.container.querySelector('form[action="/admin/organization-heads/commands"]') as HTMLFormElement;
     expect(new FormData(form).get('view')).toBe('organizations');
     expect(new FormData(form).get('organizationId')).toBe('o-1');
+  });
+});
+
+describe('조직도관리 이력', () => {
+  const version = (id: string, validFrom: string, status: string, extra: Record<string, unknown> = {}) =>
+    ({ id, name: `${validFrom} 조직도`, validFrom, lastDay: null, status, applyError: null, version: 2, nodeCount: 1, ...extra });
+  function chartPage(selected: ReturnType<typeof version>, editable: boolean) {
+    const base = page();
+    const versions = [version('v-past', '2026-01-01', 'PAST', { lastDay: '2026-06-30' }), version('v-1', '2026-07-01', 'CURRENT'),
+      version('v-next', '2027-01-01', 'FUTURE'), version('v-fail', '2026-10-01', 'PENDING', { applyError: '개발팀에 소속 사원이 있습니다.' })];
+    return { ...base, data: { ...base.data, organizationChart: { ...(base.data.organizationChart as object), versions, selected, editable } } };
+  }
+  it('시작일별 조직도 이력과 상태를 보여 주고 지난 조직도는 조회만 된다', async () => {
+    const view = await show(chartPage(version('v-past', '2026-01-01', 'PAST'), false));
+    const history = view.getByRole('complementary', { name: '조직도 이력' });
+    expect(within(history).getAllByRole('row').slice(1).map(row => row.textContent)).toEqual([
+      '2026-10-01 조직도2026-10-01적용 대기개발팀에 소속 사원이 있습니다.',
+      '2027-01-01 조직도2027-01-01예정', '2026-07-01 조직도2026-07-01적용중', '2026-01-01 조직도2026-01-012026-06-30지난']);
+    expect(within(history).getByRole('link', { name: '2027-01-01 조직도' }).getAttribute('href')).toBe('/admin/organization-chart?versionId=v-next');
+    expect(view.queryByRole('button', { name: '하위 조직 추가' })).toBeNull();
+    expect(view.getByText('지난 조직도는 조회만 할 수 있습니다.')).toBeTruthy();
+    expect(view.queryByText('예정 조직도 삭제')).toBeNull();
+    const create = history.querySelector('form[action="/admin/organization-chart"]') as HTMLFormElement;
+    expect(create.querySelector('input[name="validFrom"]')?.getAttribute('min')).toBe('2026-10-27');
+    expect(Object.keys(Object.fromEntries(new FormData(create)))).toEqual(expect.arrayContaining(['commandId', 'validFrom', 'name', 'reason']));
+  });
+  it('예정 조직도는 편집하고 삭제할 수 있으며 저장은 그 버전으로 보낸다', async () => {
+    const view = await show(chartPage(version('v-next', '2027-01-01', 'FUTURE'), true));
+    expect(view.getByRole('button', { name: '하위 조직 추가' })).toBeTruthy();
+    const form = view.container.querySelector('form[action="/admin/organization-chart/v-next/bulk"]') as HTMLFormElement;
+    expect(new FormData(form).get('expectedVersion')).toBe('2');
+    const remove = view.container.querySelector('form[action="/admin/organization-chart/v-next/delete"]') as HTMLFormElement;
+    expect(new FormData(remove).get('expectedVersion')).toBe('2');
+    expect(view.getByRole('button', { name: '2027-01-01 조직도 삭제' })).toBeTruthy();
   });
 });

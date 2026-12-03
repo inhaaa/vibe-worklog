@@ -24,6 +24,16 @@
 .wl-org-name { flex: 1 1 auto; align-self: center; }
 .wl-org-name[data-active-row] { color: var(--link); }
 
+/* 조직도관리: 왼쪽 이력, 오른쪽 시트(상세는 시트 아래) */
+.wl-org-chart-layout { display: grid; grid-template-columns: minmax(300px, 360px) minmax(0, 1fr); gap: 16px; align-items: start; }
+.wl-org-layout.wl-org-stack { grid-template-columns: minmax(0, 1fr); }
+.wl-org-layout.wl-org-stack .wl-org-detail { position: static; }
+.wl-org-version-table { width: 100%; }
+.wl-org-version-table tr[aria-current] td { background: var(--brand-tint); font-weight: 600; }
+.wl-org-apply-error { display: block; margin-top: 4px; color: var(--danger); font-size: 12px; }
+.wl-org-version-form { margin-top: 12px; }
+.wl-org-version-form > summary { cursor: pointer; font-weight: 600; }
+
 /* 선택 조직 상세 */
 .wl-org-detail { position: sticky; top: 12px; min-width: 0; }
 .wl-org-path { color: var(--g700); word-break: keep-all; }
@@ -37,7 +47,7 @@
 .wl-org-members { width: 100%; }
 
 @media (max-width: 1100px) {
-  .wl-org-layout { grid-template-columns: minmax(0, 1fr); }
+  .wl-org-layout, .wl-org-chart-layout { grid-template-columns: minmax(0, 1fr); }
   .wl-org-detail { position: static; }
 }
 @media (max-width: 599px) {

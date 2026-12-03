@@ -101,6 +101,7 @@ const titles: Record<string, string> = {
   'org/employees': '인사정보 일괄관리',
   'org/employee': '직원 상세',
   'org/organizations': '조직관리',
+  'org/organization-chart': '조직도관리',
   'org/approval-units': '결재 단위',
   'org/jobs': '직무관리',
   'org/legal-entity': '법인관리',

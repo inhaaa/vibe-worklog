@@ -53,6 +53,7 @@ const navigation: NavigationGroup[] = [
   { id: 'organizations', label: '조직관리', children: [
     { id: 'organization', label: '조직', children: [
       item('legal-entity', '법인관리', '/admin/legal-entity', admin, 'org/legal-entity'),
+      item('organization-structure', '조직도관리', '/admin/organization-chart', admin, 'org/organization-chart'),
       item('organizations', '조직관리', '/admin/organizations', admin, 'org/organizations', 'org/organization', 'org/organization-heads'),
       item('jobs', '직무관리', '/admin/jobs', admin, 'org/jobs'),
       item('organization-chart', '조직도', '/company/organizations', ['COMPANY_REPRESENTATIVE'], 'company/organizations'),

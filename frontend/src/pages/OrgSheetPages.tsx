@@ -3,7 +3,7 @@ import type { FormEvent, ReactNode } from 'react';
 import type { PageProps } from '../types';
 import { ErrorNotice, Field, Form, SelectField, TextAreaField, fmtDate, fmtDateTime, FormTable } from '../ui';
 import type { Employee, Organization } from './AdminTypes';
-import { ApprovalUnitsPage, OrganizationWorkspacePage } from './OrganizationWorkspace';
+import { ApprovalUnitsPage, OrganizationChartPage, OrganizationWorkspacePage } from './OrganizationWorkspace';
 import type { OrganizationWorkspaceModel } from './OrganizationWorkspace';
 import { WorklogSheet, sheetColumn, sheetEditorColumn } from '../components/WorklogSheet';
 import { PageHeader } from '../components/PageHeader';
@@ -327,6 +327,7 @@ function CompanyOrganizationsPage({ model: m, pageData }: { model: CompanyOrgani
 export function OrgSheetPages({ page, data, busy }: PageProps): ReactNode {
   const m = data as unknown as SheetPageModel;
   if (page === 'org/organizations') return <OrganizationWorkspacePage model={data as unknown as OrganizationWorkspaceModel} busy={busy} />;
+  if (page === 'org/organization-chart') return <OrganizationChartPage data={data} busy={busy} />;
   if (page === 'org/approval-units') return <ApprovalUnitsPage model={data as unknown as OrganizationWorkspaceModel} busy={busy} />;
   if (page === 'org/employees' && m.employeeSheet) return <SheetPage model={m} busy={busy} />;
   if (page === 'org/organization-heads') return <OrganizationHeadsPage model={data.organizationHeads as OrganizationHeads} error={data.error as string | null | undefined} />;
