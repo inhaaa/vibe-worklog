@@ -49,7 +49,7 @@ class DatabaseFoundationIT {
                 "employee_personal_details", "employee_personal_entry", "employee_personnel",
                 "employment_rule_assessment", "holiday", "holiday_year", "job", "leave_bucket", "leave_bucket_attribution",
                 "leave_exit_settlement", "leave_ledger", "leave_monthly_review", "leave_request_day", "legal_entity",
-                "notification", "org_audit_event", "organization", "organization_head_assignment",
+                "notification", "org_audit_event", "org_chart_node", "org_chart_version", "organization", "organization_head_assignment",
                 "overtime_request_detail", "payroll_handoff", "payroll_handoff_ack", "payroll_handoff_exit", "report_snapshot",
                 "request_approval_step", "request_effect", "request_form", "request_form_version", "role_grant", "schedule_assignment",
                 "schedule_break", "schedule_day", "schedule_template", "schedule_version",

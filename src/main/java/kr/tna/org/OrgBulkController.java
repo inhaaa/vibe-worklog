@@ -42,13 +42,7 @@ public final class OrgBulkController {
     @PostMapping("/admin/organizations/bulk")
     ModelAndView organizations(@AuthenticationPrincipal TnaPrincipal actor, HttpServletRequest request) {
         Context context = context(request);
-        var rows = new ArrayList<OrganizationRow>();
-        for (JsonNode row : rows(request, ORGANIZATION_FIELDS)) {
-            String parentClientRowId = text(row, "parentClientRowId");
-            rows.add(new OrganizationRow(clientId(row), uuid(row, "id"), version(row), operation(row),
-                    text(row, "code"), text(row, "name"), uuid(row, "parentId"), active(row), row.has("approvalUnit") ? text(row, "approvalUnit") : null,
-                    integer(row, "sortOrder"), parentClientRowId.isEmpty() ? null : parentClientRowId));
-        }
+        var rows = organizationRows(request);
         var form = new Form<>(context.commandId(), context.reason(), List.copyOf(rows));
         boolean approvalUnits = APPROVAL_UNITS.equals(context.view());
         try {
@@ -84,6 +78,18 @@ public final class OrgBulkController {
             return failed(page, "employeeSheet", BulkData.employees(form.commandId(), form.reason(),
                     originals, form.rows(), errors(error)), error);
         }
+    }
+
+    /** 조직 행 JSON(`rows`)을 엄격하게 읽는다. 조직도 버전 저장도 같은 형식을 쓴다. */
+    static List<OrganizationRow> organizationRows(HttpServletRequest request) {
+        var rows = new ArrayList<OrganizationRow>();
+        for (JsonNode row : rows(request, ORGANIZATION_FIELDS)) {
+            String parentClientRowId = text(row, "parentClientRowId");
+            rows.add(new OrganizationRow(clientId(row), uuid(row, "id"), version(row), operation(row),
+                    text(row, "code"), text(row, "name"), uuid(row, "parentId"), active(row), row.has("approvalUnit") ? text(row, "approvalUnit") : null,
+                    integer(row, "sortOrder"), parentClientRowId.isEmpty() ? null : parentClientRowId));
+        }
+        return rows;
     }
 
     private static Context context(HttpServletRequest request) {

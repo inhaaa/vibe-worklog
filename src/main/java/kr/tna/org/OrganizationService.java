@@ -10,10 +10,12 @@ import org.springframework.stereotype.Service;
 public final class OrganizationService {
     private final OrganizationAdminMapper organizations;
     private final OrgCommands commands;
+    private final OrgChartService charts;
 
-    public OrganizationService(OrganizationAdminMapper organizations, OrgCommands commands) {
+    public OrganizationService(OrganizationAdminMapper organizations, OrgCommands commands, OrgChartService charts) {
         this.organizations = organizations;
         this.commands = commands;
+        this.charts = charts;
     }
 
     public List<OrgData.Organization> list(TnaPrincipal actor, String query, int page) {
@@ -46,6 +48,7 @@ public final class OrganizationService {
                     var created = new OrgData.Organization(id, code, normalized.name(),
                             normalized.parentId(), normalized.active(), 0, OrgData.approvalUnit(normalized.approvalUnit(), null), 0);
                     organizations.insert(actor.tenantId(), created, actor.accountId(), createdAt);
+                    charts.reflect(actor.tenantId(), actor.accountId());
                     return new OrgCommands.Change(id, null, requireOrganization(actor.tenantId(), id));
                 });
     }
@@ -77,6 +80,7 @@ public final class OrganizationService {
                     if (organizations.update(actor.tenantId(), updated, actor.accountId()) != 1) {
                         throw OrgException.conflict("다른 변경이 반영되었습니다. 최신 내용을 확인해 주세요.");
                     }
+                    charts.reflect(actor.tenantId(), actor.accountId());
                     return new OrgCommands.Change(id, before, requireOrganization(actor.tenantId(), id));
                 });
     }

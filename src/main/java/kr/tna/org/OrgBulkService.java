@@ -30,33 +30,27 @@ public final class OrgBulkService {
     private final PublicDemoIdentityGuard identityGuard;
     private final EmployeeOnboardingMapper onboarding;
     private final AccountProvisioning provisioning;
+    private final OrgChartService charts;
     private final JsonMapper json = JsonMapper.builder().build();
 
     public OrgBulkService(OrgCommands commands, OrganizationAdminMapper organizations, EmployeeAdminMapper employees,
                           PublicDemoIdentityGuard identityGuard, EmployeeOnboardingMapper onboarding,
-                          AccountProvisioning provisioning) {
+                          AccountProvisioning provisioning, OrgChartService charts) {
         this.provisioning = provisioning;
+        this.charts = charts;
         this.commands = commands; this.organizations = organizations; this.employees = employees;
         this.identityGuard = identityGuard;
         this.onboarding = onboarding;
     }
 
     public Result organizations(TnaPrincipal actor, Form<OrganizationRow> form) {
-        String reason = validate(form);
+        String reason = validateForm(form);
         List<OrganizationRow> rows = form.rows().stream().map(row -> new OrganizationRow(row.clientRowId(), row.id(),
                 row.expectedVersion(), row.operation(), text(row, "code", () -> OrganizationCodes.normalize(row.code())),
                 text(row, "name", () -> requiredText(row.name(), 120, "조직 이름")), row.parentId(),
                 row.operation() != Operation.DEACTIVATE && row.active(), row.approvalUnit(), sortOrder(row),
                 row.parentClientRowId())).toList();
-        Set<String> created = rows.stream().filter(row -> row.operation() == Operation.CREATE)
-                .map(OrganizationRow::clientRowId).collect(Collectors.toSet());
-        for (var row : rows) {
-            if (row.parentClientRowId() == null) continue;
-            if (row.parentId() != null) throw issue(row, "parentId", 422, "상위 조직은 하나만 지정해 주세요.");
-            if (row.parentClientRowId().equals(row.clientRowId()) || !created.contains(row.parentClientRowId())) {
-                throw issue(row, "parentId", 422, "같은 저장의 신규 조직만 상위 조직으로 지정할 수 있습니다.");
-            }
-        }
+        checkParentReferences(rows);
         String action = "ORGANIZATION_BULK";
         return commands.executeBatch(actor, form.commandId(), action, "ORGANIZATION",
                 fingerprint(action, reason, json.writeValueAsString(rows)), reason, () -> {
@@ -98,12 +92,26 @@ public final class OrgBulkService {
                                 current.parentId(), current.active(), old.version(), current.approvalUnit(), current.sortOrder()), actor.accountId()));
                         changes.add(new BulkData.Change(changed.get(key).clientRowId(), current.id(), current.version(), old, current));
                     }
+                    charts.reflect(actor.tenantId(), actor.accountId());
                     return changes;
                 });
     }
 
+    /** {@code parentClientRowId}는 같은 요청의 다른 CREATE 행만 가리킬 수 있다. */
+    static void checkParentReferences(List<OrganizationRow> rows) {
+        Set<String> created = rows.stream().filter(row -> row.operation() == Operation.CREATE)
+                .map(OrganizationRow::clientRowId).collect(Collectors.toSet());
+        for (var row : rows) {
+            if (row.parentClientRowId() == null) continue;
+            if (row.parentId() != null) throw issue(row, "parentId", 422, "상위 조직은 하나만 지정해 주세요.");
+            if (row.parentClientRowId().equals(row.clientRowId()) || !created.contains(row.parentClientRowId())) {
+                throw issue(row, "parentId", 422, "같은 저장의 신규 조직만 상위 조직으로 지정할 수 있습니다.");
+            }
+        }
+    }
+
     public Result employees(TnaPrincipal actor, Form<EmployeeRow> form) {
-        String reason = validate(form);
+        String reason = validateForm(form);
         List<EmployeeRow> rows = form.rows().stream().map(row -> {
             identityGuard.requireMutable(actor, row.id());
             String number = row.operation() == Operation.CREATE && (row.employeeNo() == null || row.employeeNo().isBlank())
@@ -255,7 +263,7 @@ public final class OrgBulkService {
         }
     }
 
-    private static Integer sortOrder(OrganizationRow row) {
+    static Integer sortOrder(OrganizationRow row) {
         if (row.sortOrder() != null && (row.sortOrder() < 0 || row.sortOrder() > 999_999)) {
             throw issue(row, "sortOrder", 422, "순서는 0~999999 사이의 정수로 입력해 주세요.");
         }
@@ -268,7 +276,7 @@ public final class OrgBulkService {
         return depth;
     }
 
-    private <R extends Row> String validate(Form<R> form) {
+    static <R extends Row> String validateForm(Form<R> form) {
         if (form == null || form.commandId() == null) throw new BulkException(422, "명령 식별자가 필요합니다.", "", "commandId");
         String reason;
         try { reason = requiredText(form.reason(), 500, "변경 사유"); }
@@ -298,7 +306,7 @@ public final class OrgBulkService {
         return before.active() != after.active() || !before.joinedOn().equals(after.joinedOn()) || !Objects.equals(before.leftOn(), after.leftOn());
     }
     private static <R extends Row> R first(List<R> rows) { return rows.getFirst(); }
-    private static <T> T text(Row row, String field, Supplier<T> action) {
+    static <T> T text(Row row, String field, Supplier<T> action) {
         try { return action.get(); }
         catch (OrgException error) { throw issue(row, field, error.status(), error.getMessage()); }
     }
