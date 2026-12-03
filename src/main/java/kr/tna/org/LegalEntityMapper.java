@@ -1,5 +1,7 @@
 package kr.tna.org;
 
+import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Mapper;
@@ -16,6 +18,27 @@ public interface LegalEntityMapper {
             FROM tna.legal_entity WHERE tenant_id = #{tenantId}
             """)
     Entity find(@Param("tenantId") UUID tenantId);
+
+    public record HistoryEntry(UUID id, Instant occurredAt, String type, String name, String businessNumber,
+                               String representativeName, String actorName, String reason) { }
+
+    @Select("""
+            SELECT a.id, a.occurred_at,
+                CASE WHEN a.before_state = 'null'::jsonb THEN 'REGISTERED' ELSE 'UPDATED' END AS type,
+                a.after_state ->> 'name' AS name,
+                a.after_state ->> 'businessNumber' AS business_number,
+                a.after_state ->> 'representativeName' AS representative_name,
+                e.display_name AS actor_name, a.reason
+            FROM tna.org_audit_event a
+            LEFT JOIN tna.tenant_account account ON account.tenant_id = a.tenant_id AND account.id = a.actor_account_id
+            LEFT JOIN tna.employee e ON e.tenant_id = account.tenant_id AND e.id = account.employee_id
+            WHERE a.tenant_id = #{tenantId} AND a.action = 'LEGAL_ENTITY_SAVE'
+                AND a.target_kind = 'LEGAL_ENTITY' AND a.target_id = #{tenantId}
+            ORDER BY a.occurred_at DESC, (a.after_state -> 'version') DESC NULLS LAST, a.id DESC
+            LIMIT #{limit} OFFSET #{offset}
+            """)
+    List<HistoryEntry> history(@Param("tenantId") UUID tenantId, @Param("limit") int limit,
+                               @Param("offset") long offset);
 
     @Insert("""
             INSERT INTO tna.legal_entity (tenant_id, name, business_number, representative_name, created_by, updated_by)

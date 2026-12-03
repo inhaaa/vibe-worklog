@@ -362,7 +362,7 @@ function Content(props: PageProps) {
       <OrgSheetPages {...props} />
       {props.page === 'org/onboarding' && <OnboardingPage data={props.data} />}
       {props.page === 'org/employee-import' && <EmployeeImportPage model={props.data.employeeImport as EmployeeImportModel} csrf={props.csrf} />}
-      {props.page === 'org/legal-entity' && <LegalEntityPage data={props.data} />}
+      {props.page === 'org/legal-entity' && <LegalEntityPage data={props.data} busy={props.busy} />}
       {props.page === 'clock/holidays' && <HolidayPage model={props.data.holidays as HolidayModel} csrf={props.csrf} />}
       <ApprovalRoutePages {...props} />
       {props.page === 'notification/list' && <NotificationsPage rows={(props.data.notifications ?? []) as NotificationRow[]} unreadCount={Number(props.data.workspaceNotifications ?? 0)} />}

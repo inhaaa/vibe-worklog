@@ -8,6 +8,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -60,6 +61,9 @@ class LegalEntityWebIT {
                 .andExpect(ReactPageAssertions.data("/legalEntity/expectedVersion", null))
                 .andExpect(ReactPageAssertions.data("/legalEntity/latest", null))
                 .andExpect(ReactPageAssertions.data("/legalEntity/reason", ""))
+                .andExpect(ReactPageAssertions.data("/legalEntity/history/rows", List.of()))
+                .andExpect(ReactPageAssertions.data("/legalEntity/history/page", 1))
+                .andExpect(ReactPageAssertions.data("/legalEntity/history/hasNext", false))
                 .andExpect(ReactPageAssertions.data("/legalEntity/saved", false))
                 .andExpect(ReactPageAssertions.dataPresent("/legalEntity/commandId"));
         mvc.perform(save(admin, null, "합성 주식회사", "123-45-67890", "합성 대표", "법인 최초 등록"))
@@ -88,6 +92,24 @@ class LegalEntityWebIT {
         assertNull(row.get("business_number"));
         assertNull(row.get("representative_name"));
         assertEquals(1L, row.get("version"));
+        mvc.perform(as(get("/admin/legal-entity"), admin).accept(PAGE))
+                .andExpect(status().isOk())
+                .andExpect(ReactPageAssertions.data("/legalEntity/history/rows/0/type", "UPDATED"))
+                .andExpect(ReactPageAssertions.data("/legalEntity/history/rows/0/name", "합성 홀딩스"))
+                .andExpect(ReactPageAssertions.data("/legalEntity/history/rows/0/businessNumber", null))
+                .andExpect(ReactPageAssertions.data("/legalEntity/history/rows/0/actorName", "합성 ADMIN"))
+                .andExpect(ReactPageAssertions.data("/legalEntity/history/rows/0/reason", "법인명 변경"))
+                .andExpect(ReactPageAssertions.data("/legalEntity/history/rows/1/type", "REGISTERED"))
+                .andExpect(ReactPageAssertions.data("/legalEntity/history/rows/1/name", "합성 주식회사"))
+                .andExpect(ReactPageAssertions.data("/legalEntity/history/rows/1/businessNumber", "123-45-67890"))
+                .andExpect(ReactPageAssertions.data("/legalEntity/history/rows/1/representativeName", "합성 대표"))
+                .andExpect(result -> {
+                    var rows = ReactPageAssertions.envelope(result).at("/data/legalEntity/history/rows");
+                    assertEquals(2, rows.size());
+                    assertFalse(Instant.parse(rows.get(0).get("occurredAt").asString())
+                            .isBefore(Instant.parse(rows.get(1).get("occurredAt").asString())));
+                    assertNotEquals(rows.get(0).get("id"), rows.get(1).get("id"));
+                });
     }
 
     @Test
@@ -106,7 +128,8 @@ class LegalEntityWebIT {
                     .andExpect(ReactPageAssertions.data("/legalEntity/reason", "늦은 변경"))
                     .andExpect(ReactPageAssertions.data("/legalEntity/expectedVersion", stale == null ? null : stale.intValue()))
                     .andExpect(ReactPageAssertions.data("/legalEntity/latest/name", "최신 법인"))
-                    .andExpect(ReactPageAssertions.data("/legalEntity/latest/version", 1));
+                    .andExpect(ReactPageAssertions.data("/legalEntity/latest/version", 1))
+                    .andExpect(ReactPageAssertions.data("/legalEntity/history/rows/0/name", "최신 법인"));
         }
         assertEquals("최신 법인", stored(admin.tenantId()).get("name"));
     }
@@ -135,7 +158,8 @@ class LegalEntityWebIT {
         mvc.perform(as(get("/admin/legal-entity"), other).accept(PAGE))
                 .andExpect(status().isOk())
                 .andExpect(ReactPageAssertions.data("/legalEntity/latest", null))
-                .andExpect(ReactPageAssertions.data("/legalEntity/expectedVersion", null));
+                .andExpect(ReactPageAssertions.data("/legalEntity/expectedVersion", null))
+                .andExpect(ReactPageAssertions.data("/legalEntity/history/rows", List.of()));
         mvc.perform(save(other, null, "B 주식회사", "", "", "법인 최초 등록")).andExpect(status().isSeeOther());
         assertEquals("A 주식회사", stored(admin.tenantId()).get("name"));
         assertEquals("B 주식회사", stored(other.tenantId()).get("name"));
@@ -157,6 +181,33 @@ class LegalEntityWebIT {
         assertEquals(Map.of("action", "LEGAL_ENTITY_SAVE", "target_kind", "LEGAL_ENTITY", "target_id", admin.tenantId(),
                 "reason", "법인 최초 등록", "business_number", "123-45-67890"), audits.getFirst());
         assertEquals(0L, stored(admin.tenantId()).get("version"));
+        mvc.perform(as(get("/admin/legal-entity"), admin).accept(PAGE))
+                .andExpect(status().isOk())
+                .andExpect(result -> assertEquals(1,
+                        ReactPageAssertions.envelope(result).at("/data/legalEntity/history/rows").size()));
+    }
+
+    @Test
+    void legalHistoryPagesActualSavedChangesWithoutInventingOlderRows() throws Exception {
+        mvc.perform(save(admin, null, "합성 법인 0", "", "", "최초 등록")).andExpect(status().isSeeOther());
+        for (long version = 0; version < 25; version++) {
+            mvc.perform(save(admin, version, "합성 법인 " + (version + 1), "", "", "변경 " + (version + 1)))
+                    .andExpect(status().isSeeOther());
+        }
+
+        mvc.perform(as(get("/admin/legal-entity"), admin).accept(PAGE).param("historyPage", "1"))
+                .andExpect(status().isOk())
+                .andExpect(ReactPageAssertions.data("/legalEntity/history/hasNext", true))
+                .andExpect(ReactPageAssertions.data("/legalEntity/history/rows/0/name", "합성 법인 25"))
+                .andExpect(result -> assertEquals(25,
+                        ReactPageAssertions.envelope(result).at("/data/legalEntity/history/rows").size()));
+        mvc.perform(as(get("/admin/legal-entity"), admin).accept(PAGE).param("historyPage", "2"))
+                .andExpect(status().isOk())
+                .andExpect(ReactPageAssertions.data("/legalEntity/history/page", 2))
+                .andExpect(ReactPageAssertions.data("/legalEntity/history/hasNext", false))
+                .andExpect(ReactPageAssertions.data("/legalEntity/history/rows/0/name", "합성 법인 0"))
+                .andExpect(result -> assertEquals(1,
+                        ReactPageAssertions.envelope(result).at("/data/legalEntity/history/rows").size()));
     }
 
     @Test

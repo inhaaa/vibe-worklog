@@ -24,11 +24,13 @@ public class LegalEntityController {
     }
 
     @GetMapping(PATH)
-    ModelAndView legalEntity(@AuthenticationPrincipal TnaPrincipal actor, @RequestParam(defaultValue = "false") boolean saved) {
-        var latest = entities.latest(actor);
-        return page(latest == null ? new View(null, null, null, "", UUID.randomUUID(), null, null, saved)
+    ModelAndView legalEntity(@AuthenticationPrincipal TnaPrincipal actor, @RequestParam(defaultValue = "false") boolean saved,
+            @RequestParam(defaultValue = "1") int historyPage) {
+        var state = entities.snapshot(actor, historyPage);
+        var latest = state.latest();
+        return page(latest == null ? new View(null, null, null, "", UUID.randomUUID(), null, null, saved, state.history())
                 : new View(latest.name(), latest.businessNumber(), latest.representativeName(), "", UUID.randomUUID(),
-                        latest.version(), latest, saved));
+                        latest.version(), latest, saved, state.history()));
     }
 
     @PostMapping(PATH)
@@ -39,8 +41,9 @@ public class LegalEntityController {
             entities.save(actor, form);
         } catch (OrgException exception) {
             if (exception.status() != 409 && exception.status() != 422) throw exception;
+            var state = entities.snapshot(actor, 1);
             var view = page(new View(form.name(), form.businessNumber(), form.representativeName(), form.reason(),
-                    form.commandId(), form.expectedVersion(), entities.latest(actor), false))
+                    form.commandId(), form.expectedVersion(), state.latest(), false, state.history()))
                     .addObject("error", exception.getMessage());
             view.setStatus(HttpStatusCode.valueOf(exception.status()));
             return view;
@@ -56,5 +59,6 @@ public class LegalEntityController {
 
     /** Form values beside the latest stored entity; a conflict keeps the submitted input and version. */
     public record View(String name, String businessNumber, String representativeName, String reason, UUID commandId,
-                       Long expectedVersion, LegalEntityMapper.Entity latest, boolean saved) { }
+                       Long expectedVersion, LegalEntityMapper.Entity latest, boolean saved,
+                       LegalEntityService.HistoryPage history) { }
 }

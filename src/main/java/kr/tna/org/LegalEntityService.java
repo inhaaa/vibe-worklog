@@ -1,5 +1,6 @@
 package kr.tna.org;
 
+import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import kr.tna.common.auth.TnaPrincipal;
@@ -9,6 +10,7 @@ import org.springframework.stereotype.Service;
 @Service
 public final class LegalEntityService {
     private static final String ACTION = "LEGAL_ENTITY_SAVE";
+    private static final int HISTORY_PAGE_SIZE = 25;
     private final LegalEntityMapper entities;
     private final OrgCommands commands;
 
@@ -17,9 +19,22 @@ public final class LegalEntityService {
         this.commands = commands;
     }
 
-    public LegalEntityMapper.Entity latest(TnaPrincipal actor) {
-        return commands.read(actor, () -> entities.find(actor.tenantId()));
+    public Snapshot snapshot(TnaPrincipal actor, int historyPage) {
+        int page = Math.max(1, historyPage);
+        long offset = (page - 1L) * HISTORY_PAGE_SIZE;
+        return commands.readShared(actor, () -> {
+            UUID tenant = actor.tenantId();
+            var latest = entities.find(tenant);
+            var rows = entities.history(tenant, HISTORY_PAGE_SIZE + 1, offset);
+            boolean hasNext = rows.size() > HISTORY_PAGE_SIZE;
+            return new Snapshot(latest, new HistoryPage(
+                    List.copyOf(rows.subList(0, Math.min(rows.size(), HISTORY_PAGE_SIZE))), page, hasNext));
+        });
     }
+
+    public record Snapshot(LegalEntityMapper.Entity latest, HistoryPage history) { }
+
+    public record HistoryPage(List<LegalEntityMapper.HistoryEntry> rows, int page, boolean hasNext) { }
 
     public void save(TnaPrincipal actor, Form form) {
         String name = OrgCommands.requiredText(form.name(), 120, "법인명");
