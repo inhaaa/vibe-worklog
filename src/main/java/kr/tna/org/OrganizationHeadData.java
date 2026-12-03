@@ -22,6 +22,16 @@ public final class OrganizationHeadData {
         boolean endsToday() { return Boolean.TRUE.equals(endToday); }
     }
 
+    /** One changed row of the organization head sheet. {@code lastDay} null takes the latest day the schedule allows. */
+    public record HeadSheetRow(String clientRowId, UUID id, BulkData.Operation operation, UUID employeeId,
+            LocalDate validFrom, LocalDate lastDay) { }
+
+    public record HeadSheetForm(UUID commandId, UUID organizationId, Long expectedVersion, String reason, List<HeadSheetRow> rows) { }
+
+    /** Submitted head sheet kept on a 409/422 page so the administrator can fix the reported rows. */
+    public record HeadSheetDraft(UUID organizationId, UUID commandId, String reason, List<HeadSheetRow> rows,
+            List<BulkData.FieldError> errors) { }
+
     public record HeadPeriod(UUID employeeId, String employeeName, LocalDate validFrom, LocalDate lastDay) { }
 
     public record Vacancy(LocalDate from, LocalDate through) { }
