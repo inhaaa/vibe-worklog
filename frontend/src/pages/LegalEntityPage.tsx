@@ -16,7 +16,7 @@ export function LegalEntityPage({ data }: { data: Record<string, unknown> }) {
   const [command, setCommand] = useState(m.commandId);
   // 다른 담당자가 먼저 저장했으면 최신값을 확인한 뒤에만 같은 입력으로 다시 저장한다.
   const conflict = latest !== null && version !== latest.version;
-  return <>
+  return <section className="wl-legal-management">
     <PageHeader title="법인관리" help="회사의 대표 법인 정보를 등록합니다." />
     <ErrorNotice message={data.error as string | undefined} />
     {m.saved && <p className="notice" role="status">법인 정보를 저장했습니다.</p>}
@@ -43,5 +43,5 @@ export function LegalEntityPage({ data }: { data: Record<string, unknown> }) {
         </FormTable>
       </Form>
     </section>
-  </>;
+  </section>;
 }

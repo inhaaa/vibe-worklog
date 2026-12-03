@@ -266,7 +266,7 @@ export function OrganizationWorkspacePage({ model, busy = false, chart }: { mode
           <ul>{conflicts.map(row => <li key={row.key}>최신 <strong>{latest.get(row.id!)!.name}</strong> · 편집 <span>{row.name}</span></li>)}</ul>
           <button type="button" className="t-btn" onClick={confirmLatest}>최신값 확인 후 편집 유지</button>
         </section>}
-        <WorklogSheet ref={sheet} label="조직 편집 시트" title="조직도" count={rows.length} rows={shown} columns={columns}
+        <WorklogSheet compact ref={sheet} label="조직 편집 시트" title="조직도" count={rows.length} rows={shown} columns={columns}
           getRowId={row => row.key} find={false} onFocusRow={row => setActiveKey(row.key)}
           selectedIds={editable ? selected : undefined} onSelectionChange={editable ? setSelected : undefined}
           selectionLabel={(_row, index) => `${index + 1}행 선택`}
@@ -467,36 +467,59 @@ export function OrganizationChartPage({ data, busy = false }: { data: Record<str
   const m = data.organizationChart as ChartModel;
   const error = data.error as string | undefined;
   const [deleteCommand] = useState(() => crypto.randomUUID());
+  const [createDisclosure, setCreateDisclosure] = useState<{ commandId: string; open: boolean }>();
+  const createFormId = useId();
+  const createStartId = useId();
+  const createCommandId = m.createForm.commandId;
   const createFailed = Boolean(error) && Boolean(m.createForm.validFrom || m.createForm.reason);
+  const createOpen = createDisclosure?.commandId === createCommandId
+    ? createDisclosure.open
+    : createFailed || !m.versions.length;
+
+  useEffect(() => {
+    if (createDisclosure?.open && createDisclosure.commandId === createCommandId) {
+      document.getElementById(createStartId)?.focus();
+    }
+  }, [createDisclosure, createCommandId, createStartId]);
+
   const selected = m.selected;
   const aside = <aside className="wl-section wl-org-versions" aria-label="조직도 이력">
-    <SectionHeader title="조직도 이력" count={m.versions.length} />
-    <table className="t-table wl-org-version-table">
-      <thead><tr><th scope="col">조직도명</th><th scope="col">시작일</th><th scope="col">종료일</th><th scope="col">상태</th></tr></thead>
-      <tbody>{[...m.versions].reverse().map(version => {
-        const [label, color] = versionStatus[version.status];
-        return <tr key={version.id} aria-current={version.id === selected?.id ? 'true' : undefined}>
-          <td><a href={`/admin/organization-chart?versionId=${version.id}`}>{version.name}</a></td>
-          <td>{version.validFrom}</td><td>{version.lastDay ?? ''}</td>
-          <td><span className={`t-tag ${color}`}>{label}</span>{version.applyError && <small className="wl-org-apply-error">{version.applyError}</small>}</td>
-        </tr>;
-      })}</tbody>
-    </table>
-    {!m.versions.length && <p className="hint">아직 조직도가 없습니다. 새 조직도를 만드세요.</p>}
-    <details className="wl-org-version-form" open={createFailed || !m.versions.length || undefined}>
-      <summary>새 조직도</summary>
+    <SectionHeader title="조직도 이력" count={m.versions.length} actions={
+      <button type="button" className="t-btn wl-org-version-create" aria-expanded={createOpen} aria-controls={createFormId}
+        disabled={busy} onClick={() => setCreateDisclosure({ commandId: createCommandId, open: !createOpen })}>
+        <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false">
+          <path d="M8 3v10M3 8h10" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+        </svg>
+        새 조직도
+      </button>
+    } />
+    <div id={createFormId} className="wl-org-version-form" hidden={!createOpen}>
       {createFailed && <ErrorNotice message={error} />}
-      <Form action="/admin/organization-chart" className="wl-form">
-        <input type="hidden" name="commandId" value={m.createForm.commandId} />
+      <Form key={createCommandId} action="/admin/organization-chart" className="wl-form">
+        <input type="hidden" name="commandId" value={createCommandId} />
         <FormTable>
-          <Field label="시작일" name="validFrom" type="date" min={m.today} value={m.createForm.validFrom ?? ''} required />
+          <Field id={createStartId} label="시작일" name="validFrom" type="date" min={m.today} value={m.createForm.validFrom ?? ''} required />
           <Field label="조직도명" name="name" value={m.createForm.name} maxLength={120} placeholder="비우면 '시작일 조직도'" />
           <TextAreaField label="변경 사유" name="reason" value={m.createForm.reason} rows={2} maxLength={500} required />
         </FormTable>
         <p className="hint">시작일 직전 조직도를 복사해 만듭니다. 시작일이 오늘이면 바로 적용됩니다.</p>
         <div className="wl-form-actions"><button className="t-btn" type="submit" disabled={busy}>만들기</button></div>
       </Form>
-    </details>
+    </div>
+    <div className="wl-org-version-list" role="region" aria-label="조직도 이력 표" tabIndex={0}>
+      <table className="t-table wl-org-version-table">
+        <thead><tr><th scope="col">조직도명</th><th scope="col">시작일</th><th scope="col">종료일</th><th scope="col">상태</th></tr></thead>
+        <tbody>{[...m.versions].reverse().map(version => {
+          const [label, color] = versionStatus[version.status];
+          return <tr key={version.id} aria-current={version.id === selected?.id ? 'true' : undefined}>
+            <td><a href={`/admin/organization-chart?versionId=${version.id}`}>{version.name}</a></td>
+            <td>{version.validFrom}</td><td>{version.lastDay ?? ''}</td>
+            <td><span className={`t-tag ${color}`}>{label}</span>{version.applyError && <small className="wl-org-apply-error">{version.applyError}</small>}</td>
+          </tr>;
+        })}</tbody>
+      </table>
+    </div>
+    {!m.versions.length && <p className="hint">아직 조직도가 없습니다. 새 조직도를 만드세요.</p>}
     {selected?.status === 'FUTURE' && <details className="wl-org-version-form">
       <summary>예정 조직도 삭제</summary>
       <Form action={`/admin/organization-chart/${selected.id}/delete`} className="wl-form">

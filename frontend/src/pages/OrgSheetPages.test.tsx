@@ -766,6 +766,22 @@ describe('조직도관리 이력', () => {
     expect(create.querySelector('input[name="validFrom"]')?.getAttribute('min')).toBe('2026-10-27');
     expect(Object.keys(Object.fromEntries(new FormData(create)))).toEqual(expect.arrayContaining(['commandId', 'validFrom', 'name', 'reason']));
   });
+  it('이력 머리에서 새 조직도 버튼으로 입력을 열고 닫는다', async () => {
+    const view = await show(chartPage(version('v-past', '2026-01-01', 'PAST'), false));
+    const history = within(view.getByRole('complementary', { name: '조직도 이력' }));
+    const add = history.getByRole('button', { name: '새 조직도' });
+    expect(add.getAttribute('aria-expanded')).toBe('false');
+    expect(history.queryByRole('button', { name: '만들기' })).toBeNull();
+
+    fireEvent.click(add);
+    expect(add.getAttribute('aria-expanded')).toBe('true');
+    expect(history.getByRole('button', { name: '만들기' })).toBeTruthy();
+    expect(document.activeElement).toBe(history.getByLabelText('시작일'));
+
+    fireEvent.click(add);
+    expect(add.getAttribute('aria-expanded')).toBe('false');
+    expect(history.queryByRole('button', { name: '만들기' })).toBeNull();
+  });
   it('예정 조직도는 편집하고 삭제할 수 있으며 저장은 그 버전으로 보낸다', async () => {
     const view = await show(chartPage(version('v-next', '2027-01-01', 'FUTURE'), true));
     expect(view.getByRole('button', { name: '하위 조직 추가' })).toBeTruthy();

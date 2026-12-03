@@ -45,6 +45,12 @@
   width: 100%; min-width: 0; overflow: hidden; line-height: normal;
 }
 .w-sheet-grid .ag-root-wrapper { border: 0; border-top: 2px solid var(--g800); border-bottom: 1px solid var(--g200); border-radius: 0; }
+.w-sheet-grid-compact.ag-theme-quartz {
+  --ag-font-size: 12.5px;
+  --ag-cell-horizontal-padding: 8px;
+  --ag-auto-height-min-body-height: 60px;
+}
+.w-sheet-grid-compact .ag-root-wrapper { border-top-width: 1px; }
 .t-sheet-compact .w-sheet-grid.ag-theme-quartz {
   --ag-auto-height-min-body-height: 52px;
   --ag-cell-horizontal-padding: 10px;

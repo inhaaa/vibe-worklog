@@ -143,6 +143,8 @@ interface Props<T> {
   getRowId: (row: T) => string;
   /** 기본 38px, 600px 미만 44px. */
   rowHeight?: number;
+  /** 업무 표의 데스크톱 행과 헤더를 줄이고 터치 행은 크게 유지한다. */
+  compact?: boolean;
   selectedIds?: ReadonlySet<string>;
   onSelectionChange?: (selected: Set<string>) => void;
   selectionLabel?: (row: T, index: number) => string;
@@ -177,7 +179,7 @@ const localeText = {
   ariaColumn: '열', ariaRow: '행', ariaFilterColumn: '열 필터', ariaColumnSelectAll: '전체 선택',
 };
 
-export function WorklogSheet<T>({ label, title, count, actions, pagination, rows, columns, getRowId, rowHeight,
+export function WorklogSheet<T>({ label, title, count, actions, pagination, rows, columns, getRowId, rowHeight, compact = false,
   selectedIds, onSelectionChange, selectionLabel, isRowSelectable, changedIds, errors = [],
   emptyMessage = '조회된 항목이 없습니다.', scope = 'page', find = true, onFocusRow, ref,
 }: Props<T>) {
@@ -190,14 +192,27 @@ export function WorklogSheet<T>({ label, title, count, actions, pagination, rows
   const [query, setQuery] = useState('');
   const [validationErrors, setValidationErrors] = useState<SheetFieldError[]>([]);
   const [narrowViewport, setNarrowViewport] = useState(() => typeof window !== 'undefined' && window.innerWidth < 600);
+  const [coarsePointer, setCoarsePointer] = useState(() => compact && typeof window !== 'undefined' && Boolean(window.matchMedia?.('(pointer: coarse)').matches));
   useEffect(() => {
     const resize = () => setNarrowViewport(window.innerWidth < 600);
     window.addEventListener('resize', resize);
     return () => window.removeEventListener('resize', resize);
   }, []);
-  const height = rowHeight ?? (narrowViewport ? 44 : 38);
-  // 머리 37 + 윗·아랫선 3 + 가로 스크롤 16. 이 안에 들어오면 내용 높이에 맞추고(스크롤 막대는 필요할 때만), 넘치면 480px에서 스크롤한다.
-  const autoHeight = rows.length * height + 56 <= 480;
+  useEffect(() => {
+    if (!compact) return;
+    const pointer = window.matchMedia?.('(pointer: coarse)');
+    if (!pointer) return;
+    const updatePointer = () => setCoarsePointer(pointer.matches);
+    updatePointer();
+    pointer.addEventListener('change', updatePointer);
+    return () => pointer.removeEventListener('change', updatePointer);
+  }, [compact]);
+  const useTouchRows = narrowViewport || (compact && coarsePointer);
+  const compactDesktop = compact && !useTouchRows;
+  const height = rowHeight ?? (useTouchRows ? 44 : compact ? 30 : 38);
+  const headerHeight = compactDesktop ? 30 : 36;
+  // 머리와 테두리, 가로 스크롤 여유를 포함해 480px을 넘으면 그리드 안에서 스크롤한다.
+  const autoHeight = rows.length * height + headerHeight + 20 <= 480;
   const viewportColumns = columns.map(column => ({ ...column, wrapText: false, autoHeight: false,
     ...(narrowViewport ? { pinned: null, wrapHeaderText: true, autoHeaderHeight: true } : {}),
   }));
@@ -336,7 +351,7 @@ export function WorklogSheet<T>({ label, title, count, actions, pagination, rows
       {changedIds && changedIds.size > 0 && <span className="w-sheet-pending">저장 전 변경 {changedIds.size}건</span>}
       {actions}
     </>} />
-    <div className="ag-theme-quartz w-sheet-grid" style={autoHeight ? undefined : { height: 480 }}>
+    <div className={`ag-theme-quartz w-sheet-grid${compactDesktop ? ' w-sheet-grid-compact' : ''}`} style={autoHeight ? undefined : { height: 480 }}>
       <SheetEditorFields.Provider value={editorFields}>
       <AgGridReact<T> theme="legacy" rowData={rows} columnDefs={[...selection, ...viewportColumns]}
         defaultColDef={{ ...defaults, headerClass: (params: HeaderClassParams<T>) => headerAlignment(params), cellClassRules: {
@@ -348,7 +363,7 @@ export function WorklogSheet<T>({ label, title, count, actions, pagination, rows
             return operation !== 'CREATE' && operation !== 'DEACTIVATE' && Boolean(fieldFor(params.colDef, params.data, params.context)?.changed);
           },
           'w-sheet-cell-error': params => Boolean(params.data && (params.context as SheetContext<T>).errors.some(error => error.clientRowId === getRowId(params.data!) && error.field === params.column.getColId())),
-        } }} context={context} getRowId={stableRowId} rowHeight={height} headerHeight={36} domLayout={autoHeight ? 'autoHeight' : 'normal'}
+        } }} context={context} getRowId={stableRowId} rowHeight={height} headerHeight={headerHeight} domLayout={autoHeight ? 'autoHeight' : 'normal'}
         rowSelection={selectedIds ? { mode: 'multiRow', checkboxes: false, headerCheckbox: false, enableClickSelection: false,
           isRowSelectable: node => Boolean(node.data && (!isRowSelectable || isRowSelectable(node.data))),
         } : undefined}

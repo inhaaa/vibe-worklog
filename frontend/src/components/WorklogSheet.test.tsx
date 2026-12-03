@@ -40,6 +40,19 @@ describe('WorklogSheet 공통 업무 그리드', () => {
     });
   });
 
+  it('간격을 줄인 시트는 데스크톱 행과 헤더를 줄이고 좁은 화면에서는 행 높이를 유지한다', async () => {
+    resizeViewport(1280);
+    const view = render(<WorklogSheet compact label="촘촘한 시트" rows={rows} columns={columns} getRowId={row => row.id} />);
+    await view.findByRole('grid', { name: '촘촘한 시트' });
+    const row = view.container.querySelector<HTMLElement>('[row-id="a"]');
+    const header = view.container.querySelector<HTMLElement>('.ag-header-row');
+    expect(row?.style.height).toBe('30px');
+    expect(header?.style.height).toBe('30px');
+
+    resizeViewport(390);
+    await waitFor(() => expect(row?.style.height).toBe('44px'));
+  });
+
   it('값이 바뀌면 이전 정렬을 지우고 새 값으로 다시 정렬한다', async () => {
     const props = { label: '정렬 갱신', getRowId: (row: Row) => row.id, columns: [{ field: 'name' as const, headerName: '이름' }] };
     const view = render(<WorklogSheet {...props} rows={[{ id: 'a', name: '09:00' }]} />);

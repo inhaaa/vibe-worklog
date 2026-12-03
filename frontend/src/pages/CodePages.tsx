@@ -58,7 +58,7 @@ const commonFields: Field[] = [
   { key: 'active', label: '사용', kind: 'check' },
 ];
 const jobFields: Field[] = [
-  { key: 'code', label: '직무코드', max: 40, required: true },
+  { key: 'code', label: '직무 코드', max: 40, required: true },
   { key: 'name', label: '직무명', max: 120, required: true },
   { key: 'sortOrder', label: '순서', kind: 'number', required: true },
   { key: 'active', label: '사용', kind: 'check' },
@@ -236,6 +236,7 @@ function CodeSheet({ title, heading, action, model, fields, context, today, grou
       width: field.kind === 'check' || field.kind === 'number' ? 110 : undefined,
       filter: field.kind === 'number' ? 'agNumberColumnFilter' : 'agTextColumnFilter',
       cellClass: field.kind === 'number' ? 'w-sheet-number' : field.kind === 'check' ? 'w-sheet-center' : undefined,
+      ...(job && field.key === 'code' ? { minWidth: 140, width: 176, flex: 0, cellClass: 'wl-job-code' } : {}),
       valueGetter: ({ data }) => data ? field.kind === 'number' ? data[field.key] : display(data[field.key], field) : '',
       };
       return field.kind === 'check'
@@ -258,7 +259,7 @@ function CodeSheet({ title, heading, action, model, fields, context, today, grou
         <p>{error ?? '입력을 확인하세요. 편집 내용은 보존되어 있습니다.'}</p>
         {errors.filter(item => !fields.some(field => field.key === item.field)).map((item, index) => <p key={index}>{item.message}</p>)}
       </div>}
-      <WorklogSheet ref={sheet} label={`${title} 편집 시트`} title={heading ?? title} rows={rows} columns={columns} getRowId={row => row.clientRowId}
+      <WorklogSheet ref={sheet} compact={job} label={`${title} 편집 시트`} title={heading ?? title} rows={rows} columns={columns} getRowId={row => row.clientRowId}
         selectedIds={selected} onSelectionChange={setSelected}
         selectionLabel={(_row, index) => `${title} ${index + 1}행 선택`}
         isRowSelectable={row => !lockedGroup && !(row.id && latest.get(row.id)?.systemOwned)}
@@ -377,10 +378,10 @@ function AttendanceTypes({ model: m, error, busy }: { model: TypeModel; error?: 
   </section>;
 }
 function Jobs({ model: m, error, busy }: { model: JobModel; error?: string | null; busy?: boolean }) {
-  return <section className="t-code-management">
+  return <section className="t-code-management wl-job-management">
     <PageHeader title="직무관리" help="인사정보의 직무 선택 목록을 관리합니다. 기존 행 삭제는 이력을 보존하는 비활성 처리입니다." />
     <section className="wl-section">
-      <form action="/admin/jobs" method="get" className="wl-querybar" role="search" aria-label="직무 검색"><label htmlFor="job-q">직무 검색</label><input id="job-q" className="t-input" type="search" name="q" maxLength={120} defaultValue={m.q} placeholder="코드 또는 이름" /><div className="wl-querybar-actions"><button className="t-btn wl-query-submit" type="submit">조회</button></div></form>
+      <form action="/admin/jobs" method="get" className="wl-querybar" role="search" aria-label="직무 검색"><label htmlFor="job-q">직무 검색</label><input id="job-q" className="t-input" type="search" name="q" maxLength={120} defaultValue={m.q} placeholder="직무 코드 또는 직무명" /><div className="wl-querybar-actions"><button className="t-btn wl-query-submit" type="submit">조회</button></div></form>
       <CodeSheet title="직무" action="/admin/jobs/bulk" model={m.sheet} fields={jobFields} context={{ q: m.q, page: m.page }} error={error} busy={busy}
         pagination={<Pagination title="직무" page={m.page} hasNext={m.hasNext} values={{ q: m.q }} path="/admin/jobs" />} />
     </section>
