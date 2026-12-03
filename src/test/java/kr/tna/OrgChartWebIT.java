@@ -121,6 +121,24 @@ class OrgChartWebIT {
     }
 
     @Test
+    void directOrganizationUpdateRejectsAnEarlierChartSheet() throws Exception {
+        UUID root = organization("ROOT", null), team = organization("TEAM", root);
+        UUID current = createToday();
+        long openedVersion = page(current).at("/data/organizationChart/selected/version").asLong();
+        var staleRow = row(team, "TEAM", "원본 TEAM", root, "UPDATE", openedVersion);
+        staleRow.put("sortOrder", 2);
+
+        mvc.perform(authenticated(post("/admin/organizations/{id}/changes", team), manager).with(csrf()).accept(PAGE)
+                        .param("code", "TEAM").param("name", "최신 팀").param("parentId", root.toString())
+                        .param("active", "true").param("expectedVersion", "0").param("reason", "합성 단건 변경")
+                        .param("commandId", UUID.randomUUID().toString()))
+                .andExpect(status().isSeeOther());
+        mvc.perform(save(current, openedVersion, List.of(staleRow))).andExpect(status().isConflict());
+        assertEquals("최신 팀", name(team));
+        assertEquals(openedVersion + 1, page(current).at("/data/organizationChart/selected/version").asLong());
+    }
+
+    @Test
     void pastChartsAreReadOnlyAndOnlyFutureChartsCanBeDeleted() throws Exception {
         UUID root = organization("ROOT", null);
         UUID past = UUID.randomUUID(), current = UUID.randomUUID();

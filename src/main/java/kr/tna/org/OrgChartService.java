@@ -203,6 +203,9 @@ public final class OrgChartService {
             charts.insertVersion(tenant, id, "최초 조직도", commands.today(), java.time.Instant.now(), actorId);
         } else {
             id = current.id();
+            if (charts.touch(tenant, id, current.version(), actorId) != 1) {
+                throw OrgException.conflict("다른 변경이 반영되었습니다. 최신 내용을 확인해 주세요.");
+            }
             charts.deleteNodes(tenant, id);
         }
         charts.mirrorOrganizations(tenant, id);
