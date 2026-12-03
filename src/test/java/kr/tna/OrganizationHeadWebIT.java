@@ -390,6 +390,93 @@ class OrganizationHeadWebIT {
     }
 
     @Test
+    void headSheetEndsTheCurrentHeadAndAssignsTheNextOneInOneAuditedCommand() throws Exception {
+        set(head, today, 0, UUID.randomUUID()).andExpect(status().isSeeOther());
+        String rows = "[" + sheetRow(UUID.randomUUID(), assignmentId(head), "UPDATE", head, today, today) + ","
+                + sheetRow(UUID.randomUUID(), null, "CREATE", secondHead, today.plusDays(1), null) + "]";
+        mvc.perform(headSheet(1, UUID.randomUUID(), rows)).andExpect(status().isSeeOther())
+                .andExpect(redirectedUrl("/admin/organizations?organizationId=" + organization + "&headSaved=true"));
+        assertEquals(today.plusDays(1), toDate(head));
+        assertNull(toDate(secondHead));
+        assertEquals(3L, version());
+        assertEquals(2, count("org_audit_event"));
+        assertEquals(1, db.queryForObject("SELECT count(*) FROM tna.org_audit_event WHERE tenant_id=? AND action='ORGANIZATION_HEAD_SHEET'",
+                Integer.class, tenant));
+    }
+
+    @Test
+    void headSheetRejectsAnOverlappingRowAgainstItsClientRowAndWritesNothing() throws Exception {
+        set(head, today, 0, UUID.randomUUID()).andExpect(status().isSeeOther());
+        UUID command = UUID.randomUUID(), overlapping = UUID.randomUUID();
+        String rows = "[" + sheetRow(UUID.randomUUID(), assignmentId(head), "UPDATE", head, today, today.plusDays(5)) + ","
+                + sheetRow(overlapping, null, "CREATE", secondHead, today.plusDays(2), null) + "]";
+        mvc.perform(headSheet(1, command, rows)).andExpect(status().isUnprocessableEntity())
+                .andExpect(view().name("org/organizations"))
+                .andExpect(ReactPageAssertions.data("/selectedOrganizationId", organization.toString()))
+                .andExpect(ReactPageAssertions.data("/headSheet/commandId", command.toString()))
+                .andExpect(ReactPageAssertions.data("/headSheet/reason", REASON))
+                .andExpect(ReactPageAssertions.data("/headSheet/rows/1/clientRowId", overlapping.toString()))
+                .andExpect(ReactPageAssertions.data("/headSheet/errors/0/clientRowId", overlapping.toString()))
+                .andExpect(ReactPageAssertions.data("/headSheet/errors/0/field", "validFrom"))
+                .andExpect(ReactPageAssertions.dataPresent("/error"));
+        assertNull(toDate(head));
+        assertEquals(1, count("organization_head_assignment"));
+        assertEquals(1L, version());
+        assertEquals(1, count("org_audit_event"));
+    }
+
+    @Test
+    void headSheetKeepsTheCurrentPeriodToItsEndAndPastPeriodsUndeletable() throws Exception {
+        set(head, today, 0, UUID.randomUUID()).andExpect(status().isSeeOther());
+        UUID current = assignmentId(head), row = UUID.randomUUID();
+        mvc.perform(headSheet(1, UUID.randomUUID(), "[" + sheetRow(row, current, "UPDATE", secondHead, today, null) + "]"))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(ReactPageAssertions.data("/headSheet/errors/0/clientRowId", row.toString()))
+                .andExpect(ReactPageAssertions.data("/headSheet/errors/0/field", "employeeId"))
+                .andExpect(ReactPageAssertions.data("/error", "현재 담당 기간은 종료일만 바꿀 수 있습니다."));
+        mvc.perform(headSheet(1, UUID.randomUUID(), "[" + sheetRow(row, current, "DEACTIVATE", head, today, null) + "]"))
+                .andExpect(status().isUnprocessableEntity());
+        assertEquals(current, assignmentId(head));
+        assertEquals(1L, version());
+    }
+
+    @Test
+    void headSheetCancelsAFutureRow() throws Exception {
+        set(head, today.plusDays(5), 0, UUID.randomUUID()).andExpect(status().isSeeOther());
+        mvc.perform(headSheet(1, UUID.randomUUID(), "[" + sheetRow(UUID.randomUUID(), assignmentId(head), "DEACTIVATE", head, today.plusDays(5), null) + "]"))
+                .andExpect(status().isSeeOther());
+        assertEquals(0, db.queryForObject("SELECT count(*) FROM tna.organization_head_assignment WHERE tenant_id=? AND superseded_at IS NULL", Integer.class, tenant));
+    }
+
+    @Test
+    void headSheetHidesOtherCompaniesAndRequiresCsrfAdministrationAndStrictRows() throws Exception {
+        UUID foreignTenant = UUID.randomUUID(), foreignPerson = UUID.randomUUID(), foreignAccount = UUID.randomUUID(), foreign = UUID.randomUUID();
+        db.update("INSERT INTO platform.tenant_registry(id,company_code,display_name) VALUES (?,?,'합성 다른 회사')", foreignTenant, "HEAD-" + foreignTenant);
+        db.update("INSERT INTO tna.employee(tenant_id,id,employee_no,display_name,joined_on) VALUES (?,?,?,'다른 회사 사원',?)",
+                foreignTenant, foreignPerson, "FOREIGN", today.minusYears(1));
+        db.update("INSERT INTO tna.tenant_account(tenant_id,id,employee_id,email,password_hash) VALUES (?,?,?,?,?)",
+                foreignTenant, foreignAccount, foreignPerson, foreignAccount + "@example.test", "synthetic-head-hash");
+        db.update("INSERT INTO tna.organization(tenant_id,id,code,name,created_by,updated_by) VALUES (?,?,'FOREIGN','다른 회사 조직',?,?)",
+                foreignTenant, foreign, foreignAccount, foreignAccount);
+        String rows = "[" + sheetRow(UUID.randomUUID(), null, "CREATE", head, today, null) + "]";
+        mvc.perform(headSheet(0, UUID.randomUUID(), rows)
+                        .with(request -> { request.setParameter("organizationId", foreign.toString()); return request; }))
+                .andExpect(status().isNotFound());
+        mvc.perform(post("/admin/organization-heads/sheet").with(as(admin)).accept(JSON).param("organizationId", organization.toString())
+                        .param("expectedVersion", "0").param("reason", REASON).param("commandId", UUID.randomUUID().toString()).param("rows", rows))
+                .andExpect(status().isForbidden());
+        mvc.perform(post("/admin/organization-heads/sheet").with(as(employee)).with(csrf()).accept(JSON)
+                        .param("organizationId", organization.toString()).param("expectedVersion", "0").param("reason", REASON)
+                        .param("commandId", UUID.randomUUID().toString()).param("rows", rows))
+                .andExpect(status().isForbidden());
+        mvc.perform(headSheet(0, UUID.randomUUID(), rows.replace("\"lastDay\"", "\"extra\"")))
+                .andExpect(status().isBadRequest());
+        mvc.perform(headSheet(0, UUID.randomUUID(), rows).param("q", "x")).andExpect(status().isBadRequest());
+        assertEquals(0, count("organization_head_assignment"));
+        assertEquals(0, count("org_audit_event"));
+    }
+
+    @Test
     void organizationPanelShowsCurrentMembersAndHidesOtherCompanies() throws Exception {
         mvc.perform(get("/admin/organizations/" + organization + "/panel").with(as(admin)).accept(JSON))
                 .andExpect(status().isOk()).andExpect(view().name("org/organization-panel"))
@@ -548,6 +635,17 @@ class OrganizationHeadWebIT {
         mvc.perform(post("/admin/organization-heads/commands").with(as(representative)).with(csrf()).accept(JSON))
                 .andExpect(status().isForbidden());
         mvc.perform(post("/admin/organization-heads/commands").with(as(admin)).accept(JSON)).andExpect(status().isForbidden());
+    }
+
+    private MockHttpServletRequestBuilder headSheet(long version, UUID command, String rows) {
+        return post("/admin/organization-heads/sheet").with(as(admin)).with(csrf()).accept(JSON)
+                .param("organizationId", organization.toString()).param("expectedVersion", Long.toString(version))
+                .param("reason", REASON).param("commandId", command.toString()).param("rows", rows);
+    }
+
+    private static String sheetRow(UUID clientRowId, UUID id, String operation, UUID employee, LocalDate from, LocalDate last) {
+        return "{\"clientRowId\":\"%s\",\"id\":%s,\"operation\":\"%s\",\"employeeId\":\"%s\",\"validFrom\":\"%s\",\"lastDay\":\"%s\"}"
+                .formatted(clientRowId, id == null ? "null" : "\"" + id + "\"", operation, employee, from, last == null ? "" : last);
     }
 
     private MockHttpServletRequestBuilder chartCommand(String operation, long version, UUID command) {
