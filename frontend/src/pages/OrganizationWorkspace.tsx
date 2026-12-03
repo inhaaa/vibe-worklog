@@ -9,8 +9,9 @@ import type { SheetEditorField, WorklogSheetHandle } from '../components/Worklog
 import { SheetSaveDialog, sheetChangeCounts } from '../components/SheetSaveDialog';
 import { sheetStateColumn, sheetStateOf } from '../components/SheetState';
 import { approvalUnits } from './AdminTypes';
-import { OrganizationHeadChart } from './OrganizationHeadChart';
-import type { HeadChartData, HeadCommand, HeadPreview } from './OrganizationHeadChart';
+import type { HeadChartData } from './OrganizationHeadChart';
+import { OrganizationHeadSheet } from './OrganizationHeadSheet';
+import type { HeadSheetDraft } from './OrganizationHeadSheet';
 import { buildTree, descendantKeys, nextSortOrder, parentCandidates, visibleLines } from './organizationTree';
 import type { TreeInput, TreeLine } from './organizationTree';
 import './OrganizationWorkspace.css';
@@ -30,7 +31,7 @@ export interface OrganizationWorkspaceModel {
   organizationHeadsById?: Record<string, { employeeName: string }>;
   selectedOrganizationId?: string | null;
   organizationPanel?: Panel;
-  headSaved?: boolean; headCommand?: HeadCommand; headPreview?: HeadPreview; headError?: string; headConflict?: boolean;
+  headSaved?: boolean; headSheet?: HeadSheetDraft;
   error?: string | null;
 }
 /** 시트 한 행. key는 clientRowId이며 저장된 조직은 id와 같다. parentKey는 상위 행의 key다. */
@@ -254,7 +255,7 @@ export function OrganizationWorkspacePage({ model, busy = false, chart }: { mode
         <input type="hidden" name="rows" value={JSON.stringify(dirty.map(serialize))} />
         {chart ? <input type="hidden" name="expectedVersion" value={chart.expectedVersion} />
           : <input type="hidden" name="organizationId" value={active?.id ?? ''} />}
-        {!reasonError && (model.error || errors.length > 0) && <div className="notice error" role="alert" tabIndex={-1}
+        {!reasonError && ((model.error && !model.headSheet) || errors.length > 0) && <div className="notice error" role="alert" tabIndex={-1}
           data-error-focus={errors.some(error => ['name', 'sortOrder'].includes(error.field)) ? undefined : 'true'}>
           <p>{model.error ?? '입력을 확인해 주세요. 편집 내용은 보존되어 있습니다.'}</p>
           {errors.filter(error => !['name', 'sortOrder'].includes(error.field)).map((error, index) => <p key={index}>
@@ -337,9 +338,7 @@ function OrganizationDetail({ row, rows, items, lineByKey, latest, model, unsave
   const candidates = parentCandidates(items, row.key);
   const children = rows.filter(item => item.parentKey === row.key).length;
   const stored = row.id ? latest.get(row.id) : undefined;
-  const headState = panel && panel.organizationId === model.selectedOrganizationId ? {
-    command: model.headCommand, preview: model.headPreview, error: model.headError, conflict: model.headConflict, saved: model.headSaved,
-  } : {};
+  const draft = model.headSheet?.organizationId === row.id ? model.headSheet : undefined;
   const memberCount = panel ? `${panel.members.length}${panel.membersHasNext ? '명 이상' : '명'}` : '-';
   return <section className="wl-section wl-org-detail" aria-label="선택 조직 상세">
     <SectionHeader title={row.name || '새 조직'} />
@@ -367,9 +366,9 @@ function OrganizationDetail({ row, rows, items, lineByKey, latest, model, unsave
         : failed ? <p className="notice error" role="alert">조직 상세를 불러오지 못했습니다. 화면을 새로 고쳐 주세요.</p>
           : !panel ? <p className="hint" role="status">불러오는 중…</p>
             : tab === 'heads'
-              ? <OrganizationHeadChart chart={{ today: panel.heads.today, organizationId: row.id, q: '', page: 0 }}
-                organization={{ id: row.id, name: stored?.name ?? row.name, code: row.code, active: stored?.active ?? row.active }}
-                data={panel.heads} returnView="organizations" {...headState}
+              ? <OrganizationHeadSheet organization={{ id: row.id, name: stored?.name ?? row.name, code: row.code, active: stored?.active ?? row.active }}
+                data={panel.heads} draft={draft} error={draft ? model.error ?? undefined : undefined}
+                saved={!draft && model.headSaved === true && row.id === model.selectedOrganizationId}
                 blockedReason={unsaved ? '조직도 시트의 변경을 먼저 저장하거나 취소하세요.' : undefined} />
               : <>
                 {panel.members.length ? <table className="t-table wl-org-members">

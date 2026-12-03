@@ -719,7 +719,7 @@ describe('조직도 편집과 선택 조직 상세', () => {
     const view = await show(headsPage(treeData(twoLevels)));
     expect(view.getByRole('heading', { name: '조직관리' })).toBeTruthy();
     expect(view.queryByRole('button', { name: '하위 조직 추가' })).toBeNull();
-    expect(view.queryByRole('button', { name: '저장' })).toBeNull();
+    expect(within(view.getByRole('region', { name: '조직 편집 시트' })).queryByRole('button', { name: '저장' })).toBeNull();
     expect(view.getByRole('link', { name: '조직도관리에서 변경' }).getAttribute('href')).toBe('/admin/organization-chart');
     expect(view.getByLabelText('조직 이름 1').getAttribute('aria-readonly')).toBe('true');
     const detail = view.getByRole('region', { name: '선택 조직 상세' });
@@ -729,14 +729,17 @@ describe('조직도 편집과 선택 조직 상세', () => {
     expect(view.getByRole('cell', { name: 'E001' })).toBeTruthy();
     expect(view.getByRole('link', { name: '인사정보 일괄관리에서 보기' }).getAttribute('href')).toBe('/admin/employees/bulk-edit?organizationId=o-1');
     fireEvent.click(view.getByRole('tab', { name: '조직장' }));
-    expect(view.container.querySelector('.wl-org-detail .wl-head-chart')).toBeTruthy();
+    expect(view.container.querySelector('.wl-org-detail form[action="/admin/organization-heads/sheet"]')).toBeTruthy();
   });
-  it('조직장 명령은 조직관리 화면으로 돌아오도록 view를 보낸다', async () => {
-    const view = await show(headsPage(treeData()));
-    fireEvent.click(view.getByRole('button', { name: '조직장 배정' }));
-    const form = view.container.querySelector('form[action="/admin/organization-heads/commands"]') as HTMLFormElement;
-    expect(new FormData(form).get('view')).toBe('organizations');
+  it('조직장 탭은 시작일·종료일 시트로 조직장 기간을 저장하고 실패한 입력을 되살린다', async () => {
+    const draft = { organizationId: 'o-1', commandId: 'sheet-command', reason: '조직장 검토', errors: [],
+      rows: [{ clientRowId: '2c7c5c64-2d8e-4c43-9c1b-7e0f6b4f6f11', id: null, operation: 'CREATE', employeeId: 'e-1', validFrom: '2026-11-01', lastDay: '' }] };
+    const view = await show(headsPage(treeData({ headSheet: draft, error: '이미 다른 조직장 배정이 있습니다.' })));
+    const form = view.container.querySelector('.wl-org-detail form[action="/admin/organization-heads/sheet"]') as HTMLFormElement;
     expect(new FormData(form).get('organizationId')).toBe('o-1');
+    expect(new FormData(form).get('commandId')).toBe('sheet-command');
+    expect(JSON.parse(String(new FormData(form).get('rows')))).toEqual([expect.objectContaining({ operation: 'CREATE', employeeId: 'e-1', validFrom: '2026-11-01' })]);
+    expect(view.getAllByText('이미 다른 조직장 배정이 있습니다.').length).toBe(1);
   });
 });
 
