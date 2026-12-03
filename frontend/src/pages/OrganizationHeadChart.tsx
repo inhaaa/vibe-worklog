@@ -46,7 +46,7 @@ const labels: Record<Operation, string> = {
   ASSIGN: '조직장 배정', REPLACE: '후임 변경', CHANGE_END: '종료일 변경', RESCHEDULE: '예약 수정', CANCEL: '예약 취소',
 };
 
-function lastDay(boundary?: string | null) {
+export function lastDay(boundary?: string | null) {
   if (!boundary) return null;
   const [year, month, day] = boundary.split('-').map(Number);
   const date = new Date(0);
