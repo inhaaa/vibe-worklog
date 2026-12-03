@@ -21,7 +21,7 @@ afterEach(cleanup);
 it('앱은 법인관리 화면 키로 현재 법인과 이력을 그린다', () => {
   const view = render(<App initial={{ page: 'org/legal-entity', csrf: { token: 'csrf-1', parameterName: '_csrf', headerName: 'X-CSRF-TOKEN' },
     data: { legalEntity: empty, workspacePrincipal: { roles: ['EMPLOYEE', 'ATTENDANCE_ADMIN'] } } }} />);
-  expect(view.getByRole('heading', { name: '현재 등록된 법인' })).toBeTruthy();
+  expect(view.getByRole('heading', { name: '대표 법인 정보' })).toBeTruthy();
   expect(view.getByRole('heading', { name: '법인 히스토리' })).toBeTruthy();
   expect(document.title).toBe('법인관리 · WorkLog');
 });
@@ -52,7 +52,7 @@ it('등록된 법인은 현재값과 기대 버전을 보내고 저장 완료를
   const latest = { name: '합성 주식회사', businessNumber: '123-45-67890', representativeName: null, version: 2 };
   const view = show({ ...empty, name: latest.name, businessNumber: latest.businessNumber, expectedVersion: 2, latest, saved: true });
   expect(view.getByRole('status').textContent).toContain('저장했습니다');
-  const current = view.getByRole('region', { name: '현재 등록된 법인' });
+  const current = view.getByRole('region', { name: '대표 법인 정보' });
   expect(within(current).getByText(latest.name)).toBeTruthy();
   expect(within(current).getByText(latest.businessNumber!)).toBeTruthy();
   expect(view.queryByLabelText('법인명')).toBeNull();
@@ -78,7 +78,7 @@ it('409는 입력을 보존한 채 최신값을 보여 주고 확인한 뒤 최�
     '다른 변경이 반영되었습니다.');
   expect(view.getByRole('alert').textContent).toContain('다른 변경이 반영되었습니다.');
   expect(view.getByRole('region', { name: '최신 법인 정보' })).toBeTruthy();
-  const panel = view.getByRole('region', { name: '현재 등록된 법인' });
+  const panel = view.getByRole('region', { name: '대표 법인 정보' });
   for (const text of ['최신 법인', '미등록', '최신 대표']) expect(panel.textContent).toContain(text);
   expect((view.getByLabelText('법인명') as HTMLInputElement).value).toBe('내 입력');
   const save = view.getByRole('button', { name: '저장' }) as HTMLButtonElement;

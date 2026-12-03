@@ -45,7 +45,7 @@ export function LegalEntityPage({ data, busy = false }: { data: Record<string, u
     <PageHeader title="법인관리" help="현재 대표 법인과 변경 이력을 확인합니다." />
     {m.saved && <p className="notice" role="status">법인 정보를 저장했습니다.</p>}
     <section className="wl-section" aria-labelledby={headingId}>
-      <SectionHeader title={<span id={headingId}>현재 등록된 법인</span>} actions={
+      <SectionHeader title={<span id={headingId}>대표 법인 정보</span>} actions={
         <button type="button" ref={editButton} className="t-btn" aria-expanded={open} aria-controls={formId}
           disabled={busy} onClick={toggleEditor}>{latest ? '수정' : '등록'}</button>
       } />
