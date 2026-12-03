@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import React from 'react';
 import { cleanup, fireEvent, render, waitFor, within } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../App';
 import { AttendanceListBackLink, attendanceListReturn } from './CompanyAttendanceNavigation';
 
@@ -122,7 +122,7 @@ describe('내 정보·권한 목록·회사 현황', () => {
     const next = new URL(view.getByRole('link', { name: '다음' }).getAttribute('href')!, location.origin);
     expect(next.searchParams.get('page')).toBe('2');
     expect(next.searchParams.get('month')).toBe('2026-10');
-    expect(view.container.querySelector('main')?.textContent).toContain('8:00:00');
+    expect(view.container.querySelector('main [col-id="actualWorkMillis"].ag-cell')?.textContent).toBe('8:00');
     expect(view.container.querySelector('main')?.textContent).not.toContain('밀리초');
     expect(view.container.querySelector('main form[method="post"]')).toBeNull();
     expect(view.container.querySelector('main a[href^="/admin/"]')).toBeNull();
@@ -152,17 +152,26 @@ describe('내 정보·권한 목록·회사 현황', () => {
     } });
     expect(view.getByLabelText('근무일').getAttribute('max')).toBe('2026-10-27');
     expect((view.getByLabelText('정정 상태') as HTMLSelectElement).value).toBe('CORRECTED');
-    expect(view.getByText('재집계 필요')).toBeTruthy();
-    const row = view.getByText('E001 · 김직원').closest('details')!;
-    expect(row.textContent).toContain('미기록');
-    expect(row.textContent).toContain('최근 정정완료');
-    expect(row.textContent).toContain('선택 가능 종료22:00');
-    expect(row.textContent).not.toContain('예정 퇴근');
-    expect(row.textContent).toContain('미확정');
-    fireEvent.click(row.querySelector('summary')!);
-    const requestLink = new URL(within(row).getByText('정정 상세').getAttribute('href')!, location.origin);
+    const grid = await view.findByRole('grid', { name: '퇴근 누락 현황' });
+    expect(within(grid).getAllByRole('columnheader').map(column => column.textContent?.trim())).toEqual([
+      '사번·이름', '당시 소속', '원천 출근', '원천 퇴근', '유효 퇴근', '정정 상태', '집계 상태', '상세',
+    ]);
+    expect(within(grid).getByText('재집계 필요')).toBeTruthy();
+    expect(within(grid).getByText('미기록')).toBeTruthy();
+    expect(within(grid).getByText('18:00')).toBeTruthy();
+    const trigger = within(grid).getByRole('button', { name: 'E001 · 김직원 퇴근 누락 상세' });
+    Object.defineProperty(HTMLDialogElement.prototype, 'showModal', { configurable: true, value(this: HTMLDialogElement) { this.open = true; } });
+    Object.defineProperty(HTMLDialogElement.prototype, 'close', { configurable: true, value(this: HTMLDialogElement) { this.open = false; } });
+    trigger.focus();
+    fireEvent.click(trigger);
+    const dialog = await view.findByRole('dialog', { name: 'E001 · 김직원 퇴근 누락 상세' });
+    expect(dialog.textContent).toContain('최근 정정완료');
+    expect(dialog.textContent).toContain('선택 가능 종료22:00');
+    expect(dialog.textContent).not.toContain('예정 퇴근');
+    expect(dialog.textContent).toContain('미확정');
+    const requestLink = new URL(within(dialog).getByRole('link', { name: '정정 상세' }).getAttribute('href')!, location.origin);
     expect(requestLink.pathname).toBe('/requests/r-1');
-    const calculationLink = new URL(within(row).getByText('근태 집계·Excel').getAttribute('href')!, location.origin);
+    const calculationLink = new URL(within(dialog).getByRole('link', { name: '근태 집계·Excel' }).getAttribute('href')!, location.origin);
     expect(calculationLink.pathname).toBe('/admin/attendance');
     expect(calculationLink.searchParams.get('workDate')).toBe(date);
     const back = new URL(calculationLink.searchParams.get('returnTo')!, location.origin);
@@ -171,6 +180,38 @@ describe('내 정보·권한 목록·회사 현황', () => {
       view: 'checkout', date, organizationId: 'o-1', q: '김 & 개발', status: 'CORRECTED', page: '1',
     });
     expect(requestLink.searchParams.get('returnTo')).toBe(calculationLink.searchParams.get('returnTo'));
+    fireEvent.click(within(dialog).getAllByRole('button', { name: '닫기' })[0]);
+    expect(view.queryByRole('dialog')).toBeNull();
+    expect(document.activeElement).toBe(trigger);
+    const next = new URL(view.getByRole('link', { name: '다음' }).getAttribute('href')!, location.origin);
+    expect(next.searchParams.get('page')).toBe('2');
+    expect(next.searchParams.get('status')).toBe('CORRECTED');
+
+    const originalUrl = location.href;
+    const fetchDetail = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({
+      page: 'request/detail',
+      csrf: { token: 'csrf', parameterName: '_csrf', headerName: 'X-CSRF-TOKEN' },
+      data: {
+        workspacePrincipal: { roles: ['ATTENDANCE_ADMIN'] },
+        request: { id: 'r-1', kind: 'ATTENDANCE_CORRECTION', targetEmployeeName: '김직원', fromDate: date, toDate: date,
+          status: 'APPROVED', effectStatus: 'EFFECTIVE', reason: '퇴근 기록 정정' },
+        detail: { days: [], history: [], correction: null },
+      },
+    }), { headers: { 'Content-Type': 'application/vnd.worklog.page+json' } }));
+    try {
+      fireEvent.click(trigger);
+      const checkout = view.getByRole('dialog', { name: 'E001 · 김직원 퇴근 누락 상세' });
+      const correction = within(checkout).getByRole('link', { name: '정정 상세' });
+      correction.focus();
+      fireEvent.click(correction);
+      const requestDialog = await view.findByRole('dialog', { name: '신청 상세' });
+      expect(view.getAllByRole('dialog')).toEqual([requestDialog]);
+      fireEvent.click(within(requestDialog).getAllByRole('button', { name: '닫기' })[0]);
+      expect(document.activeElement).toBe(trigger);
+      await waitFor(() => expect(location.href).toBe(originalUrl));
+    } finally {
+      fetchDetail.mockRestore();
+    }
   });
 
   it('사외 출근 기록에는 사외 근무 종류를 붙인다', async () => {
@@ -183,8 +224,11 @@ describe('내 정보·권한 목록·회사 현황', () => {
       hasPrevious: false, hasNext: false, error: null,
       rows: [{ ...base, outsideKind: 'FIELD' }, { ...base, employeeId: 'e-2', employeeNo: 'E002', employeeName: '박직원', outsideKind: null }],
     } });
-    expect(view.getByText('E001 · 김직원').closest('details')!.textContent).toContain('09:00 · 사외(외근)');
-    expect(view.getByText('E002 · 박직원').closest('details')!.textContent).not.toContain('사외');
+    const grid = await view.findByRole('grid', { name: '퇴근 누락 현황' });
+    const external = [...within(grid).getAllByRole('row')].find(row => row.textContent?.includes('E001 · 김직원'));
+    const internal = [...within(grid).getAllByRole('row')].find(row => row.textContent?.includes('E002 · 박직원'));
+    expect(external?.textContent).toContain('09:00 · 사외(외근)');
+    expect(internal?.querySelector('[col-id="sourceIn"]')?.textContent).toBe('09:00');
   });
 
   it('선택한 사원의 월만 변경하면 해당 사원으로 조회한다', async () => {
@@ -234,17 +278,21 @@ describe('내 정보·권한 목록·회사 현황', () => {
       { ...stale, workDate: '2026-10-27', leaveDays: 0, paidLeaveMillis: 0 },
       { ...stale, workDate: '2026-10-28', leaveDays: null, paidLeaveMillis: null },
     ] } });
+    const grid = view.getByRole('grid', { name: '사원 일별 근무현황' });
+    for (const label of ['근무일', '근태', '근무스케줄', '실근로', '승인 휴가 (일)', '유급휴가 인정시간', '근태 처리 상태', '최신성']) {
+      expect(within(grid).getByRole('columnheader', { name: label })).toBeTruthy();
+    }
     const row = view.container.querySelector('main [row-id="2026-10-26"]')!;
-    expect(row.textContent).toContain('미산정·재집계 필요');
+    expect(row.querySelector('[col-id="status"]')?.textContent).toBe('검토 필요');
+    expect(row.querySelector('[col-id="current"]')?.textContent).toBe('미산정·재집계 필요');
     expect(row.querySelector('[col-id="leaveDays"]')?.textContent).toBe('0.5');
     expect(view.container.querySelector('[row-id="2026-10-27"] [col-id="leaveDays"]')?.textContent).toBe('0');
     expect(view.container.querySelector('[row-id="2026-10-28"] [col-id="leaveDays"]')?.textContent).toBe('미확정');
-    expect(row.querySelector('[col-id="paidLeaveMillis"]')?.textContent).toBe('4:00:00');
-    expect(view.container.querySelector('[row-id="2026-10-27"] [col-id="paidLeaveMillis"]')?.textContent).toBe('0:00:00');
+    expect(row.querySelector('[col-id="paidLeaveMillis"]')?.textContent).toBe('4:00');
+    expect(view.container.querySelector('[row-id="2026-10-27"] [col-id="paidLeaveMillis"]')?.textContent).toBe('0:00');
     expect(view.container.querySelector('[row-id="2026-10-28"] [col-id="paidLeaveMillis"]')?.textContent).toBe('미확정');
     expect(row.querySelector('[col-id="scheduledMillis"]')?.textContent).toBe('-');
     expect(row.querySelector('[col-id="actualWorkMillis"]')?.textContent).toBe('-');
-    expect(row.textContent).not.toContain('0:00:00');
   });
 
   it('회사 근무현황은 표시 문자열이 아닌 실제 근로시간 값으로 정렬한다', async () => {
@@ -258,8 +306,11 @@ describe('내 정보·권한 목록·회사 현황', () => {
     const grid = view.getByRole('grid', { name: '사원 일별 근무현황' });
     fireEvent.click(within(grid).getByRole('columnheader', { name: /실근로/ }).querySelector('.ag-header-cell-label')!);
     await waitFor(() => expect(grid.querySelector('[row-id]')?.getAttribute('row-id')).toBe('2026-10-26'));
-    expect(grid.textContent).toContain('10:00:00');
-    expect(grid.textContent).toContain('8:00:00');
+    const first = grid.querySelector('[row-id="2026-10-26"]');
+    const second = grid.querySelector('[row-id="2026-10-27"]');
+    expect(first?.querySelector('[col-id="scheduledMillis"]')?.textContent).toBe('8:00');
+    expect(first?.querySelector('[col-id="actualWorkMillis"]')?.textContent).toBe('8:00');
+    expect(second?.querySelector('[col-id="actualWorkMillis"]')?.textContent).toBe('10:00');
   });
 
   it('선택할 사원과 일별 결과가 없을 때 조회 범위를 분명히 표시한다', async () => {
@@ -298,7 +349,13 @@ it('월말 확인 대상은 하루의 여러 사유를 한 행에 모으고 상�
   const main = within(view.container.querySelector('main')!);
   expect(main.getByRole('link', {name:'월말 확인 대상'}).getAttribute('aria-current')).toBe('page');
   expect((main.getByLabelText('조회 월') as HTMLInputElement).value).toBe('2026-10');
-  const row = main.getByRole('listitem', {name: /2026-10-26.*E001/});
+  const sheet = within(main.getByRole('table', { name: '월말 확인 사원과 근무일' }));
+  expect(sheet.getAllByRole('columnheader').map(header => header.textContent)).toEqual([
+    '근무일', '사원', '당시 소속', '확인 사유', '근태 집계', '계산 근거', '정정 상세',
+  ]);
+  const row = sheet.getByRole('row', {name: /2026-10-26.*E001/});
+  expect(within(row).getByRole('cell', {name:'E001 · 김직원'})).toBeTruthy();
+  expect(within(row).getByRole('cell', {name:'개발팀'})).toBeTruthy();
   expect(within(row).getByText('근무 확인 필요')).toBeTruthy();
   expect(within(row).getByText('정정 결재 대기')).toBeTruthy();
   for (const [label, path] of [['정정 상세','/requests/correction-id'], ['계산 근거','/worktime/results/result-id'], ['근태 집계','/admin/attendance']]) {
@@ -308,6 +365,8 @@ it('월말 확인 대상은 하루의 여러 사유를 한 행에 모으고 상�
     expect(Object.fromEntries(back.searchParams)).toEqual({view:'month-end', month:model.month, organizationId:organization.id,
       q:model.q, reason:model.reason, page:'1'});
   }
+  expect(within(row).getByRole('link', {name:'근태 집계'}).textContent).toBe('📊');
+  expect(within(row).getByRole('link', {name:'계산 근거'}).textContent).toBe('📄');
   expect(main.getByRole('link', {name:'다음'}).getAttribute('href')).toContain('page=2');
   view.unmount();
   const empty = await show('company/attendance', { monthEndReview: {...model, rows:[], page:0, hasNext:false, hasPrevious:false} });

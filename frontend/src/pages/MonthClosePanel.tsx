@@ -180,22 +180,29 @@ export function MonthClosePanel({ month, source, csrf, otherWork, onMode, onStat
 
   return <section className="wl-section month-close" aria-labelledby="month-close-title" data-modal-busy={phase === 'saving'}
     data-unsaved-changes={phase === 'uncertain' || (phase === 'editing' && Boolean(trimmed))}>
-    <div className="wl-section-title month-close-header"><h2 id="month-close-title" tabIndex={-1}>월 마감 관리</h2>
-      <span>{month} {snapshot && <strong className={closed ? 'month-close-status closed' : 'month-close-status'}>{closed ? '마감 완료' : '마감 전'}</strong>}</span></div>
+    <div className="month-close-summary">
+      <div className="month-close-header"><h2 id="month-close-title" tabIndex={-1}>월 마감 관리</h2></div>
+      <dl className="month-close-meta">
+        <div><dt>대상 월</dt><dd><time dateTime={month}>{month.slice(0, 4)}년 {Number(month.slice(5))}월</time></dd></div>
+        {snapshot && <>
+          <div><dt>상태</dt><dd><strong className={closed ? 'month-close-status closed' : 'month-close-status'}>{closed ? '마감 완료' : '마감 전'}</strong></dd></div>
+          {!snapshot.pastMonth && <div><dt>마감 가능일</dt><dd><time dateTime={nextMonthStart(month)}>{nextMonthStart(month)}</time></dd></div>}
+        </>}
+        <div><dt>점검 범위</dt><dd>회사 전체</dd></div>
+      </dl>
+      {snapshot && !editing && <div className="month-close-summary-actions">
+        <button ref={trigger} className="t-btn primary" type="button" disabled={otherWork || phase !== 'ready'}
+          onClick={closed ? startEditing : inspect}>{closed ? '월 마감 재개' : phase === 'checking' ? '회사 전체 점검 중' : '회사 전체 마감 점검'}</button>
+        {!otherWork && phase === 'ready' && <a href={'/admin/attendance?month=' + month + '#selective-settlements'}>사원별 선택근무 정산</a>}
+      </div>}
+    </div>
     {notice && <p role="status">{notice}</p>}
     <ErrorNotice message={error} />
     <ErrorNotice message={readError} />
     {phase === 'loading' && <p role="status">마감 상태를 조회하고 있습니다.</p>}
     {phase === 'failed' && <button className="t-btn" type="button" onClick={readAgain}>마감 상태 다시 조회</button>}
     {snapshot && <>
-      <p>{closed ? '마감한 달의 정정·재집계·보완 요청을 처리하려면 먼저 재개해 주세요.'
-        : '목록의 조회 조건과 관계없이 회사 전체의 근태를 점검합니다.'}</p>
-      {!editing && !otherWork && phase === 'ready' && <p>
-        <a href={'/admin/attendance?month=' + month + '#selective-settlements'}>사원별 선택근무 정산</a>
-      </p>}
-      {!snapshot.pastMonth && <p>{nextMonthStart(month)}부터 마감할 수 있습니다.</p>}
-      {!editing && <button ref={trigger} className="t-btn" type="button" disabled={otherWork || phase !== 'ready'}
-        onClick={closed ? startEditing : inspect}>{closed ? '월 마감 재개' : phase === 'checking' ? '회사 전체 점검 중' : '회사 전체 마감 점검'}</button>}
+      {closed && <p>정정·재집계·보완 요청을 처리하려면 먼저 월 마감을 재개해 주세요.</p>}
       {check && <CheckResults check={check} source={source} />}
       {editing && <form action={path} method="post" className="month-review-batch-form" onSubmit={save}>
         <label htmlFor="month-close-reason">{closed ? '월 재개 사유' : '월 마감 사유'}</label>

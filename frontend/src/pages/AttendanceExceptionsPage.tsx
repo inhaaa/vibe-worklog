@@ -19,6 +19,8 @@ export interface AttendanceExceptions {
 
 export function AttendanceExceptionsPage({ model: m }: { model: AttendanceExceptions }) {
   const name = m.kind === 'ALL' ? '지각·조퇴·결근' : kinds[m.kind];
+  const [year, month] = m.month.split('-');
+  const title = `${year}년 ${Number(month)}월 ${m.kind === 'ALL' ? '지각/조퇴/결근' : name}`;
   return <>
     <PageHeader title="회사 근무현황" />
     <CompanyAttendanceViews active="exceptions" />
@@ -35,7 +37,7 @@ export function AttendanceExceptionsPage({ model: m }: { model: AttendanceExcept
       <p className="t-subtle">지각 {m.counts.late} · 조퇴 {m.counts.earlyLeave} · 결근 {m.counts.absent}{m.truncated && ' · 1000건까지 표시'}</p>
       <WorklogSheet
         label="지각·조퇴·결근 목록"
-        title={`${m.month} ${name}`}
+        title={title}
         rows={m.rows}
         getRowId={(row) => row.employeeId + row.workDate}
         scope="all"

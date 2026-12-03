@@ -153,6 +153,9 @@ function ProfilePage({ details, identity }: {
     </div>
   );
 }
+function companyWorkDuration(value?: number | null, empty = '-') {
+  return value == null ? empty : duration(value).replace(/:\d{2}$/, '');
+}
 function CompanyAttendancePage({ model: m, canViewCheckout }: { model: CompanyAttendance; canViewCheckout: boolean }) {
   const [employeeId, setEmployeeId] = useState(m.employeeId ?? '');
   const values = { month: m.month, organizationId: m.organizationId, employeeId: m.employeeId, q: m.q };
@@ -214,29 +217,34 @@ function CompanyAttendancePage({ model: m, canViewCheckout }: { model: CompanyAt
             scope="all"
             emptyMessage="조회된 일별 현황이 없습니다."
             columns={[
-              { colId: 'workDate', headerName: '근무일', valueGetter: ({ data }) => data && fmtDate(data.workDate), minWidth: 140, pinned: 'left' },
+              { colId: 'workDate', headerName: '근무일', valueGetter: ({ data }) => data && fmtDate(data.workDate), minWidth: 124, pinned: 'left' },
               sheetColumn<CompanyAttendance['days'][number]>(
-                { colId: 'attendanceLabel', headerName: '근태', valueGetter: ({ data }) => data?.attendanceLabel ?? '', minWidth: 140 },
+                { colId: 'attendanceLabel', headerName: '근태', valueGetter: ({ data }) => data?.attendanceLabel ?? '', minWidth: 132 },
                 (day) => day.attendanceLabel ? <AttendanceTag label={day.attendanceLabel} /> : null,
               ),
-              { colId: 'status', headerName: '상태·최신성', valueGetter: ({ data }) => data && `${statuses[data.status] ?? data.status} · ${data.current ? '최신' : '미산정·재집계 필요'}`, minWidth: 250 },
               {
-                colId: 'scheduledMillis', headerName: '예정 근무',
+                colId: 'scheduledMillis', headerName: '근무스케줄', headerTooltip: '예정 근무시간',
                 valueGetter: ({ data }) => data?.current ? data.scheduledMillis : null,
-                valueFormatter: ({ value }) => duration(value),
-                filterValueGetter: ({ data }) => duration(data?.current ? data.scheduledMillis : null),
-                getQuickFilterText: ({ value }) => duration(value), minWidth: 230, cellClass: 'w-sheet-number',
+                valueFormatter: ({ value }) => companyWorkDuration(value),
+                filterValueGetter: ({ data }) => companyWorkDuration(data?.current ? data.scheduledMillis : null),
+                getQuickFilterText: ({ value }) => companyWorkDuration(value), minWidth: 120, cellClass: 'w-sheet-number',
               },
               {
                 colId: 'actualWorkMillis', headerName: '실근로',
                 valueGetter: ({ data }) => data?.current ? data.actualWorkMillis : null,
-                valueFormatter: ({ value }) => duration(value),
-                filterValueGetter: ({ data }) => duration(data?.current ? data.actualWorkMillis : null),
-                getQuickFilterText: ({ value }) => duration(value), minWidth: 220, cellClass: 'w-sheet-number',
+                valueFormatter: ({ value }) => companyWorkDuration(value),
+                filterValueGetter: ({ data }) => companyWorkDuration(data?.current ? data.actualWorkMillis : null),
+                getQuickFilterText: ({ value }) => companyWorkDuration(value), minWidth: 100, cellClass: 'w-sheet-number',
               },
-              { colId: 'leaveDays', headerName: '승인 휴가 (일)', valueGetter: ({ data }) => data?.leaveDays ?? '미확정', minWidth: 130, cellClass: 'w-sheet-number' },
-              { colId: 'paidLeaveMillis', headerName: '유급휴가 인정시간', valueGetter: ({ data }) => data?.paidLeaveMillis ?? null,
-                valueFormatter: ({ value }) => value == null ? '미확정' : duration(value), minWidth: 160, cellClass: 'w-sheet-number' },
+              { colId: 'leaveDays', headerName: '승인 휴가 (일)', valueGetter: ({ data }) => data?.leaveDays ?? '미확정', minWidth: 125, cellClass: 'w-sheet-number' },
+              {
+                colId: 'paidLeaveMillis', headerName: '유급휴가 인정시간', valueGetter: ({ data }) => data?.paidLeaveMillis ?? null,
+                valueFormatter: ({ value }) => companyWorkDuration(value, '미확정'),
+                filterValueGetter: ({ data }) => companyWorkDuration(data?.paidLeaveMillis, '미확정'),
+                getQuickFilterText: ({ value }) => companyWorkDuration(value, '미확정'), minWidth: 154, cellClass: 'w-sheet-number',
+              },
+              { colId: 'status', headerName: '근태 처리 상태', valueGetter: ({ data }) => data && (statuses[data.status] ?? data.status), minWidth: 126 },
+              { colId: 'current', headerName: '최신성', valueGetter: ({ data }) => data && (data.current ? '최신' : '미산정·재집계 필요'), minWidth: 157 },
             ]}
           />
         )}

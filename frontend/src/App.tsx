@@ -24,6 +24,7 @@ import { RequestFormPage } from './pages/RequestFormPage';
 import { CodePages } from './pages/CodePages';
 import { AnnualRequestPage, LeaveAttributionPage } from './pages/AnnualRequestPage';
 import { leaveOperationsReturn } from './pages/LeaveOperationsNavigation';
+import { attendanceListReturn } from './pages/CompanyAttendanceNavigation';
 import { PersonnelPage } from './pages/PersonnelPage';
 import { NotificationsPage } from './pages/NotificationsPage';
 import type { NotificationRow } from './pages/NotificationsPage';
@@ -43,6 +44,12 @@ import './design/request.css';
 import './design/workspace.css';
 import './design/screens.css';
 
+function isMonthEndAttendanceTask(url: URL) {
+  if (url.pathname !== '/admin/attendance' || !url.searchParams.get('employeeId') || !url.searchParams.get('workDate')) return false;
+  const source = attendanceListReturn(url.searchParams.get('returnTo'));
+  return source !== null && new URL(source, url.origin).searchParams.get('view') === 'month-end';
+}
+
 function isTaskUrl(url: URL) {
   if (url.pathname === '/admin/employees/onboarding' || url.pathname === '/admin/employees/bulk-edit' || url.pathname === '/admin/employees/import') return false;
   return /^\/admin\/employees\/[^/]+(?:\/(?:access|schedule))?$/.test(url.pathname)
@@ -52,7 +59,8 @@ function isTaskUrl(url: URL) {
     || (url.pathname === '/admin/work-policies' && url.searchParams.has('employeeId'))
     || /^\/requests\/[^/]+$/.test(url.pathname)
     || /^\/admin\/leave-balances\/buckets\/[^/]+(?:\/attributions)?$/.test(url.pathname)
-    || /^\/worktime\/results\/[^/]+$/.test(url.pathname);
+    || /^\/worktime\/results\/[^/]+$/.test(url.pathname)
+    || isMonthEndAttendanceTask(url);
 }
 
 interface BackgroundPage { envelope: PageEnvelope; url: string; revision: number; position: number; replaceOnClose?: boolean }
@@ -805,7 +813,8 @@ export function App({ initial }: { initial: PageEnvelope }) {
             {content}
           </>
         )}
-        {background && <Modal title={Boolean(envelope.data.compose) ? '근태 신청' : titles[envelope.page] ?? '업무 상세'} busy={busy || modalWorking} onClose={closeModal}
+        {background && <Modal title={Boolean(envelope.data.compose) ? '근태 신청'
+          : envelope.page === 'worktime/month' ? '근태 집계' : titles[envelope.page] ?? '업무 상세'} busy={busy || modalWorking} onClose={closeModal}
           footer={envelope.data.compose ? false : undefined}>
           {notice && <p className="notice" role="alert">{notice}</p>}
           <div key={revision} onChange={event => {
