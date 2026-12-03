@@ -71,6 +71,11 @@ public final class OrganizationWorkspaceBrowser {
                 INSERT INTO tna.organization_head_assignment(tenant_id,id,organization_id,employee_id,valid_from,reason,created_by,updated_by)
                 VALUES (?,?,?,?,?,'합성 조직장',?,?)
                 """, tenant, UUID.randomUUID(), support, first, today.minusMonths(6), account, account);
+        UUID chart = UUID.randomUUID();
+        jdbc.update("INSERT INTO tna.org_chart_version(tenant_id,id,name,valid_from,applied_at,created_by,updated_by) VALUES (?,?,'최초 조직도',?,CURRENT_TIMESTAMP,?,?)",
+                tenant, chart, today.minusYears(1), account, account);
+        jdbc.update("INSERT INTO tna.org_chart_node(tenant_id,version_id,organization_id,parent_id,name,sort_order) SELECT tenant_id,?,id,parent_id,name,sort_order FROM tna.organization WHERE tenant_id=? AND active",
+                chart, tenant);
     }
 
     private static UUID organization(JdbcTemplate jdbc, String code, String name, UUID parent, int order) {

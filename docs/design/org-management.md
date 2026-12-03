@@ -87,6 +87,13 @@ V1은 수정하지 않고 `V2__organization_management.sql`을 추가한다.
 - 결재 단위는 `/admin/approval-units`에서 정한다. 조직관리 저장은 결재 단위를 보내지 않고 서버가 기존 값을 유지한다.
 - 법인(`/admin/legal-entity`)과 직무(`/admin/jobs`) 기준정보를 추가했다. 인사정보의 직무는 사용 중인 직무명에서 고르며 저장 값은 직무명 텍스트다.
 
+### 2026-12-03 조직도 버전과 조직장 시트
+
+[조직도 버전 설계](../superpowers/specs/2026-12-03-organization-chart-versions-design.md)에 따라 다음 항목이 바뀐다.
+
+- 조직 구조 편집은 `/admin/organization-chart`의 시작일별 버전에서 한다. 가장 최근에 적용된 버전은 조직 행과 같다. 예정 버전은 시작일에 적용되며, 저장 즉시 또는 00:05 배치로 반영된다.
+- `/admin/organizations`는 오늘 조직도를 읽기 전용으로 보여 주고, 조직장 기간을 `/admin/organization-heads/sheet` 시트로 저장한다.
+
 ### 조직장·조직도와 읽기 범위
 
 | 경로 | 계약 |
