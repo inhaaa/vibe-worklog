@@ -131,7 +131,13 @@ public final class OrgBulkService {
                             .collect(Collectors.toMap(Employee::id, value -> value));
                     Map<UUID, Employee> after = new HashMap<>(before);
                     Map<UUID, EmployeeRow> changed = new LinkedHashMap<>();
-                    var numbers = before.values().stream().map(Employee::employeeNo).collect(Collectors.toCollection(HashSet::new));
+                    var numbers = new HashSet<>(employees.employeeNumbers(actor.tenantId()));
+                    for (var row : rows) {
+                        if (row.operation() == Operation.CREATE && row.employeeNo() != null
+                                && onboarding.numberReserved(actor.tenantId(), row.employeeNo())) {
+                            throw issue(row, "employeeNo", 409, "발령 대기 중인 사번은 사용할 수 없습니다.");
+                        }
+                    }
                     rows.stream().filter(row -> row.operation() == Operation.CREATE && row.employeeNo() != null)
                             .map(EmployeeRow::employeeNo).forEach(numbers::add);
                     for (var row : rows) {

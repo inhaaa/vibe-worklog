@@ -62,4 +62,12 @@ describe('CSS cascade layers', () => {
     expect(sidebar).toMatch(/--sidebar-surface:\s*color-mix\(in srgb, var\(--brand-tint\) \d+%, var\(--g0\)\)/);
     expect(sidebar).toContain('background: var(--sidebar-surface)');
   });
+
+  it('keeps HR fields flat with a separate keyboard focus indicator', () => {
+    const css = code('src/design/personnel.css');
+    expect(css).toMatch(/data-workspace-module="people"[^{}]+:not\(:disabled[^{}]+\{[^{}]*border: 1px solid var\(--g300\)/);
+    expect(css).not.toContain('border-block-end-color: var(--field-line)');
+    expect(css).toMatch(/:focus\s*\{[^{}]*outline: 1px solid var\(--personnel-focus-color, var\(--link\)\)/);
+    expect(css).toMatch(/\[aria-invalid="true"\]\s*\{[^{}]*--personnel-focus-color: var\(--danger\)/);
+  });
 });

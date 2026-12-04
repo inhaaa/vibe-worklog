@@ -148,7 +148,8 @@ public interface MonthEndReviewMapper extends ClosedAttendanceMonths {
                     AND p.from_date=d.work_date AND p.kind='ATTENDANCE_CORRECTION' AND p.status='PENDING'
                 LEFT JOIN tna.checkout_follow_up fu ON fu.tenant_id=e.tenant_id AND fu.employee_id=e.id
                     AND fu.work_date=d.work_date AND fu.resolved_at IS NULL
-                WHERE e.tenant_id=#{tenantId} AND (#{organizationId}::uuid IS NULL OR a.organization_id=#{organizationId})
+                WHERE e.tenant_id=#{tenantId} AND NOT e.appointment_cancelled
+                  AND (#{organizationId}::uuid IS NULL OR a.organization_id=#{organizationId})
                   AND (#{q}='' OR strpos(lower(e.employee_no),lower(#{q}))>0 OR strpos(lower(e.display_name),lower(#{q}))>0)
                   AND (#{reason}<>'PENDING_CORRECTION' OR p.id IS NOT NULL)
                   AND (#{reason}<>'UNCALCULATED' OR r.id IS NULL) AND (#{reason}<>'STALE' OR r.id IS NOT NULL)

@@ -31,6 +31,7 @@ export function WeeklyHoursPage({ model: m }: { model: WeeklyHours }) {
         label="주 52시간 점검 목록"
         title={`${m.month} 주 52시간`}
         rows={m.rows}
+        rowNumberOffset={0}
         getRowId={(row) => row.employeeId + row.weekStart}
         scope="all"
         emptyMessage="48시간 이상 근무한 주가 없습니다."

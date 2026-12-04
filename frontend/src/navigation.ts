@@ -4,6 +4,7 @@ export interface NavigationItem {
   href: string;
   roles: readonly string[];
   pages: readonly string[];
+  hiddenInPublicDemo?: boolean;
 }
 export interface NavigationSection { id: string; label: string; children: NavigationItem[] }
 export interface NavigationGroup { id: string; label: string; children: NavigationSection[] }
@@ -20,6 +21,8 @@ const admin = ['ATTENDANCE_ADMIN'];
 const company = ['ATTENDANCE_ADMIN', 'COMPANY_REPRESENTATIVE'];
 export const requestApplicationTitle = '근태/근무 신청';
 export const attendanceCalendarTitle = '근태캘린더';
+export const personnelHistoryTitle = '인사정보 변경 이력';
+export const personnelHistoryPath = '/admin/employees/personnel-history';
 const item = (id: string, label: string, href: string, roles: string[], ...pages: string[]): NavigationItem => ({ id, label, href, roles, pages });
 const navigation: NavigationGroup[] = [
   { id: 'mine', label: '내 업무', children: [
@@ -46,8 +49,12 @@ const navigation: NavigationGroup[] = [
     { id: 'personnel', label: '사원', children: [
       item('employees', '인사기본', '/admin/employees', admin, 'org/personnel-home', 'org/employee', 'org/personnel'),
       item('employee-bulk-edit', '인사정보 일괄관리', '/admin/employees/bulk-edit', admin, 'org/employees'),
-      item('employee-onboarding', '입사 예정 관리', '/admin/employees/onboarding', admin, 'org/onboarding'),
-      item('employee-import', '재직자 일괄 등록', '/admin/employees/import', admin, 'org/employee-import'),
+      { ...item('employee-personnel-history', personnelHistoryTitle, personnelHistoryPath, admin, 'admin-personnel-history'), hiddenInPublicDemo: true },
+    ] },
+    { id: 'hiring-and-appointments', label: '채용/발령', children: [
+      item('employee-appointment-types', '발령구분 항목관리', '/admin/employees/appointment-types', admin, 'org/appointment-types'),
+      item('employee-hiring', '채용자 등록', '/admin/employees/hiring', admin, 'org/hiring'),
+      item('employee-appointments', '발령처리', '/admin/employees/appointments', admin, 'org/appointments', 'org/employee-appointment', 'org/onboarding'),
     ] },
   ] },
   { id: 'organizations', label: '조직관리', children: [
@@ -62,11 +69,12 @@ const navigation: NavigationGroup[] = [
   { id: 'operations', label: '근태 운영', children: [
     { id: 'company-status', label: '회사 현황', children: [
       item('company-attendance', '회사 근무현황', '/company/attendance', company, 'company/attendance'),
+      item('daily-work-management', '일근무관리', '/admin/attendance/daily', admin, 'worktime/daily-management'),
       item('admin-correction', '출퇴근 정정 현황', '/admin/requests?scope=CORRECTION', admin),
       item('company-correction', '회사 정정 현황', '/company/requests?scope=CORRECTION', ['COMPANY_REPRESENTATIVE']),
       item('overtime-status', '연장근무 신청현황', '/admin/overtime', admin, 'overtime/admin'),
       item('admin-outside-work', '사외 근무 현황', '/admin/requests?scope=OUTSIDE_WORK', admin),
-      item('attendance-report', '근태 집계·Excel', '/admin/attendance', admin, 'worktime/month'),
+      item('attendance-report', '월 근태·근무 집계', '/admin/attendance', admin, 'worktime/monthly-aggregation', 'worktime/month'),
     ] },
     { id: 'work-operations', label: '근무 기준', children: [
       item('schedules', '근무 설정', '/admin/schedules', admin, 'schedule/list', 'schedule/form', 'schedule/detail', 'schedule/assignment'),
@@ -123,12 +131,14 @@ const navigationGroups = (publicDemo: boolean) => publicDemo ? navigation.filter
 export function getNavigation(roles: readonly string[], selectedRole?: string, publicDemo = false): NavigationGroup[] {
   const visibleRoles = selectedRole === undefined ? roles : getWorkspaceMenuRoles(roles, selectedRole);
   return navigationGroups(publicDemo).map(group => ({ ...group, children: group.children
-    .map(section => ({ ...section, children: section.children.filter(child => child.roles.some(role => visibleRoles.includes(role))) }))
+    .map(section => ({ ...section, children: section.children.filter(child =>
+      (!publicDemo || !child.hiddenInPublicDemo) && child.roles.some(role => visibleRoles.includes(role))) }))
     .filter(section => section.children.length > 0) }))
     .filter(group => group.children.length > 0);
 }
 
 const detailTitles: Record<string, string> = {
+  'org/onboarding': '입사·발령 이력',
   'org/employee': '사원 상세', 'org/personnel': '사원 인사정보', 'org/organization': '조직 상세',
   'org/access': '계정·권한', 'schedule/form': '근무 템플릿 등록', 'schedule/detail': '근무 템플릿',
   'schedule/assignment': '근무 배정', 'request/detail': '신청 상세', 'request/correction': '기록 정정 신청',
@@ -193,6 +203,7 @@ export function getNavigationContext(page: string, location: string, data: Recor
       ...(detailTitle ? [{ label: detailTitle }] : [])],
   };
   for (const group of navigationGroups(publicDemo)) for (const section of group.children) for (const leaf of section.children) {
+    if (publicDemo && leaf.hiddenInPublicDemo) continue;
     if (href ? leaf.href !== href : !leaf.pages.includes(page)) continue;
     return { groupId: group.id, sectionId: section.id, itemId: leaf.id, href: leaf.href, detailTitle,
       breadcrumbs: [{ label: group.label }, { label: section.label }, { label: leaf.label, href: detailTitle ? leaf.href : undefined }, ...(detailTitle ? [{ label: detailTitle }] : [])] };

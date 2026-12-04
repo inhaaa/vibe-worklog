@@ -64,6 +64,9 @@ it('사원·날짜를 선택해 인접 월이 포함된 주와 현재 사유를 
   render(page());
   await screen.findByText('마감 전');
   expect(button('선택 재집계').disabled).toBe(true);
+  expect(within(screen.getByRole('table', { name: '월말 확인 사원과 근무일' })).getByRole('columnheader', { name: '현재 페이지 전체 선택' })
+    .contains(all())).toBe(true);
+  expect(screen.queryByText('현재 페이지 전체 선택')).toBeNull();
   fireEvent.click(checkbox('101 한사원 2026-10-01 선택'));
   expect(all().indeterminate).toBe(true);
   fireEvent.click(all());
@@ -207,7 +210,7 @@ it('목록 갱신 중과 실패 후에는 이전 목록·페이지와 빈 목록
   const result = within(await screen.findByRole('region', { name: '재집계 결과' }));
   const onlyResults = () => {
     expect(result.getAllByRole('link', { name: '일 결과 상세' })).toHaveLength(3);
-    expect(screen.queryByRole('list', { name: '월말 확인 사원과 근무일' })).toBeNull();
+    expect(screen.queryByRole('table', { name: '월말 확인 사원과 근무일' })).toBeNull();
     expect(screen.queryByRole('navigation', { name: '확인 대상 페이지' })).toBeNull();
     expect(screen.queryByRole('checkbox', { name: '현재 페이지 전체 선택' })).toBeNull();
     expect(screen.queryByRole('link', { name: '근태 집계' })).toBeNull();
@@ -253,7 +256,7 @@ it.each(['미리보기', '실행'])('%s 중 재인증을 요청하는 503이 오
   if (stage === '실행') await execute();
   expect((await screen.findByRole('alert')).textContent).toMatch(/다시 로그인/);
   expect(screen.getByRole('link', { name: '다시 로그인' }).getAttribute('href')).toBe('/login');
-  expect(screen.queryByRole('list', { name: '월말 확인 사원과 근무일' })).toBeNull();
+  expect(screen.queryByRole('table', { name: '월말 확인 사원과 근무일' })).toBeNull();
   expect(screen.queryByRole('button', { name: '같은 요청 다시 보내기' })).toBeNull();
   expect(screen.queryByRole('button', { name: '다시 미리보기' })).toBeNull();
 });
@@ -264,7 +267,7 @@ it('결과 목록을 재조회할 때 권한이 회수되면 담당자 결과와
   stubOpenMonth(send);
   render(page()); await start(); await execute();
   expect((await screen.findByRole('alert')).textContent).toMatch(/권한/);
-  expect(screen.queryByRole('list', { name: '월말 확인 사원과 근무일' })).toBeNull();
+  expect(screen.queryByRole('table', { name: '월말 확인 사원과 근무일' })).toBeNull();
   expect(screen.queryByRole('heading', { name: '재집계 결과' })).toBeNull();
   expect(screen.queryByRole('button', { name: '재집계 실행' })).toBeNull();
 });

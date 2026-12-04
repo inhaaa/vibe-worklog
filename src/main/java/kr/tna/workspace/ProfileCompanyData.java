@@ -1,5 +1,6 @@
 package kr.tna.workspace;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import kr.tna.request.RequestScope;
 
 import java.time.Instant;
@@ -26,10 +27,15 @@ public final class ProfileCompanyData {
 
     public record OrganizationItem(UUID id, String code, String name) { }
 
-    public record EmployeeItem(UUID id, String employeeNo, String employeeName, String organizationName) { }
+    record EmployeeRow(UUID id, String employeeNo, String employeeName, String organizationName, String employmentStatus) { }
+
+    public record EmployeeItem(UUID id, String employeeNo, String employeeName, String organizationName,
+            String employmentStatus, Long scheduledMillis, Long confirmedWorkMillis, Long remainingMillis) { }
 
     public record AttendanceDay(LocalDate workDate, Long scheduledMillis, Long actualWorkMillis,
-            Double leaveDays, Long paidLeaveMillis, String status, boolean current, String attendanceLabel) { }
+            Double leaveDays, Long paidLeaveMillis, String status, boolean current, String attendanceLabel,
+            @JsonInclude(JsonInclude.Include.NON_NULL) Instant effectiveIn,
+            @JsonInclude(JsonInclude.Include.NON_NULL) Instant effectiveOut) { }
 
     public record CompanyAttendance(YearMonth month, Instant asOf, UUID organizationId, UUID employeeId,
             String q, int page, boolean hasNext, List<OrganizationItem> organizations, List<EmployeeItem> employees,

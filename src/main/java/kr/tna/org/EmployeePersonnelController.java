@@ -17,6 +17,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseBody;
 import org.springframework.web.servlet.ModelAndView;
@@ -72,6 +73,24 @@ public final class EmployeePersonnelController {
             boolean joinedOnLocked, List<OrganizationOption> organizations) { }
 
     record OrganizationOption(UUID id, String code, String name) { }
+
+    @PostMapping(path = "/admin/employees/{id}/personnel/tabs/batch", consumes = MediaType.APPLICATION_JSON_VALUE)
+    ModelAndView saveTabs(@AuthenticationPrincipal TnaPrincipal actor, @PathVariable UUID id,
+            @RequestBody AdminPersonnelBatch batch) {
+        var changes = batch.changes();
+        PersonnelTab tab = changes == null || changes.isEmpty() || changes.getFirst() == null
+                ? PersonnelTab.BASIC : PersonnelTab.parse(changes.getFirst().tab());
+        try {
+            tabs.saveBatch(actor, id, batch);
+            return workspace(actor, id, tab);
+        } catch (OrgException exception) {
+            if (exception.status() != 409 && exception.status() != 422) throw exception;
+            var view = workspace(actor, id, tab).addObject("error", exception.getMessage())
+                    .addObject("tabConflict", exception.status() == 409);
+            view.setStatus(HttpStatusCode.valueOf(exception.status()));
+            return view;
+        }
+    }
 
     @PostMapping("/admin/employees/{id}/personnel/tabs/{tabId}")
     ModelAndView saveTab(@AuthenticationPrincipal TnaPrincipal actor, @PathVariable UUID id,

@@ -367,6 +367,35 @@ describe('공통코드·근태코드 React 관리', () => {
     expect((within(empty.getByRole('region', { name: '상세코드 관리' })).getByRole('button', { name: '행 추가' }) as HTMLButtonElement).disabled).toBe(true);
   });
 
+  it('발령구분 링크에서 기본 코드를 보호하면서 일반 상세코드를 추가하고 비활성화한다', async () => {
+    const appointmentGroup = { ...group, id: 'g-appointment', code: 'APPOINTMENT_TYPE', name: '발령구분', systemOwned: true };
+    const hire = { ...code, id: 'c-hire', groupId: appointmentGroup.id, code: 'HIRE', name: '입사', systemOwned: true };
+    const custom = { ...hire, id: 'c-user', code: 'TRAINING', name: '연수', systemOwned: false };
+    history.replaceState(null, '', `/admin/common-codes?groupId=${appointmentGroup.id}`);
+    const view = await show(common({
+      groupId: appointmentGroup.id, groups: [appointmentGroup], selectedGroup: appointmentGroup, groupSheet: sheet(appointmentGroup),
+      codes: [hire, custom], codeSheet: { ...sheet(hire), rows: [row(hire), row(custom)], latestRows: [hire, custom] },
+    }));
+    const detail = within(view.getByRole('region', { name: '상세코드 관리' }));
+    expect(detail.getByLabelText('코드그룹 선택')).toHaveProperty('value', appointmentGroup.id);
+    expect(view.getByLabelText('코드그룹 이름 1').getAttribute('aria-disabled')).toBe('true');
+    expect(detail.getByLabelText('상세코드 이름 1').getAttribute('aria-disabled')).toBe('true');
+    expect(detail.getByLabelText('상세코드 1행 선택')).toHaveProperty('disabled', true);
+    expect(detail.getByRole('button', { name: '행 추가' })).toHaveProperty('disabled', false);
+    await editCell(view, '상세코드 이름 2', '연수 발령');
+    expect(payload(view, '/admin/common-codes/bulk')[0]).toMatchObject({ id: custom.id, name: '연수 발령', operation: 'UPDATE' });
+    fireEvent.click(detail.getByLabelText('상세코드 2행 선택'));
+    fireEvent.click(detail.getByRole('button', { name: '비활성화' }));
+    fireEvent.click(detail.getByRole('button', { name: '행 추가' }));
+    await editCell(view, '상세코드 코드 3', 'TEMP_ASSIGN');
+    await editCell(view, '상세코드 이름 3', '겸임');
+    expect(detail.getByRole('button', { name: '저장' })).toHaveProperty('disabled', false);
+    expect(payload(view, '/admin/common-codes/bulk')).toMatchObject([
+      { id: custom.id, groupId: appointmentGroup.id, operation: 'DEACTIVATE' },
+      { groupId: appointmentGroup.id, code: 'TEMP_ASSIGN', name: '겸임', operation: 'CREATE' },
+    ]);
+  });
+
   it('근태코드 신규 행은 미지원 초안이며 시스템 유형을 선택하지 못한다', async () => {
     const view = await show(attendance());
     expect(view.getByRole('heading', { name: '근태코드 관리' })).toBeTruthy();

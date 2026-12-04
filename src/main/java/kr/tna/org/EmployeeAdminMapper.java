@@ -15,7 +15,7 @@ import org.apache.ibatis.annotations.Update;
 @Mapper
 public interface EmployeeAdminMapper extends ClosedAttendanceMonths {
     String DIRECTORY_FILTER = """
-              AND (e.employee_no ILIKE #{search} OR e.display_name ILIKE #{search})
+              AND NOT e.appointment_cancelled AND (e.employee_no ILIKE #{search} OR e.display_name ILIKE #{search})
               AND (#{status}='all' OR e.active=(#{status}='active'))
               AND (CAST(#{organizationId} AS uuid) IS NULL OR EXISTS (
                   SELECT 1 FROM tna.employee_assignment a
@@ -37,13 +37,26 @@ public interface EmployeeAdminMapper extends ClosedAttendanceMonths {
     @Select("""
             SELECT id, employee_no, display_name, joined_on, left_on, active, version
             FROM tna.employee
-            WHERE tenant_id=#{tenantId}
+            WHERE tenant_id=#{tenantId} AND NOT appointment_cancelled
               AND (employee_no ILIKE #{search} OR display_name ILIKE #{search})
               AND (CAST(#{excludedEmployee} AS uuid) IS NULL OR id<>#{excludedEmployee})
             ORDER BY employee_no, id LIMIT 51 OFFSET #{offset}
             """)
     List<Employee> list(@Param("tenantId") UUID tenantId, @Param("search") String search,
                         @Param("offset") int offset, @Param("excludedEmployee") UUID excludedEmployee);
+
+    @Select("""
+            SELECT id,employee_no,display_name,joined_on,left_on,active,version
+            FROM tna.employee
+            WHERE tenant_id=#{tenantId} AND NOT appointment_cancelled
+              AND (employee_no ILIKE #{search} OR display_name ILIKE #{search})
+            ORDER BY CASE WHEN display_name ILIKE #{prefix} THEN 0
+                          WHEN display_name ILIKE #{search} THEN 1
+                          WHEN employee_no ILIKE #{prefix} THEN 2 ELSE 3 END,
+                     employee_no,id LIMIT 51 OFFSET #{offset}
+            """)
+    List<Employee> personnelMatches(@Param("tenantId") UUID tenantId, @Param("search") String search,
+            @Param("prefix") String prefix, @Param("offset") int offset);
 
     @Select("""
             SELECT e.id,e.employee_no,e.display_name,e.joined_on,e.left_on,e.active,e.version
@@ -91,7 +104,7 @@ public interface EmployeeAdminMapper extends ClosedAttendanceMonths {
             LEFT JOIN tna.schedule_version v ON v.tenant_id=sa.tenant_id AND v.id=sa.schedule_version_id
             LEFT JOIN tna.schedule_template t ON t.tenant_id=v.tenant_id AND t.id=v.template_id
             LEFT JOIN tna.employee_personnel p ON p.tenant_id=e.tenant_id AND p.employee_id=e.id
-            WHERE e.tenant_id=#{tenantId}
+            WHERE e.tenant_id=#{tenantId} AND NOT e.appointment_cancelled
             <choose>
             <when test="employeeIds != null">
               AND e.id IN <foreach collection="employeeIds" item="id" open="(" separator="," close=")">#{id}</foreach>
@@ -125,18 +138,27 @@ public interface EmployeeAdminMapper extends ClosedAttendanceMonths {
 
     @Select("""
             SELECT id, employee_no, display_name, joined_on, left_on, active, version
-            FROM tna.employee WHERE tenant_id=#{tenantId} ORDER BY employee_no, id
+            FROM tna.employee WHERE tenant_id=#{tenantId} AND NOT appointment_cancelled ORDER BY employee_no, id
             """)
     List<Employee> options(@Param("tenantId") UUID tenantId);
 
-    @Select("SELECT employee_no FROM tna.employee WHERE tenant_id=#{tenantId}")
+    @Select("""
+            SELECT employee_no FROM tna.employee WHERE tenant_id=#{tenantId}
+            UNION ALL
+            SELECT reserved_employee_no FROM tna.employee_onboarding
+            WHERE tenant_id=#{tenantId} AND reserved_employee_no IS NOT NULL
+            """)
     List<String> employeeNumbers(@Param("tenantId") UUID tenantId);
 
-    @Select("""
+    String ONE_EMPLOYEE = """
             SELECT id, employee_no, display_name, joined_on, left_on, active, version
             FROM tna.employee WHERE tenant_id=#{tenantId} AND id=#{id}
-            """)
+            """;
+    @Select(ONE_EMPLOYEE)
     Employee get(@Param("tenantId") UUID tenantId, @Param("id") UUID id);
+
+    @Select(ONE_EMPLOYEE + " AND NOT appointment_cancelled")
+    Employee attendanceEmployee(@Param("tenantId") UUID tenantId, @Param("id") UUID id);
 
     @Select("""
             SELECT work_date FROM tna.checkout_follow_up
@@ -153,6 +175,16 @@ public interface EmployeeAdminMapper extends ClosedAttendanceMonths {
             WHERE tenant_id=#{tenantId} AND employee_no=#{employeeNo}
             """)
     Employee byNumber(@Param("tenantId") UUID tenantId, @Param("employeeNo") String employeeNo);
+
+    @Select("""
+            SELECT id,employee_no,display_name,joined_on,left_on,active,version FROM tna.employee
+            WHERE tenant_id=#{tenantId} AND NOT appointment_cancelled
+              AND joined_on<=#{through} AND (left_on IS NULL OR left_on>=#{from})
+              AND (#{employeeNo}::text IS NULL OR employee_no=#{employeeNo})
+            ORDER BY id
+            """)
+    List<Employee> inEmploymentDuring(@Param("tenantId") UUID tenantId, @Param("from") LocalDate from,
+            @Param("through") LocalDate through, @Param("employeeNo") String employeeNo);
 
     @Select("""
             <script>
@@ -243,6 +275,7 @@ public interface EmployeeAdminMapper extends ClosedAttendanceMonths {
             FROM tna.employee_assignment a
             JOIN tna.organization o ON o.tenant_id=a.tenant_id AND o.id=a.organization_id
             WHERE a.tenant_id=#{tenantId} AND a.employee_id=#{employeeId}
+              AND a.valid_to IS DISTINCT FROM a.valid_from
             ORDER BY a.valid_from DESC, a.id
             """)
     List<Assignment> assignments(@Param("tenantId") UUID tenantId, @Param("employeeId") UUID employeeId);
@@ -255,6 +288,16 @@ public interface EmployeeAdminMapper extends ClosedAttendanceMonths {
     int closeAssignment(@Param("tenantId") UUID tenantId, @Param("id") UUID id,
                         @Param("validTo") LocalDate validTo, @Param("expectedVersion") long expectedVersion,
                         @Param("actorId") UUID actorId);
+
+    @Update("""
+            UPDATE tna.employee_assignment SET valid_to=#{validTo}, version=version+1,
+                updated_at=CURRENT_TIMESTAMP, updated_by=#{actorId}
+            WHERE tenant_id=#{tenantId} AND employee_id=#{employeeId} AND id=#{id}
+              AND valid_to=#{oldEnd} AND version=#{expectedVersion}
+            """)
+    int reviseAssignmentEnd(@Param("tenantId") UUID tenantId, @Param("employeeId") UUID employeeId,
+            @Param("id") UUID id, @Param("oldEnd") LocalDate oldEnd, @Param("validTo") LocalDate validTo,
+            @Param("expectedVersion") long expectedVersion, @Param("actorId") UUID actorId);
 
     @Insert("""
             INSERT INTO tna.employee_assignment

@@ -70,7 +70,7 @@ class CodeManagementWebIT {
         mvc.perform(as(get("/admin/attendance-types"),admin).accept(PAGE)).andExpect(status().isOk())
                 .andExpect(view().name("org/attendance-types")).andExpect(ReactPageAssertions.dataPresent("/attendanceTypes/sheet/commandId"));
         assertEquals(2,count("attendance_type"));assertEquals(2,count("attendance_type_version"));
-        assertEquals(1,count("common_code_group"));assertEquals(3,count("common_code"));
+        assertEquals(2,count("common_code_group"));assertEquals(6,count("common_code"));
     }
     @Test void systemTypesCanBeFoundByCompactCodeNameAndHistoricalKey() throws Exception {
         for (String q : List.of("a01", "연차", "ANNUAL_LEAVE")) {
@@ -108,7 +108,7 @@ class CodeManagementWebIT {
     @Test void fiftyGroupsCommitAtomicallyAndExactReplayDoesNotDuplicateAudit() throws Exception {
         var rows=new ArrayList<Map<String,Object>>();for(int i=0;i<50;i++)rows.add(common(null,"G"+i,null,null));
         UUID command=UUID.randomUUID();mvc.perform(bulk("common-code-groups",command,rows,null)).andExpect(status().isSeeOther());
-        assertEquals(51,count("common_code_group"));assertEquals(51,count("org_audit_event"));
+        assertEquals(52,count("common_code_group"));assertEquals(51,count("org_audit_event"));
         mvc.perform(bulk("common-code-groups",command,rows,null)).andExpect(status().isSeeOther());
         assertEquals(51,count("org_audit_event"));rows.getFirst().put("name","다른 입력");
         mvc.perform(bulk("common-code-groups",command,rows,null)).andExpect(status().isConflict());
@@ -118,7 +118,7 @@ class CodeManagementWebIT {
         var rows=new ArrayList<Map<String,Object>>();for(int i=0;i<51;i++)rows.add(common(null,"G"+i,null,null));
         mvc.perform(bulk("common-code-groups",UUID.randomUUID(),rows,null)).andExpect(status().isUnprocessableEntity());rows.removeLast();rows.getLast().put("name","");
         mvc.perform(bulk("common-code-groups",UUID.randomUUID(),rows,null)).andExpect(status().isUnprocessableEntity());
-        assertEquals(1,count("common_code_group"));assertEquals(0,count("org_audit_event"));
+        assertEquals(2,count("common_code_group"));assertEquals(0,count("org_audit_event"));
     }
     @Test void codesAreUniqueWithinGroupAndStoredGroupAndCodeAreImmutable() throws Exception {
         UUID group=createGroup("G1"),other=createGroup("G2");
@@ -139,10 +139,10 @@ class CodeManagementWebIT {
         mvc.perform(bulk("common-code-groups",UUID.randomUUID(),List.of(groupDeletion),null)).andExpect(status().isSeeOther());
         assertFalse(db.queryForObject("SELECT active FROM tna.common_code WHERE tenant_id=? AND id=?",Boolean.class,tenant,id));
         assertFalse(db.queryForObject("SELECT active FROM tna.common_code_group WHERE tenant_id=? AND id=?",Boolean.class,tenant,group));
-        assertEquals(4,count("common_code"));
+        assertEquals(7,count("common_code"));
     }
     @Test void systemOwnedGroupsAndCodesCannotBeChangedEvenWithCurrentVersion() throws Exception {
-        UUID group=db.queryForObject("SELECT id FROM tna.common_code_group WHERE tenant_id=? AND system_owned",UUID.class,tenant);
+        UUID group=db.queryForObject("SELECT id FROM tna.common_code_group WHERE tenant_id=? AND code=? AND system_owned",UUID.class,tenant,"SYSTEM_PROCESS");
         String code=db.queryForObject("SELECT code FROM tna.common_code_group WHERE tenant_id=? AND id=?",String.class,tenant,group);
         mvc.perform(bulk("common-code-groups",UUID.randomUUID(),List.of(common(group,code,null,0L)),null)).andExpect(status().isUnprocessableEntity());
         UUID detail=db.queryForObject("SELECT id FROM tna.common_code WHERE tenant_id=? AND group_id=? ORDER BY code LIMIT 1",UUID.class,tenant,group);
@@ -150,6 +150,17 @@ class CodeManagementWebIT {
         mvc.perform(bulk("common-codes",UUID.randomUUID(),List.of(common(detail,detailCode,group,0L)),group)).andExpect(status().isUnprocessableEntity());
         mvc.perform(bulk("common-codes",UUID.randomUUID(),List.of(common(null,"NEW",group,null)),group)).andExpect(status().isUnprocessableEntity());
         assertEquals(0,count("org_audit_event"));
+    }
+    @Test void appointmentDetailCodeAppearsInThePolicyScreen() throws Exception {
+        UUID group = db.queryForObject("SELECT id FROM tna.common_code_group WHERE tenant_id=? AND code=?",
+                UUID.class, tenant, "APPOINTMENT_TYPE");
+        var row = common(null, "PROMOTION", group, null);
+        row.put("name", "승진");
+        mvc.perform(bulk("common-codes", UUID.randomUUID(), List.of(row), group)).andExpect(status().isSeeOther());
+        mvc.perform(as(get("/admin/employees/appointment-types"), admin).accept(PAGE))
+                .andExpect(status().isOk())
+                .andExpect(ReactPageAssertions.data("/appointmentTypes/codeGroupId", group))
+                .andExpect(jsonPath("$.data.appointmentTypes.types[?(@.code == 'PROMOTION')].label").value(org.hamcrest.Matchers.hasItem("승진")));
     }
     @Test void conflictKeepsDraftCommandIdAndLatestOriginalOutsideSearch() throws Exception {
         UUID group=createGroup("G"),command=UUID.randomUUID();var row=common(group,"G",null,0L);row.put("name","첫 수정");
@@ -168,7 +179,7 @@ class CodeManagementWebIT {
         }
         mvc.perform(bulk("common-code-groups",UUID.randomUUID(),List.of(row,row),null)).andExpect(status().isUnprocessableEntity());
         mvc.perform(bulk("common-code-groups",UUID.randomUUID(),List.of(row),null).param("tenantId",tenant.toString())).andExpect(status().isBadRequest());
-        assertEquals(1,count("common_code_group"));
+        assertEquals(2,count("common_code_group"));
     }
     @Test void companyCanOpenLeaveWithIndependentPayAndDeductionAndKeepEarlierVersions() throws Exception {
         var row=type(null,"L90",null,null);
@@ -260,17 +271,17 @@ class CodeManagementWebIT {
         for(int i=0;i<51;i++){codes.add(common(null,"C"+i,group,null));types.add(type(null,"DRAFT"+i,null,null));}
         mvc.perform(bulk("common-codes",UUID.randomUUID(),codes,group)).andExpect(status().isUnprocessableEntity());
         mvc.perform(bulk("attendance-types",UUID.randomUUID(),types,null)).andExpect(status().isUnprocessableEntity());
-        assertEquals(3,count("common_code"));assertEquals(2,count("attendance_type"));codes.removeLast();types.removeLast();
+        assertEquals(6,count("common_code"));assertEquals(2,count("attendance_type"));codes.removeLast();types.removeLast();
         mvc.perform(bulk("common-codes",UUID.randomUUID(),codes,group)).andExpect(status().isSeeOther());
         mvc.perform(bulk("attendance-types",UUID.randomUUID(),types,null)).andExpect(status().isSeeOther());
-        assertEquals(53,count("common_code"));assertEquals(52,count("attendance_type"));assertEquals(52,count("attendance_type_version"));
+        assertEquals(56,count("common_code"));assertEquals(52,count("attendance_type"));assertEquals(52,count("attendance_type_version"));
     }
     @Test void currentAdministratorIsRequiredEvenForDirectServiceReplay() throws Exception {
         UUID command=UUID.randomUUID();var row=common(null,"G",null,null);
         mvc.perform(bulk("common-code-groups",command,List.of(row),null)).andExpect(status().isSeeOther());
         db.update("UPDATE tna.role_grant SET active=false WHERE tenant_id=? AND account_id=? AND role='ATTENDANCE_ADMIN'",tenant,admin.accountId());
         var form=new BulkData.Form<>(command,"합성 코드 변경",List.of(new GroupRow((String)row.get("clientRowId"),null,null,BulkData.Operation.CREATE,"G","합성 G","표시 분류",0,true)));
-        assertEquals(403,assertThrows(OrgException.class,()->service.saveGroups(admin,form)).status());assertEquals(2,count("common_code_group"));
+        assertEquals(403,assertThrows(OrgException.class,()->service.saveGroups(admin,form)).status());assertEquals(3,count("common_code_group"));
     }
     @Test void concurrentEditsRejectOneStaleVersionWithoutLosingACommittedName() throws Exception {
         UUID group=createGroup("G");

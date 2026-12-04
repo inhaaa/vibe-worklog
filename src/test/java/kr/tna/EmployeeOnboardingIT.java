@@ -15,6 +15,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -38,6 +39,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @ActiveProfiles("local")
 class EmployeeOnboardingIT {
     private static final String PATH = "/admin/employees/onboarding";
+    private static final String HIRING = "/admin/employees/hiring";
+    private static final String APPOINTMENTS = "/admin/employees/appointments";
+    private static final String APPOINTMENT_TYPES = "/admin/employees/appointment-types";
     private static final LocalDate TODAY = LocalDate.now(ZoneId.of("Asia/Seoul"));
 
     @Autowired MockMvc mvc;
@@ -73,6 +77,320 @@ class EmployeeOnboardingIT {
                 tenant, template, "REGULAR", "합성 고정 근무", actor, actor);
         database.update("INSERT INTO tna.schedule_version(tenant_id,id,template_id,revision,valid_from,reason,created_by) VALUES(?,?,?,1,?,?,?)",
                 tenant, schedule, template, TODAY, "합성 준비", actor);
+    }
+
+    @Test
+    void hiringHandsOffOnceAndAppointmentConfirmsTheReservedNumber() throws Exception {
+        var hired = mvc.perform(auth(post(PATH + "/hiring"), manager)
+                        .param("displayName", "합성 채용 사원").param("joinedOn", TODAY.toString())
+                        .param("birthDate", "1995-04-01").param("commandId", UUID.randomUUID().toString())
+                        .param("reason", "채용 확정"))
+                .andExpect(status().isSeeOther()).andReturn().getResponse().getRedirectedUrl();
+        UUID draft = UUID.fromString(hired.substring((HIRING + "/").length()));
+        var appointment = APPOINTMENTS + "/" + draft;
+        mvc.perform(auth(get(APPOINTMENTS), manager)).andExpect(status().isOk())
+                .andExpect(ReactPageAssertions.data("/onboarding/rows", java.util.List.of()));
+        mvc.perform(auth(post(PATH + "/appointments/{id}/confirm", draft), manager)
+                        .param("expectedVersion", "0").param("commandId", UUID.randomUUID().toString())
+                        .param("reason", "미전달 반례")).andExpect(status().isConflict());
+        UUID handoff = UUID.randomUUID();
+        for (int attempt = 0; attempt < 2; attempt++) {
+            mvc.perform(auth(post(PATH + "/hiring/{id}/handoff", draft), manager)
+                            .param("expectedVersion", "0").param("commandId", handoff.toString())
+                            .param("reason", "발령 요청"))
+                    .andExpect(status().isSeeOther()).andExpect(redirectedUrl(appointment));
+        }
+        assertEquals(1, count("employee"));
+        assertEquals(0, count("employee_assignment"));
+        String number = database.queryForObject(
+                "SELECT reserved_employee_no FROM tna.employee_onboarding WHERE tenant_id=? AND id=?",
+                String.class, manager.tenantId(), draft);
+        assertTrue(number.startsWith(String.format(Locale.ROOT, "%02d", TODAY.getYear() % 100)));
+        mvc.perform(auth(get(appointment), manager)).andExpect(status().isOk())
+                .andExpect(ReactPageAssertions.data("/onboarding/detail/reservedEmployeeNo", number));
+        mvc.perform(auth(post("/admin/employees"), manager)
+                        .param("employeeNo", number).param("joinedOn", TODAY.toString()).param("displayName", "예약 충돌")
+                        .param("active", "true").param("reason", "예약 사번 충돌")
+                        .param("commandId", UUID.randomUUID().toString()))
+                .andExpect(status().isConflict());
+        UUID confirm = UUID.randomUUID();
+        for (int attempt = 0; attempt < 2; attempt++) {
+            mvc.perform(auth(post(PATH + "/appointments/{id}/confirm", draft), manager)
+                            .param("expectedVersion", "1").param("commandId", confirm.toString())
+                            .param("organizationId", organization.toString()).param("scheduleVersionId", schedule.toString())
+                            .param("expectedOrganizationVersion", "0").param("expectedTemplateVersion", "0")
+                            .param("reason", "최초 발령"))
+                    .andExpect(status().isSeeOther()).andExpect(redirectedUrl(appointment));
+        }
+        assertEquals(2, count("employee"));
+        assertEquals(1, count("employee_assignment"));
+        assertEquals(1, count("schedule_assignment"));
+        mvc.perform(auth(get(appointment), manager)).andExpect(status().isOk())
+                .andExpect(ReactPageAssertions.data("/onboarding/detail/employeeNo", number));
+    }
+
+    @Test
+    void savedLegacyHiringModesDoNotAffectHiringOrTransferToEmployeeDetails() throws Exception {
+        UUID tenant = manager.tenantId();
+        database.update("""
+                INSERT INTO tna.appointment_type_policy(tenant_id,code,fields,version,updated_by)
+                VALUES (?,'HIRE','{"displayName":"REQUIRED","joinedOn":"REQUIRED","birthDate":"REQUIRED",
+                        "leftOn":"REQUIRED","organizationId":"REQUIRED","scheduleVersionId":"REQUIRED"}',1,?)
+                """, tenant, manager.accountId());
+        var result = mvc.perform(auth(get(HIRING), manager)).andExpect(status().isOk()).andReturn();
+        var visiblePolicy = ReactPageAssertions.envelope(result).at("/data/onboarding/appointmentTypes/0/fields");
+        assertEquals(2, visiblePolicy.size());
+        assertEquals("REQUIRED", visiblePolicy.path("organizationId").asString());
+        assertEquals("REQUIRED", visiblePolicy.path("scheduleVersionId").asString());
+
+        String hired = mvc.perform(auth(post(PATH + "/hiring"), manager)
+                        .param("displayName", "합성 신규 사원").param("joinedOn", TODAY.toString())
+                        .param("birthDate", "1995-04-01").param("englishName", "Synthetic Hire")
+                        .param("hireType", "EXPERIENCED").param("groupJoinedOn", TODAY.minusDays(5).toString())
+                        .param("recognizedCareerMonths", "18").param("commandId", UUID.randomUUID().toString())
+                        .param("reason", "채용 확정"))
+                .andExpect(status().isSeeOther()).andReturn().getResponse().getRedirectedUrl();
+        UUID draft = UUID.fromString(hired.substring((HIRING + "/").length()));
+        mvc.perform(auth(post(PATH + "/hiring/{id}/handoff", draft), manager)
+                        .param("expectedVersion", "0").param("commandId", UUID.randomUUID().toString())
+                        .param("reason", "발령 요청")).andExpect(status().isSeeOther());
+        mvc.perform(auth(post(PATH + "/appointments/{id}/confirm", draft), manager)
+                        .param("expectedVersion", "1").param("commandId", UUID.randomUUID().toString())
+                        .param("organizationId", organization.toString()).param("scheduleVersionId", schedule.toString())
+                        .param("expectedOrganizationVersion", "0").param("expectedTemplateVersion", "0")
+                        .param("reason", "최초 발령")).andExpect(status().isSeeOther());
+
+        assertEquals(1, database.queryForObject("""
+                SELECT count(*) FROM tna.employee_personal_details d JOIN tna.employee_onboarding o
+                  ON o.tenant_id=d.tenant_id AND o.employee_id=d.employee_id
+                WHERE o.tenant_id=? AND o.id=? AND d.english_name='Synthetic Hire' AND d.admission_type='EXPERIENCED'
+                  AND d.group_joined_on=? AND d.recognized_months=18
+                """, Integer.class, tenant, draft, TODAY.minusDays(5)));
+    }
+
+    @Test
+    void appointmentTypeBatchRejectsAnyStaleTypeAndReplaysTheSameMutationOnce() throws Exception {
+        UUID tenant = manager.tenantId();
+        String transfer = """
+                {"code":"TRANSFER","expectedVersion":0,"fields":{"organizationId":"REQUIRED","jobName":"OPTIONAL"}}
+                """;
+        String jobChange = """
+                {"code":"JOB_CHANGE","expectedVersion":%s,"fields":{"jobName":"REQUIRED","gradeName":"OPTIONAL"}}
+                """;
+        UUID command = UUID.randomUUID();
+        mvc.perform(auth(post(APPOINTMENT_TYPES), manager).contentType(MediaType.APPLICATION_JSON)
+                        .content(appointmentTypeBatch(command, transfer, jobChange.formatted(1))))
+                .andExpect(status().isConflict());
+        assertEquals(0, count("appointment_type_policy"));
+
+        mvc.perform(auth(post(APPOINTMENT_TYPES), manager).contentType(MediaType.APPLICATION_JSON)
+                        .content(appointmentTypeBatch(command, transfer, jobChange.formatted(0))))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.types[1].version").value(1));
+        mvc.perform(auth(post(APPOINTMENT_TYPES), manager).contentType(MediaType.APPLICATION_JSON)
+                        .content(appointmentTypeBatch(command, jobChange.formatted(0), transfer)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.types[2].version").value(1));
+
+        assertEquals(2, count("appointment_type_policy"));
+        assertEquals(2, database.queryForObject("""
+                SELECT jsonb_array_length(after_state) FROM tna.org_audit_event WHERE tenant_id=? AND command_id=?
+                  AND action='APPOINTMENT_TYPE_BATCH_UPDATE'
+                """, Integer.class, tenant, command));
+    }
+
+    private static String appointmentTypeBatch(UUID command, String first, String second) {
+        return "{\"commandId\":\"" + command + "\",\"types\":[" + first + "," + second + "]}";
+    }
+
+    @Test
+    void blankWorkflowNotesKeepTheLastAuthoredNoteAndUseAnInternalAuditReason() throws Exception {
+        String hired = mvc.perform(auth(post(PATH + "/hiring"), manager)
+                        .param("displayName", "합성 신규 사원").param("joinedOn", TODAY.toString())
+                        .param("birthDate", "1995-04-01").param("commandId", UUID.randomUUID().toString())
+                        .param("reason", "채용자 등록"))
+                .andExpect(status().isSeeOther()).andReturn().getResponse().getRedirectedUrl();
+        UUID draft = UUID.fromString(hired.substring((HIRING + "/").length()));
+        UUID handoff = UUID.randomUUID();
+        mvc.perform(auth(post(PATH + "/hiring/{id}/handoff", draft), manager)
+                        .param("expectedVersion", "0").param("commandId", handoff.toString()))
+                .andExpect(status().isSeeOther());
+        mvc.perform(auth(post(PATH + "/hiring/{id}/handoff", draft), manager)
+                        .param("expectedVersion", "0").param("commandId", handoff.toString()).param("reason", "  "))
+                .andExpect(status().isSeeOther());
+
+        UUID confirm = UUID.randomUUID();
+        mvc.perform(auth(post(PATH + "/appointments/{id}/confirm", draft), manager)
+                        .param("expectedVersion", "1").param("commandId", confirm.toString())
+                        .param("organizationId", organization.toString()).param("scheduleVersionId", schedule.toString())
+                        .param("expectedOrganizationVersion", "0").param("expectedTemplateVersion", "0"))
+                .andExpect(status().isSeeOther());
+
+        var result = mvc.perform(auth(get(APPOINTMENTS + "/{id}", draft), manager)).andExpect(status().isOk()).andReturn();
+        var detail = ReactPageAssertions.envelope(result).at("/data/onboarding/detail");
+        assertEquals("채용자 등록", detail.path("note").asString());
+        assertTrue(detail.path("decisionReason").isNull() || detail.path("decisionReason").isMissingNode());
+        assertEquals("최초 발령 확정", database.queryForObject("""
+                SELECT reason FROM tna.org_audit_event WHERE tenant_id=? AND command_id=?
+                  AND after_state->>'noteProvided'='false'
+                """, String.class, manager.tenantId(), confirm));
+    }
+
+    @Test
+    void existingEmployeeAppointmentHistoryHidesTheInternalAuditReason() throws Exception {
+        UUID command = UUID.randomUUID();
+        mvc.perform(auth(post(APPOINTMENTS + "/new"), manager).contentType(MediaType.APPLICATION_JSON).content("""
+                        {"type":"TRANSFER","employeeId":"%s","expectedVersion":0,"expectedPersonnelVersion":0,
+                         "effectiveOn":"%s","organizationId":"%s","commandId":"%s"}
+                        """.formatted(manager.employeeId(), TODAY, organization, command)))
+                .andExpect(status().isOk());
+
+        var result = mvc.perform(auth(get(APPOINTMENTS + "/new"), manager)).andExpect(status().isOk()).andReturn();
+        var row = ReactPageAssertions.envelope(result).at("/data/employeeAppointment/confirmed/0");
+        assertEquals("TRANSFER", row.path("type").asString());
+        assertTrue(row.path("reason").isNull() || row.path("reason").isMissingNode());
+        assertEquals("재직자 발령 확정", database.queryForObject("""
+                SELECT reason FROM tna.org_audit_event WHERE tenant_id=? AND command_id=?
+                  AND after_state->>'noteProvided'='false'
+                """, String.class, manager.tenantId(), command));
+    }
+
+    @Test
+    void unusedFirstAppointmentReturnsToPendingAndRestoresTheSamePersonAndAccount() throws Exception {
+        UUID draft = create(TODAY);
+        mvc.perform(confirm(draft, UUID.randomUUID())).andExpect(status().isSeeOther());
+        UUID tenant = manager.tenantId();
+        UUID employee = database.queryForObject("SELECT employee_id FROM tna.employee_onboarding WHERE tenant_id=? AND id=?",
+                UUID.class, tenant, draft);
+        UUID account = database.queryForObject("SELECT id FROM tna.tenant_account WHERE tenant_id=? AND employee_id=?",
+                UUID.class, tenant, employee);
+        String number = database.queryForObject("SELECT employee_no FROM tna.employee WHERE tenant_id=? AND id=?",
+                String.class, tenant, employee);
+        String detail = APPOINTMENTS + "/" + draft;
+        mvc.perform(auth(get(detail), manager)).andExpect(status().isOk())
+                .andExpect(ReactPageAssertions.data("/onboarding/detail/cancelAllowed", true));
+
+        UUID command = UUID.randomUUID();
+        String cancel = PATH + "/appointments/" + draft + "/cancel";
+        mvc.perform(auth(post(cancel), manager).param("expectedVersion", "0").param("commandId", command.toString()))
+                .andExpect(status().isConflict());
+        for (int attempt = 0; attempt < 2; attempt++) {
+            mvc.perform(auth(post(cancel), manager).param("expectedVersion", "1").param("commandId", command.toString()))
+                    .andExpect(status().isSeeOther()).andExpect(redirectedUrl(detail));
+        }
+
+        mvc.perform(auth(get(detail), manager)).andExpect(status().isOk())
+                .andExpect(ReactPageAssertions.data("/onboarding/detail/state", "PLANNED"))
+                .andExpect(ReactPageAssertions.data("/onboarding/detail/appointmentPending", true))
+                .andExpect(ReactPageAssertions.data("/onboarding/detail/reservedEmployeeNo", number))
+                .andExpect(ReactPageAssertions.data("/onboarding/detail/cancelAllowed", false));
+        assertEquals(1, database.queryForObject("""
+                SELECT count(*) FROM tna.employee_onboarding o
+                JOIN tna.employee e ON e.tenant_id=o.tenant_id AND e.id=o.reusable_employee_id
+                JOIN tna.tenant_account a ON a.tenant_id=e.tenant_id AND a.employee_id=e.id
+                JOIN tna.employee_assignment oa ON oa.tenant_id=e.tenant_id AND oa.employee_id=e.id
+                JOIN tna.schedule_assignment sa ON sa.tenant_id=e.tenant_id AND sa.employee_id=e.id
+                WHERE o.tenant_id=? AND o.id=? AND e.appointment_cancelled AND NOT e.active
+                    AND NOT a.active AND a.activation_expires_at IS NULL AND a.auth_version=2
+                    AND oa.valid_from=oa.valid_to AND sa.valid_from=sa.valid_to
+                """, Integer.class, manager.tenantId(), draft));
+        assertEquals(1, database.queryForObject("""
+                SELECT count(*) FROM tna.org_audit_event WHERE tenant_id=? AND target_id=? AND action='ONBOARDING_CANCEL'
+                """, Integer.class, manager.tenantId(), draft));
+        assertEquals(0, count("effective_schedule_assignment"));
+
+        mvc.perform(auth(post(PATH + "/hiring/{id}/changes", draft), manager)
+                        .param("displayName", "수정 합성 입사자").param("joinedOn", TODAY.toString())
+                        .param("birthDate", "1995-04-01").param("expectedVersion", "2")
+                        .param("commandId", UUID.randomUUID().toString())).andExpect(status().isSeeOther());
+        mvc.perform(confirmAppointment(draft, 3)).andExpect(status().isSeeOther());
+        assertEquals(employee, database.queryForObject("SELECT employee_id FROM tna.employee_onboarding WHERE tenant_id=? AND id=?",
+                UUID.class, tenant, draft));
+        assertEquals(account, database.queryForObject("SELECT id FROM tna.tenant_account WHERE tenant_id=? AND employee_id=?",
+                UUID.class, tenant, employee));
+        assertEquals("수정 합성 입사자", database.queryForObject("SELECT display_name FROM tna.employee WHERE tenant_id=? AND employee_no=?",
+                String.class, tenant, number));
+        assertEquals(2, count("employee"));
+        assertEquals(1, count("effective_schedule_assignment"));
+
+        mvc.perform(auth(post(cancel), manager).param("expectedVersion", "4").param("commandId", UUID.randomUUID().toString()))
+                .andExpect(status().isSeeOther());
+        mvc.perform(confirmAppointment(draft, 5)).andExpect(status().isSeeOther());
+        assertEquals(1, count("effective_schedule_assignment"));
+        String password = "합성 onboarding acceptance 41!";
+        mvc.perform(post("/first-login").with(csrf())
+                        .param("companyCode", "ONB-" + tenant.toString().toUpperCase(Locale.ROOT)).param("employeeNo", number)
+                        .param("birthDate", "1995-04-01").param("password", password).param("confirmation", password))
+                .andExpect(redirectedUrl("/login?activated"));
+        mvc.perform(auth(post(cancel), manager).param("expectedVersion", "6").param("commandId", UUID.randomUUID().toString()))
+                .andExpect(status().isConflict());
+    }
+
+    @Test
+    void hiringBatchReservesWithoutSendingAndRollsBackOnAStaleRow() throws Exception {
+        UUID first = create(TODAY.plusDays(1)), second = create(TODAY.plusDays(1));
+        UUID command = UUID.randomUUID();
+        mvc.perform(hiringBatch("GENERATE_NUMBER", command, first, 0, second, 1)).andExpect(status().isConflict());
+        assertEquals(0, database.queryForObject("""
+                SELECT count(*) FROM tna.employee_onboarding WHERE tenant_id=? AND reserved_employee_no IS NOT NULL
+                """, Integer.class, manager.tenantId()));
+        mvc.perform(hiringBatch("SEND_TO_APPOINTMENTS", UUID.randomUUID(), first, 0, second, 0))
+                .andExpect(status().isUnprocessableContent());
+        for (int attempt = 0; attempt < 2; attempt++) {
+            mvc.perform(hiringBatch("GENERATE_NUMBER", command, first, 0, second, 0))
+                    .andExpect(status().isSeeOther()).andExpect(redirectedUrl(HIRING + "?state=PLANNED"));
+        }
+        mvc.perform(auth(get(HIRING + "/{id}", first), manager)).andExpect(status().isOk())
+                .andExpect(ReactPageAssertions.data("/onboarding/detail/appointmentPending", false))
+                .andExpect(ReactPageAssertions.dataPresent("/onboarding/detail/reservedEmployeeNo"));
+        mvc.perform(auth(get(APPOINTMENTS), manager)).andExpect(status().isOk())
+                .andExpect(ReactPageAssertions.data("/onboarding/rows", java.util.List.of()));
+
+        mvc.perform(hiringBatch("SEND_TO_APPOINTMENTS", UUID.randomUUID(), first, 1, second, 1))
+                .andExpect(status().isSeeOther());
+        mvc.perform(auth(get(APPOINTMENTS + "/{id}", first), manager)).andExpect(status().isOk())
+                .andExpect(ReactPageAssertions.data("/onboarding/detail/appointmentPending", true));
+        mvc.perform(confirmAppointment(first, 2)).andExpect(status().isSeeOther());
+        mvc.perform(hiringBatch("DELETE", UUID.randomUUID(), second, 2, first, 3)).andExpect(status().isConflict());
+        mvc.perform(hiringBatch("DELETE", UUID.randomUUID(), second, 2, null, 0)).andExpect(status().isSeeOther());
+        mvc.perform(auth(get(HIRING + "/{id}", second), manager)).andExpect(status().isOk())
+                .andExpect(ReactPageAssertions.data("/onboarding/detail/state", "WITHDRAWN"))
+                .andExpect(ReactPageAssertions.data("/onboarding/rows/0/id", first.toString()));
+    }
+
+    @Test
+    void reconfirmDoesNotOverwriteContactDetailsAddedAfterCancellation() throws Exception {
+        UUID draft = create(TODAY.plusDays(1));
+        mvc.perform(confirm(draft, UUID.randomUUID())).andExpect(status().isSeeOther());
+        UUID tenant = manager.tenantId();
+        UUID employee = database.queryForObject("SELECT employee_id FROM tna.employee_onboarding WHERE tenant_id=? AND id=?",
+                UUID.class, tenant, draft);
+        mvc.perform(auth(post(PATH + "/appointments/{id}/cancel", draft), manager)
+                        .param("expectedVersion", "1").param("commandId", UUID.randomUUID().toString()))
+                .andExpect(status().isSeeOther());
+        database.update("""
+                INSERT INTO tna.employee_personal_details(tenant_id,employee_id,version,updated_by,contact_email)
+                VALUES (?,?,1,?,'after-cancel@example.test')
+                """, tenant, employee, manager.accountId());
+
+        mvc.perform(confirmAppointment(draft, 2)).andExpect(status().isConflict());
+        assertEquals("after-cancel@example.test", database.queryForObject("""
+                SELECT contact_email FROM tna.employee_personal_details WHERE tenant_id=? AND employee_id=?
+                """, String.class, tenant, employee));
+        assertEquals(0, count("effective_schedule_assignment"));
+    }
+
+    private MockHttpServletRequestBuilder confirmAppointment(UUID id, long expectedVersion) {
+        return auth(post(PATH + "/appointments/{id}/confirm", id), manager).param("expectedVersion", String.valueOf(expectedVersion))
+                .param("organizationId", organization.toString()).param("expectedOrganizationVersion", "0")
+                .param("scheduleVersionId", schedule.toString()).param("expectedTemplateVersion", "0")
+                .param("commandId", UUID.randomUUID().toString());
+    }
+
+    private MockHttpServletRequestBuilder hiringBatch(String action, UUID command, UUID first, long firstVersion,
+                                                       UUID second, long secondVersion) {
+        String format = "{\"id\":\"%s\",\"expectedVersion\":%s}";
+        String rows = format.formatted(first, firstVersion) + (second == null ? "" : "," + format.formatted(second, secondVersion));
+        return auth(post(PATH + "/hiring/batch"), manager).queryParam("state", "PLANNED")
+                .param("action", action).param("commandId", command.toString()).param("rows", "[" + rows + "]");
     }
 
     @Test
@@ -237,7 +555,7 @@ class EmployeeOnboardingIT {
     void failureAfterPersonnelAndAccountWritesRollsBackThem() throws Exception {
         UUID draft = create(TODAY);
         doThrow(new DataIntegrityViolationException("합성 확정 갱신 실패")).when(onboardingMapper)
-                .confirm(any(), any(), anyLong(), any(), any(), any(), any(), any(), any(), any());
+                .confirm(any(), any(), anyLong(), any(), any(), any(), any(), anyLong(), any(), any(), any());
         mvc.perform(confirm(draft, UUID.randomUUID())).andExpect(status().isConflict());
         assertEquals(1, count("employee"));
         assertEquals(1, count("tenant_account"));

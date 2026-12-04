@@ -15,6 +15,7 @@ import kr.tna.codes.CodeData.*;
 import kr.tna.common.auth.TnaPrincipal;
 import kr.tna.org.*;
 import kr.tna.org.BulkData.Operation;
+import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Service;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -23,7 +24,10 @@ public final class CodeManagementService {
     private final CodeMapper mapper;
     private final OrgCommands commands;
     private final JsonMapper json=JsonMapper.builder().build();
-    public CodeManagementService(CodeMapper mapper,OrgCommands commands){this.mapper=mapper;this.commands=commands;}
+    private final boolean publicDemo;
+    public CodeManagementService(CodeMapper mapper,OrgCommands commands,Environment environment){
+        this.mapper=mapper;this.commands=commands;this.publicDemo=environment.matchesProfiles("public-demo");
+    }
 
     public CommonView common(TnaPrincipal actor,String q,int page,UUID groupId,String codeQ,int codePage,
             BulkData.Form<GroupRow> groupDraft,BulkData.Form<CodeRow> codeDraft,List<BulkData.FieldError> errors) {
@@ -70,11 +74,13 @@ public final class CodeManagementService {
                 text(r,"code",r.code(),40,"상세 코드"),text(r,"name",r.name(),120,"코드 이름"),description(r,r.description()),order(r,r.sortOrder()),r.operation()!=Operation.DEACTIVATE&&r.active())).toList();
         return commands.executeBatch(actor,form.commandId(),"COMMON_CODE_BULK","COMMON_CODE",fingerprint("COMMON_CODE_BULK",groupId,reason,json.writeValueAsString(rows)),reason,()->{
             if(groupId==null)throw OrgException.invalid("코드그룹을 선택해 주세요.");var group=requireGroup(actor.tenantId(),groupId);
+            boolean appointmentTypes = "APPOINTMENT_TYPE".equals(group.code());
+            if (publicDemo && appointmentTypes) throw OrgException.forbidden();
             var codes=new HashSet<String>();var before=new LinkedHashMap<String,Code>();var after=new LinkedHashMap<String,Code>();
             for(var row:rows){
                 if(!groupId.equals(row.groupId()))throw issue(row,"groupId",422,"현재 선택한 코드그룹 안에서 저장해 주세요.");
                 Code old=row.id()==null?null:requireCode(actor.tenantId(),row.id());
-                if(group.systemOwned()||old!=null&&old.systemOwned())throw issue(row,"code",422,"시스템 소유 코드그룹과 코드는 편집할 수 없습니다.");
+                if((group.systemOwned()&&!appointmentTypes)||old!=null&&old.systemOwned())throw issue(row,"code",422,"시스템 소유 코드그룹과 코드는 편집할 수 없습니다.");
                 if(old!=null){version(row,old.version());if(!old.groupId().equals(groupId))throw issue(row,"groupId",422,"저장한 코드의 그룹은 변경할 수 없습니다.");if(!old.code().equals(row.code()))throw issue(row,"code",422,"상세 코드는 저장 후 변경할 수 없습니다.");}
                 Code existing=mapper.codeValue(actor.tenantId(),groupId,row.code());unique(row,codes,existing==null?null:existing.id(),row.code());
                 before.put(row.clientRowId(),old);after.put(row.clientRowId(),new Code(old==null?UUID.randomUUID():old.id(),groupId,row.code(),row.name(),row.description(),row.sortOrder(),row.active(),false,old==null?0:old.version()+1));

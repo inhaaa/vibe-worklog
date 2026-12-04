@@ -61,12 +61,20 @@ public interface ProfileCompanyMapper {
     boolean organizationExists(@Param("tenantId") UUID tenantId, @Param("id") UUID id);
 
     String EMPLOYEE_SELECT = """
-            SELECT e.id,e.employee_no,e.display_name AS employee_name,o.name AS organization_name
+            SELECT e.id,e.employee_no,e.display_name AS employee_name,o.name AS organization_name,
+                CASE WHEN e.left_on<#{today} THEN 'LEFT' WHEN NOT e.active THEN 'INACTIVE'
+                     WHEN e.joined_on>#{today} THEN 'PRE_JOINING'
+                     ELSE coalesce(s.employment_status,'UNKNOWN') END AS employment_status
             FROM tna.employee e
             LEFT JOIN tna.employee_assignment ea ON ea.tenant_id=e.tenant_id AND ea.employee_id=e.id
               AND ea.valid_from<=#{today} AND (ea.valid_to IS NULL OR ea.valid_to>#{today})
             LEFT JOIN tna.organization o ON o.tenant_id=ea.tenant_id AND o.id=ea.organization_id
-            WHERE e.tenant_id=#{tenantId}
+            LEFT JOIN LATERAL (
+                SELECT h.employment_status FROM tna.employee_employment_status h
+                WHERE h.tenant_id=e.tenant_id AND h.employee_id=e.id AND h.effective_from<=#{today}
+                ORDER BY h.effective_from DESC,h.revision DESC LIMIT 1
+            ) s ON true
+            WHERE e.tenant_id=#{tenantId} AND NOT e.appointment_cancelled
               AND (#{organizationId}::uuid IS NULL OR ea.organization_id=#{organizationId})
             """;
 
@@ -75,11 +83,20 @@ public interface ProfileCompanyMapper {
                    OR strpos(lower(e.display_name),lower(#{query}))>0)
             ORDER BY e.employee_no,e.id LIMIT 51 OFFSET #{offset}
             """)
-    List<EmployeeItem> employees(@Param("tenantId") UUID tenantId, @Param("today") LocalDate today,
+    List<EmployeeRow> employees(@Param("tenantId") UUID tenantId, @Param("today") LocalDate today,
+            @Param("organizationId") UUID organizationId, @Param("query") String query, @Param("offset") int offset);
+
+    @Select(EMPLOYEE_SELECT + """
+              AND e.joined_on<=#{today} AND (e.left_on IS NULL OR e.left_on>=#{today})
+              AND (#{query}='' OR strpos(lower(e.employee_no),lower(#{query}))>0
+                   OR strpos(lower(e.display_name),lower(#{query}))>0)
+            ORDER BY e.employee_no,e.id LIMIT 51 OFFSET #{offset}
+            """)
+    List<EmployeeRow> dailyEmployees(@Param("tenantId") UUID tenantId, @Param("today") LocalDate date,
             @Param("organizationId") UUID organizationId, @Param("query") String query, @Param("offset") int offset);
 
     @Select(EMPLOYEE_SELECT + " AND e.id=#{employeeId}")
-    EmployeeItem employee(@Param("tenantId") UUID tenantId, @Param("today") LocalDate today,
+    EmployeeRow employee(@Param("tenantId") UUID tenantId, @Param("today") LocalDate today,
             @Param("organizationId") UUID organizationId, @Param("employeeId") UUID employeeId);
 
     @Select("""
@@ -91,7 +108,7 @@ public interface ProfileCompanyMapper {
               WHERE tenant_id=#{tenantId} AND assigned_work_date=#{date}
               GROUP BY employee_id HAVING COUNT(*)=1 AND bool_and(event_kind='IN')
             ) source
-            JOIN tna.employee e ON e.tenant_id=#{tenantId} AND e.id=source.employee_id
+            JOIN tna.employee e ON e.tenant_id=#{tenantId} AND e.id=source.employee_id AND NOT e.appointment_cancelled
               AND e.joined_on<=#{date} AND (e.left_on IS NULL OR e.left_on>=#{date})
             LEFT JOIN tna.employee_assignment ea ON ea.tenant_id=e.tenant_id AND ea.employee_id=e.id
               AND ea.valid_from<=#{date} AND (ea.valid_to IS NULL OR ea.valid_to>#{date})
@@ -150,6 +167,7 @@ public interface ProfileCompanyMapper {
                       late_millis, early_leave_millis, absence
                     FROM tna.day_result WHERE tenant_id=#{tenantId} AND work_date>=#{from} AND work_date<#{to}
                     ORDER BY employee_id, work_date, result_revision DESC) r
+              JOIN tna.employee e ON e.tenant_id=#{tenantId} AND e.id=r.employee_id AND NOT e.appointment_cancelled
               LEFT JOIN tna.day_input_revision rev ON rev.tenant_id=#{tenantId} AND rev.employee_id=r.employee_id
                 AND rev.work_date=r.work_date
               WHERE r.input_revision=COALESCE(rev.input_revision,0) AND r.review_revision=COALESCE(rev.review_revision,0)
@@ -173,7 +191,7 @@ public interface ProfileCompanyMapper {
                 COALESCE(sum(l.actual_work_millis) FILTER (WHERE l.is_current),0)::bigint AS actual_millis,
                 COALESCE(sum(l.approved_overtime_millis) FILTER (WHERE l.is_current),0)::bigint AS approved_overtime_millis,
                 (count(*) FILTER (WHERE NOT l.is_current OR l.actual_work_millis IS NULL))::int AS unknown_days
-              FROM latest l JOIN tna.employee e ON e.tenant_id=#{tenantId} AND e.id=l.employee_id
+              FROM latest l JOIN tna.employee e ON e.tenant_id=#{tenantId} AND e.id=l.employee_id AND NOT e.appointment_cancelled
               GROUP BY l.employee_id, e.employee_no, e.display_name, e.joined_on, e.left_on, week_start
               HAVING COALESCE(sum(l.actual_work_millis) FILTER (WHERE l.is_current),0) >= 172800000
               ORDER BY actual_millis DESC, e.employee_no, week_start

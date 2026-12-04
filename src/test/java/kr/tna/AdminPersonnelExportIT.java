@@ -140,6 +140,21 @@ class AdminPersonnelExportIT {
     }
 
     @Test
+    void namedFamilyWorkbookIncludesTheRelationshipButExcludesNameAndBirthday() throws Exception {
+        seedRecords();
+        entry(8, "FAMILY", "부모", null, 2023, false);
+        db.update("""
+                UPDATE tna.employee_personal_entry SET family_name=?,family_birth_date=DATE '1965-05-14'
+                WHERE tenant_id=? AND employee_id=? AND revision=8
+                """, "합성 비공개 가족", tenant, employee.employeeId());
+
+        var family = download("family");
+        assertTrue(family.contains(row("부모", "1", "2023-01-01", "")));
+        assertTrue(family.stream().flatMap(List::stream).noneMatch(cell ->
+                cell.contains("합성 비공개 가족") || cell.contains("1965-05-14")));
+    }
+
+    @Test
     void emptyHistoryStillReturnsColumnHeadersAndRecordsZeroRows() throws Exception {
         assertEquals(List.of(headers("언어·시험명", "등급 또는 점수", "취득일", "만료일")), download("language"));
         assertEquals(List.of(headers("우편번호", "기본주소", "휴대전화", "연락 이메일")), download("contact"));

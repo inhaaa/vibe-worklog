@@ -3,6 +3,8 @@ package kr.tna.org;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.util.Arrays;
+import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
@@ -89,9 +91,15 @@ public final class EmployeePersonnelService {
                     Stored before = current(actor, employeeId);
                     checkVersion(checked.expectedVersion(), version(before));
                     Stored after = next(before, checked);
+                    var previousStatus = appliedBefore(mapper.history(actor.tenantId(), employeeId), checked.effectiveFrom());
                     save(actor, employeeId, after, checked, true);
-                    return new Change(employeeId, audit(before, null, null),
-                            audit(after, checked.employmentStatus(), checked.effectiveFrom()));
+                    var changes = new PersonnelFieldChanges();
+                    changes.personnel(before, after);
+                    changes.status(previousStatus, checked);
+                    return new Change(employeeId, audit(before, null, null), changes.state(Map.of(
+                            "version", after.version(), "birthDateRegistered", after.birthDate() != null,
+                            "photoRegistered", after.photoBytes() != null, "employmentStatus", checked.employmentStatus(),
+                            "effectiveFrom", checked.effectiveFrom())));
                 });
     }
 
@@ -134,22 +142,28 @@ public final class EmployeePersonnelService {
         return stored == null ? 0 : stored.version();
     }
 
-    long saveBasic(TnaPrincipal actor, UUID employeeId, Stored before, Form input) {
+    long saveBasic(TnaPrincipal actor, UUID employeeId, Stored before, Form input, PersonnelFieldChanges changes) {
         Form checked = validate(input, true);
         Stored after = next(before, checked);
-        boolean statusChanged = statusChanged(actor, employeeId, checked);
+        var history = checked.employmentStatus() == null ? List.<StatusHistory>of() : mapper.history(actor.tenantId(), employeeId);
+        boolean statusChanged = statusChanged(checked, history);
         if (!statusChanged && sameBasics(before, after)) return version(before);
         save(actor, employeeId, after, checked, statusChanged);
+        changes.personnel(before, after);
+        if (statusChanged) changes.status(appliedBefore(history, checked.effectiveFrom()), checked);
         return after.version();
     }
 
-    private boolean statusChanged(TnaPrincipal actor, UUID employeeId, Form form) {
+    private boolean statusChanged(Form form, List<StatusHistory> history) {
         if (form.employmentStatus() == null) return false;
-        var history = mapper.history(actor.tenantId(), employeeId);
         if (history.isEmpty()) return !"UNKNOWN".equals(form.employmentStatus()) || !today().equals(form.effectiveFrom());
         var latest = history.getFirst();
         LocalDate defaultDate = latest.effectiveFrom().isBefore(today()) ? today() : latest.effectiveFrom();
         return !latest.employmentStatus().equals(form.employmentStatus()) || !defaultDate.equals(form.effectiveFrom());
+    }
+
+    private static StatusHistory appliedBefore(List<StatusHistory> history, LocalDate effectiveFrom) {
+        return history.stream().filter(status -> !status.effectiveFrom().isAfter(effectiveFrom)).findFirst().orElse(null);
     }
 
     private static boolean sameBasics(Stored before, Stored after) {

@@ -14,6 +14,8 @@ import { employmentPath, type EmploymentLeaveModel } from './employmentLeaveType
 import { ledgerKindName, PersonalLeaveLedger } from './PersonalLeaveLedger';
 import type { AnnualCycleModel, PersonalLedger } from './annualLeaveTypes';
 import { SelectiveSettlements } from './SelectiveSettlements';
+import { MonthlyAttendancePage, type MonthlyAttendancePageProps } from './MonthlyAttendancePage';
+import { DailyWorkManagementPage, type DailyWorkManagementModel } from './DailyWorkManagementPage';
 import { SettlementBackLink } from './SettlementBackLink';
 import { selectiveHours, selectiveReasonLabels } from './selectiveSchedule';
 import { RequestBreakEditor } from '../components/RequestBreakEditor';
@@ -715,6 +717,7 @@ function Month({ model: m }: { model: MonthModel }) {
       <PageHeader title="근로시간" actions={settlement ? <SettlementBackLink href={settlement} />
         : reviewDay && <AttendanceListBackLink href={returnTo} />} />
       <Form action={m.admin ? '/admin/attendance' : '/me/worktime'} method="get" className="wl-querybar">
+        {m.admin && hidden('view', 'detail')}
         <Field label="기준 월" name="month" type="month" value={view.month} required />
         {m.admin && (
           <SelectField label="대상 사원" name="employeeId" value={m.employeeId}>
@@ -764,7 +767,7 @@ function Month({ model: m }: { model: MonthModel }) {
         <WorklogSheet label="주간 근로시간" title="주간" rows={view.weeks} columns={weekColumns} getRowId={week => week.from} scope="all" />
       </section>}
       {m.admin && (
-        <section className="wl-section">
+        <section className="wl-section" id="attendance-export">
           <h2>수동 재집계·검토용 Excel</h2>
           <p>
             <a href={`/admin/work-policies?employeeId=${m.employeeId}`}>주 기산점·적용 대상 검토</a>{' '}
@@ -1337,6 +1340,12 @@ export function WorkflowPages(props: PageProps): React.ReactNode | null {
     case 'request/personal-ledger':
       content = <PersonalLeaveLedger ledger={data.ledger as PersonalLedger} />;
       break;
+    case 'worktime/monthly-aggregation': {
+      const monthly = data.monthlyAttendance as Omit<MonthlyAttendancePageProps, 'csrf'>;
+      return <MonthlyAttendancePage key={monthly.month} {...monthly} csrf={props.csrf} />;
+    }
+    case 'worktime/daily-management':
+      return <DailyWorkManagementPage model={data.dailyWorkManagement as DailyWorkManagementModel} />;
     case 'worktime/month':
       content = <Month model={data as unknown as MonthModel} />;
       break;

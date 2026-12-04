@@ -1,6 +1,9 @@
+import { useMemo, useState } from 'react';
+import type { ColDef } from 'ag-grid-community';
 import { ErrorNotice, Field, Form, SelectField, duration, fmtDateTime, fmtTime } from '../ui';
+import { Modal } from '../components/Modal';
 import { PageHeader } from '../components/PageHeader';
-import { SectionHeader } from '../components/SectionHeader';
+import { WorklogSheet, sheetColumn } from '../components/WorklogSheet';
 import { CompanyAttendanceViews } from './CompanyAttendanceNavigation';
 import type { WorkMode } from './selectiveSchedule';
 import { outsideRecordLabel } from './leavePart';
@@ -64,85 +67,94 @@ function clock(value: string | null) {
   return value ? fmtTime(fmtDateTime(value).slice(11)) : '미기록';
 }
 
-function EmployeeCheckout({ row, returnTo }: { row: CheckoutRow; returnTo: string }) {
+function arrivalLabel(row: CheckoutRow) {
+  return [clock(row.sourceIn), outsideRecordLabel(row.outsideKind)].filter(Boolean).join(' · ');
+}
+
+function employeeLabel(row: CheckoutRow) {
+  return `${row.employeeNo} · ${row.employeeName}`;
+}
+
+function checkoutDetailLabel(row: CheckoutRow) {
+  return `${employeeLabel(row)} 퇴근 누락 상세`;
+}
+
+function CheckoutDetails({ row, returnTo, onClose }: { row: CheckoutRow; returnTo: string; onClose: () => void }) {
   const detail = new URLSearchParams({ returnTo });
   const result = new URLSearchParams({
     employeeId: row.employeeId, month: row.workDate.slice(0, 7), workDate: row.workDate, returnTo,
   });
-  const arrival = [clock(row.sourceIn), outsideRecordLabel(row.outsideKind)].filter(Boolean).join(' · ');
-  return <li>
-    <details className="checkout-row">
-      <summary className="checkout-row-grid">
-        <strong>{row.employeeNo} · {row.employeeName}</strong>
-        <span className="checkout-secondary" data-label="당시 소속">{row.organizationName ?? '소속 미등록'}</span>
-        <span className="checkout-secondary" data-label="원천 출근">{arrival}</span>
-        <span className="checkout-secondary" data-label="원천 퇴근">{clock(row.sourceOut)}</span>
-        <strong className="checkout-effective" data-label="유효 퇴근">{clock(row.effectiveOut)}</strong>
-        <span className="checkout-record-state" data-state={row.recordState}>{recordLabels[row.recordState]}</span>
-        <span className="checkout-result-state">{resultLabels[row.resultState]}</span>
-        <span className="checkout-expand" aria-hidden="true" />
-      </summary>
-      <div className="checkout-details">
-        <dl className="checkout-facts">
-          <div><dt>근무일</dt><dd>{row.workDate}</dd></div>
-          <div><dt>당시 소속</dt><dd>{row.organizationName ?? '소속 미등록'}</dd></div>
-          <div><dt>{row.workMode === 'SELECTIVE' ? '선택 가능 종료' : '예정 퇴근'}</dt><dd>{fmtTime(row.scheduledEnd)}</dd></div>
-          <div><dt>원천 출근</dt><dd>{arrival}</dd></div>
-          <div><dt>원천 퇴근</dt><dd>{clock(row.sourceOut)}</dd></div>
-          <div><dt>유효 출근</dt><dd>{clock(row.effectiveIn)}</dd></div>
-          <div><dt>유효 퇴근</dt><dd>{clock(row.effectiveOut)}</dd></div>
-          <div><dt>최근 정정</dt><dd>{row.requestState ? requestStatus({ status: row.requestState }).label : '신청 없음'}</dd></div>
-          <div><dt>실근로시간</dt><dd>{row.actualWorkMillis == null ? '미확정' : duration(row.actualWorkMillis)}</dd></div>
-          <div><dt>집계 시각 (서울)</dt><dd>{row.calculatedAt ? fmtDateTime(row.calculatedAt) : '미확정'}</dd></div>
-        </dl>
-        {row.resultReason && <p className="t-subtle">{row.resultReason}</p>}
-        <div className="actions">
-          {row.requestId && <a className="t-btn" href={`/requests/${encodeURIComponent(row.requestId)}?${detail}`}>정정 상세</a>}
-          <a className="t-btn" href={`/admin/attendance?${result}`}>근태 집계·Excel</a>
-        </div>
-      </div>
-    </details>
-  </li>;
+  return <Modal title={checkoutDetailLabel(row)} size="m" className="checkout-details" onClose={onClose}>
+    <dl className="checkout-facts">
+      <div><dt>근무일</dt><dd>{row.workDate}</dd></div>
+      <div><dt>당시 소속</dt><dd>{row.organizationName ?? '소속 미등록'}</dd></div>
+      <div><dt>{row.workMode === 'SELECTIVE' ? '선택 가능 종료' : '예정 퇴근'}</dt><dd>{fmtTime(row.scheduledEnd)}</dd></div>
+      <div><dt>원천 출근</dt><dd>{arrivalLabel(row)}</dd></div>
+      <div><dt>원천 퇴근</dt><dd>{clock(row.sourceOut)}</dd></div>
+      <div><dt>유효 출근</dt><dd>{clock(row.effectiveIn)}</dd></div>
+      <div><dt>유효 퇴근</dt><dd>{clock(row.effectiveOut)}</dd></div>
+      <div><dt>최근 정정</dt><dd>{row.requestState ? requestStatus({ status: row.requestState }).label : '신청 없음'}</dd></div>
+      <div><dt>실근로시간</dt><dd>{row.actualWorkMillis == null ? '미확정' : duration(row.actualWorkMillis)}</dd></div>
+      <div><dt>집계 시각 (서울)</dt><dd>{row.calculatedAt ? fmtDateTime(row.calculatedAt) : '미확정'}</dd></div>
+    </dl>
+    {row.resultReason && <p className="t-subtle">{row.resultReason}</p>}
+    <div className="actions">
+      {row.requestId && <a className="t-btn" href={`/requests/${encodeURIComponent(row.requestId)}?${detail}`} onClick={event => {
+        if (!event.defaultPrevented && event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
+          onClose();
+        }
+      }}>정정 상세</a>}
+      <a className="t-btn" href={`/admin/attendance?${result}`}>근태 집계·Excel</a>
+    </div>
+  </Modal>;
 }
 
 export function CheckoutOperationsPage({ model: m }: { model: CheckoutOperations }) {
+  const [employeeId, setEmployeeId] = useState<string | null>(null);
+  const selected = m.rows.find(row => row.employeeId === employeeId);
   const returnTo = checkoutHref(m);
+  const columns = useMemo<ColDef<CheckoutRow>[]>(() => [
+    { colId: 'employeeNo', headerName: '사번', valueGetter: ({ data }) => data?.employeeNo, minWidth: 96 },
+    { colId: 'employeeName', headerName: '이름', valueGetter: ({ data }) => data?.employeeName, minWidth: 104 },
+    { colId: 'organization', headerName: '당시 소속', valueGetter: ({ data }) => data?.organizationName ?? '소속 미등록', minWidth: 110 },
+    { colId: 'sourceIn', headerName: '원천 출근', valueGetter: ({ data }) => data && arrivalLabel(data), minWidth: 135 },
+    { colId: 'sourceOut', headerName: '원천 퇴근', valueGetter: ({ data }) => clock(data?.sourceOut ?? null), cellClass: 'w-sheet-center', minWidth: 100 },
+    { colId: 'effectiveOut', headerName: '유효 퇴근', valueGetter: ({ data }) => clock(data?.effectiveOut ?? null), cellClass: 'w-sheet-center', minWidth: 100 },
+    { colId: 'recordState', headerName: '정정 상태', valueGetter: ({ data }) => data && recordLabels[data.recordState], minWidth: 105 },
+    { colId: 'resultState', headerName: '집계 상태', valueGetter: ({ data }) => data && resultLabels[data.resultState], minWidth: 120 },
+    sheetColumn<CheckoutRow>({ colId: 'detail', headerName: '상세', width: 72, minWidth: 72, maxWidth: 72,
+      cellClass: 'w-sheet-center', sortable: false, filter: false, resizable: false }, row =>
+      <button type="button" className="t-btn checkout-detail-trigger" aria-haspopup="dialog" aria-label={checkoutDetailLabel(row)}
+        onClick={() => setEmployeeId(row.employeeId)}>보기</button>),
+  ], []);
   return <>
     <PageHeader title="회사 근무현황" />
     <CompanyAttendanceViews active="checkout" />
-    <Form action={path} method="get" className="wl-querybar">
+    <Form action={path} method="get" className="wl-querybar checkout-filters">
       <input type="hidden" name="view" value="checkout" />
-      <Field label="근무일" name="date" type="date" value={m.date} max={m.latestDate} required />
-      <SelectField label="근무일 당시 소속" name="organizationId" value={m.organizationId}>
+      <div><Field label="근무일" name="date" type="date" value={m.date} max={m.latestDate} required /></div>
+      <div><SelectField label="근무일 당시 소속" name="organizationId" value={m.organizationId}>
         <option value="">전체 조직</option>
         {m.options.map(org => <option key={org.id} value={org.id}>{org.code} · {org.name}</option>)}
-      </SelectField>
-      <Field label="사번 또는 이름" name="q" value={m.q} maxLength={100} />
-      <SelectField label="정정 상태" name="status" value={m.status}>
+      </SelectField></div>
+      <div><Field label="사번 또는 이름" name="q" value={m.q} maxLength={100} /></div>
+      <div><SelectField label="정정 상태" name="status" value={m.status}>
         <option value="ALL">전체</option>
         {Object.entries(recordLabels).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
-      </SelectField>
+      </SelectField></div>
       <div className="wl-querybar-actions"><button type="submit" className="t-btn wl-query-submit">조회</button></div>
     </Form>
     <ErrorNotice message={m.error} />
     {!m.error && <section className="wl-section checkout-list">
-      <SectionHeader title="퇴근 누락 현황" />
-      {m.rows.length === 0
-        ? <p>{m.date}에 선택한 조건으로 조회된 퇴근 누락이 없습니다.</p>
-        : <>
-          <div className="checkout-row-grid checkout-columns" aria-hidden="true">
-            <span>사번·이름</span><span>당시 소속</span><span>원천 출근</span><span>원천 퇴근</span>
-            <span>유효 퇴근</span><span>정정 상태</span><span>집계 상태</span>
-          </div>
-          <ul className="checkout-rows">
-            {m.rows.map(row => <EmployeeCheckout key={row.employeeId} row={row} returnTo={returnTo} />)}
-          </ul>
-        </>}
-      {(m.hasPrevious || m.hasNext) && <nav className="actions pagination" aria-label="목록 페이지">
-        {m.hasPrevious && <a href={checkoutHref(m, m.page - 1)}>이전</a>}
-        <span>{m.page + 1}페이지</span>
-        {m.hasNext && <a href={checkoutHref(m, m.page + 1)}>다음</a>}
-      </nav>}
+      <WorklogSheet label="퇴근 누락 현황" title="퇴근 누락 현황" rows={m.rows} columns={columns}
+        rowNumberOffset={m.page * 50}
+        getRowId={row => row.employeeId} emptyMessage={`${m.date}에 선택한 조건으로 조회된 퇴근 누락이 없습니다.`}
+        pagination={(m.hasPrevious || m.hasNext) && <nav className="actions pagination" aria-label="목록 페이지">
+          {m.hasPrevious && <a href={checkoutHref(m, m.page - 1)}>이전</a>}
+          <span>{m.page + 1}페이지</span>
+          {m.hasNext && <a href={checkoutHref(m, m.page + 1)}>다음</a>}
+        </nav>} />
+      {selected && <CheckoutDetails row={selected} returnTo={returnTo} onClose={() => setEmployeeId(null)} />}
     </section>}
   </>;
 }

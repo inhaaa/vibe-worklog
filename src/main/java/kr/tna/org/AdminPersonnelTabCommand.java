@@ -9,26 +9,28 @@ import java.util.UUID;
 import org.springframework.util.MultiValueMap;
 
 record AdminPersonnelTabCommand(PersonnelTab tab, Map<String, String> draft) {
+    enum Operation { CREATE, UPDATE, DELETE }
+
     private static final Set<String> COMMON = Set.of("commandId", "reason");
+    private static final Set<String> METADATA = Set.of("commandId", "reason", "employeeVersion", "personnelVersion",
+            "detailsVersion", "operation", "recordId", "_csrf");
     private static final Set<String> BASIC = Set.of("employeeVersion", "personnelVersion", "detailsVersion",
             "displayName", "joinedOn", "leftOn", "birthDate", "gradeName", "positionName", "jobName",
             "employmentStatus", "effectiveFrom", "photoAction", "photoData", "admissionType", "recognizedMonths",
             "groupJoinedOn", "englishName", "maritalStatus", "marriedOn", "veteranStatus", "disabilityStatus",
             "militaryStatus", "militaryBranch");
-    private static final Set<String> APPOINTMENTS = Set.of("employeeVersion", "organizationId", "validFrom");
-    private static final Set<String> FAMILY = Set.of("detailsVersion", "relationship", "count", "effectiveFrom", "effectiveTo");
-    private static final Set<String> HISTORY = Set.of("detailsVersion", "title", "detail", "effectiveFrom", "effectiveTo");
+    private static final Set<String> FAMILY = Set.of("detailsVersion", "relationship", "count", "effectiveFrom", "effectiveTo",
+            "operation", "recordId", "familyName", "familyBirthDate");
+    private static final Set<String> EDUCATION = Set.of("detailsVersion", "title", "detail", "effectiveFrom", "effectiveTo",
+            "operation", "recordId", "educationLevel", "major", "educationStatus");
+    private static final Set<String> HISTORY = Set.of("detailsVersion", "title", "detail", "effectiveFrom", "effectiveTo",
+            "operation", "recordId");
     private static final Set<String> CONTACT = Set.of("detailsVersion", "postalCode", "address", "addressDetail",
             "mobilePhone", "contactEmail");
 
     static AdminPersonnelTabCommand read(PersonnelTab tab, MultiValueMap<String, String> input) {
-        var allowed = switch (tab) {
-            case BASIC -> BASIC;
-            case APPOINTMENTS -> APPOINTMENTS;
-            case FAMILY -> FAMILY;
-            case EDUCATION, QUALIFICATION, LANGUAGE -> HISTORY;
-            case CONTACT -> CONTACT;
-        };
+        var allowed = allowed(tab);
+        if (allowed.isEmpty()) throw OrgException.forbidden();
         var draft = new TreeMap<String, String>();
         input.forEach((key, values) -> {
             if ("_csrf".equals(key)) return;
@@ -40,7 +42,37 @@ record AdminPersonnelTabCommand(PersonnelTab tab, Map<String, String> draft) {
         return new AdminPersonnelTabCommand(tab, Map.copyOf(draft));
     }
 
+    static boolean editable(PersonnelTab tab) { return !allowed(tab).isEmpty(); }
+
+    static boolean writableField(PersonnelTab tab, String name) {
+        return name != null && !METADATA.contains(name) && allowed(tab).contains(name);
+    }
+
+    private static Set<String> allowed(PersonnelTab tab) {
+        return switch (tab) {
+            case BASIC -> BASIC;
+            case FAMILY -> FAMILY;
+            case EDUCATION -> EDUCATION;
+            case QUALIFICATION, LANGUAGE -> HISTORY;
+            case CONTACT -> CONTACT;
+            default -> Set.of();
+        };
+    }
+
     String text(String key) { return draft.get(key); }
+
+    Operation operation() {
+        Operation operation;
+        try {
+            operation = Operation.valueOf(draft.getOrDefault("operation", "CREATE"));
+        } catch (IllegalArgumentException invalid) {
+            throw OrgException.invalid("인사 이력의 변경 작업을 확인해 주세요.");
+        }
+        if ((operation == Operation.CREATE) != (uuid("recordId") == null)) {
+            throw OrgException.invalid("변경할 인사 이력을 선택해 주세요.");
+        }
+        return operation;
+    }
 
     String reason() { return OrgCommands.requiredText(text("reason"), 500, "변경 사유"); }
 

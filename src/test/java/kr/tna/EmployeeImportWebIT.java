@@ -208,9 +208,8 @@ class EmployeeImportWebIT {
 
     @Test void pageTemplateAndJsonEndpointsFollowTheContract() throws Exception {
         mvc.perform(authenticated(get("/admin/employees/import"), manager))
-                .andExpect(status().isOk()).andExpect(ReactPageAssertions.page())
-                .andExpect(ReactPageAssertions.data("/employeeImport/maxRows", 500))
-                .andExpect(ReactPageAssertions.data("/employeeImport/organizations/0/code", "D10"));
+                .andExpect(status().isSeeOther())
+                .andExpect(header().string("Location", "/admin/employees/bulk-edit"));
         var template = mvc.perform(authenticated(get("/admin/employees/import/template"), manager))
                 .andExpect(status().isOk()).andExpect(header().string("Content-Disposition", "attachment; filename=employee-import.csv"))
                 .andExpect(header().string("Cache-Control", org.hamcrest.Matchers.containsString("no-store")))

@@ -59,11 +59,13 @@ public class SecurityConfiguration {
                         authorize.requestMatchers("/admin/payroll/**", "/payroll/**",
                                 "/admin/access/roles/PAYROLL_REVIEWER/**").denyAll();
                         authorize.requestMatchers(HttpMethod.POST, "/admin/employees/onboarding",
-                                "/admin/employees/onboarding/**", "/admin/employees/import/save", "/admin/holidays/save", "/admin/accounts/create", "/admin/accounts/reset", "/admin/employees/exports", "/admin/employees/*/account-reset",
+                                "/admin/employees/onboarding/**", "/admin/employees/appointments/new",
+                                "/admin/employees/appointments/new/cancel",
+                                "/admin/employees/appointment-types", "/admin/employees/appointment-types/**", "/admin/employees/import/save", "/admin/holidays/save", "/admin/accounts/create", "/admin/accounts/reset", "/admin/employees/exports", "/admin/employees/*/account-reset",
                                 "/admin/employees/*/personnel/tabs/*/export",
                                 "/admin/leave-balances/annual-cycle/policy", "/admin/leave-balances/annual-cycle/apply",
                                 "/admin/leave-balances/annual-cycle/monthly-apply",
-                                "/admin/leave-balances/employment/**").denyAll();
+                                "/admin/leave-balances/employment/**", "/admin/attendance/monthly", "/admin/attendance/monthly/preview").denyAll();
                         authorize.requestMatchers(HttpMethod.POST, "/first-login").denyAll();
                         for (var employeeId : LocalDemoLogin.SHARED_EMPLOYEE_IDS) {
                             String identity = "/admin/employees/" + employeeId;
@@ -84,8 +86,9 @@ public class SecurityConfiguration {
                         .requestMatchers("/payroll/handoffs", "/payroll/handoffs/**").hasRole("PAYROLL_REVIEWER")
                         .requestMatchers(HttpMethod.POST, "/admin/access/roles/*/members/bulk", "/admin/attendance/follow-ups",
                                 "/admin/calculations/month-end", "/admin/calculations/month-end/preview",
+                                "/admin/attendance/monthly", "/admin/attendance/monthly/preview",
                                 "/admin/attendance/month-close", "/admin/attendance/month-close/check").hasRole("ATTENDANCE_ADMIN")
-                        .requestMatchers(HttpMethod.GET, "/admin/attendance/month-close", "/admin/attendance/month-close/blockers",
+                        .requestMatchers(HttpMethod.GET, "/admin/attendance/daily", "/admin/attendance/month-close", "/admin/attendance/month-close/blockers",
                                 "/admin/attendance/month-close/selective-settlements").hasRole("ATTENDANCE_ADMIN")
                         .requestMatchers(HttpMethod.GET, "/worktime/selective-settlements").hasRole("EMPLOYEE")
                         .requestMatchers(HttpMethod.GET, "/admin/attendance/month-close/export-options",

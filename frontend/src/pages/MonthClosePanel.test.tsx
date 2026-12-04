@@ -41,7 +41,7 @@ it('담당자는 월말 확인 대상이 없는 달에도 같은 월의 사원�
   render(page({ ...review, rows: [] }));
   await screen.findByText('마감 전');
   expect(screen.getByRole('link', { name: '사원별 선택근무 정산' }).getAttribute('href'))
-    .toBe('/admin/attendance?month=2026-10#selective-settlements');
+    .toBe('/admin/attendance?view=detail&month=2026-10#selective-settlements');
 });
 const button = (name: string) => screen.getByRole<HTMLButtonElement>('button', { name });
 const edit = () => button('보완 요청');
@@ -94,7 +94,9 @@ it('월 전환 뒤 도착한 이전 월 응답이 현재 달 상태·조회권�
   await screen.findByText('마감 전');
   await act(async () => finish(asJson({ data: { message: '이전 조회 권한 없음' } }, 403, PAGE_ACCEPT)));
   expect(screen.getByText('마감 전')).toBeTruthy();
-  expect(screen.getByText(/2026-12-01부터 마감/)).toBeTruthy();
+  const status = within(screen.getByRole('region', { name: '월 마감 관리' }));
+  expect(status.getByText('마감 가능일', { selector: 'dt' }).nextElementSibling?.textContent).toBe('2026-12-01');
+  expect(status.getByText('점검 범위', { selector: 'dt' }).nextElementSibling?.textContent).toBe('회사 전체');
   expect(screen.queryByRole('alert')).toBeNull();
 });
 
@@ -248,7 +250,7 @@ it('점검 중 다른 담당자의 재개를 확인하면 이전 목록을 버�
   install(send, list);
   render(page()); await startCheck();
   await screen.findByText(reopening.reason);
-  await within(screen.getByRole('list', { name: '월말 확인 사원과 근무일' })).findByText('재집계 필요');
+  await within(screen.getByRole('table', { name: '월말 확인 사원과 근무일' })).findByText('재집계 필요');
   expect(screen.queryByRole('textbox', { name: '월 마감 사유' })).toBeNull();
   expect(list).toHaveBeenCalledOnce();
 });
@@ -266,7 +268,7 @@ it.each(['점검', '저장'])('%s 도중 다른 월로 이동하면 이전 요�
     typeReason('월 마감 사유', closure.reason); fireEvent.click(button('월 마감 확정'));
   }
   view.rerender(page({ ...review, month: '2026-11', rows: [] }));
-  await screen.findByText(/2026-12-01부터 마감/);
+  await screen.findByText('2026-12-01', { selector: 'time' });
   await act(async () => finish(asJson(stage === '저장' ? closure : check)));
   expect(screen.queryByLabelText('월 마감 사유')).toBeNull();
   expect(screen.queryByText(/근태 마감을 기록/)).toBeNull();
@@ -305,7 +307,7 @@ it.each([['상태 조회', 403], ['점검', 503], ['재개', 401]] as const)('%s
     typeReason('월 재개 사유', reopening.reason); fireEvent.click(button('재개 확정'));
   }
   await screen.findByRole('alert');
-  expect(screen.queryByRole('list', { name: '월말 확인 사원과 근무일' })).toBeNull();
+  expect(screen.queryByRole('table', { name: '월말 확인 사원과 근무일' })).toBeNull();
   expect(screen.queryByRole('region', { name: '월 마감 관리' })).toBeNull();
   expect(screen.queryByText(closure.reason)).toBeNull();
   if (code !== 403) expect(screen.getByRole('link', { name: '다시 로그인' })).toBeTruthy();
@@ -321,10 +323,10 @@ it('재개 직후 이전 목록을 숨기고 동일 조건의 조회만 재시�
   render(page()); fireEvent.click(await screen.findByRole('button', { name: '월 마감 재개' }));
   typeReason('월 재개 사유', reopening.reason); fireEvent.click(button('재개 확정'));
   await screen.findByText(reopening.reason);
-  expect(screen.queryByRole('list', { name: '월말 확인 사원과 근무일' })).toBeNull();
+  expect(screen.queryByRole('table', { name: '월말 확인 사원과 근무일' })).toBeNull();
   await act(async () => rejectRead(new TypeError('offline')));
   fireEvent.click(await screen.findByRole('button', { name: '월말 목록 다시 조회' }));
-  const rows = await screen.findByRole('list', { name: '월말 확인 사원과 근무일' });
+  const rows = await screen.findByRole('table', { name: '월말 확인 사원과 근무일' });
   expect(within(rows).getByText('재집계 필요')).toBeTruthy();
   filteredDetails();
   expect(list).toHaveBeenCalledTimes(2);

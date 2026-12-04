@@ -75,6 +75,7 @@ public interface WorkGroupMapper {
     @Select("""
             SELECT DISTINCT a.employee_id FROM tna.schedule_assignment a
             WHERE a.tenant_id=#{tenant} AND a.work_group_id=#{group}
+              AND a.valid_to IS DISTINCT FROM a.valid_from
               AND (a.valid_to IS NULL OR a.valid_to>#{date})
               AND a.valid_from<COALESCE((
                     SELECT min(r.valid_from) FROM tna.schedule_version r WHERE r.tenant_id=#{tenant} AND r.template_id=#{group}
@@ -116,7 +117,7 @@ public interface WorkGroupMapper {
     @Select(EMPLOYEE_SELECT + """
             AND a.id IS NOT NULL AND a.work_group_id IS DISTINCT FROM #{group}
             AND EXISTS(SELECT 1 FROM tna.schedule_assignment h WHERE h.tenant_id=e.tenant_id AND h.employee_id=e.id
-                       AND h.work_group_id=#{group} AND h.valid_to=#{date})
+                       AND h.work_group_id=#{group} AND h.valid_to=#{date} AND h.valid_to IS DISTINCT FROM h.valid_from)
             ORDER BY e.employee_no,e.id
             """)
     List<Employee> departing(UUID tenant, UUID group, LocalDate date);
@@ -124,6 +125,7 @@ public interface WorkGroupMapper {
     @Select(EMPLOYEE_SELECT + """
             AND EXISTS(SELECT 1 FROM tna.schedule_assignment h WHERE h.tenant_id=e.tenant_id AND h.employee_id=e.id
                        AND h.work_group_id=#{group} AND h.valid_from>#{date}
+                       AND h.valid_to IS DISTINCT FROM h.valid_from
                        AND (CAST(#{until} AS date) IS NULL OR h.valid_from<#{until})
                        AND e.active AND e.joined_on<=h.valid_from AND (e.left_on IS NULL OR e.left_on>=h.valid_from))
             ORDER BY e.employee_no,e.id
@@ -139,7 +141,7 @@ public interface WorkGroupMapper {
 
     @Select("""
             SELECT min(valid_from) FROM tna.schedule_assignment WHERE tenant_id=#{tenant}
-            AND employee_id=#{employee} AND valid_from>#{date}
+            AND employee_id=#{employee} AND valid_from>#{date} AND valid_to IS DISTINCT FROM valid_from
             """)
     LocalDate next(UUID tenant, UUID employee, LocalDate date);
 

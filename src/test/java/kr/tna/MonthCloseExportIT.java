@@ -262,6 +262,42 @@ class MonthCloseExportIT {
     }
 
     @Test
+    void newCloseExcludesCancelledAppointmentsAndPreservesAnExistingSnapshot() throws Exception {
+        db = new JdbcTemplate(DatabaseFixture.start().adminDataSource());
+        var admin = company();
+        UUID tenant = admin.tenantId();
+        UUID ordinary = employee(tenant, "NORMAL", "합성 재직 사원", FIRST, FIRST);
+        UUID cancelled = employee(tenant, "CANCELLED", "합성 취소 발령", FIRST.minusMonths(1), FIRST);
+        UUID priorClose = UUID.randomUUID();
+        db.update("""
+                INSERT INTO tna.attendance_month_closure(tenant_id,id,month_start,version,status,reason,actor_account_id,actor_name)
+                VALUES (?,?,?,1,'CLOSED','합성 기존 스냅샷',?,'담당자')
+                """, tenant, priorClose, FIRST.minusMonths(1), admin.accountId());
+        String savedRow = """
+                SELECT to_jsonb(r)::text FROM tna.attendance_month_export_row r
+                WHERE r.tenant_id=? AND r.closure_id=? AND r.employee_id=?
+                """;
+        String original = db.queryForObject(savedRow, String.class, tenant, priorClose, cancelled);
+        assertNotNull(original);
+        // Seed the retained snapshot separately from the current cancellation state.
+        db.update("UPDATE tna.employee SET appointment_cancelled=true,active=false WHERE tenant_id=? AND id=?", tenant, cancelled);
+        restDays(admin, ordinary);
+
+        close(admin, "CLOSE", 0);
+
+        var newestNumbers = db.queryForList("""
+                SELECT r.employee_no FROM tna.attendance_month_export_row r
+                JOIN tna.attendance_month_closure c ON c.tenant_id=r.tenant_id AND c.id=r.closure_id
+                WHERE r.tenant_id=? AND c.month_start=? AND c.version=1
+                """, String.class, tenant, FIRST);
+        assertEquals(List.of("NORMAL"), newestNumbers);
+        assertEquals(original, db.queryForObject(savedRow, String.class, tenant, priorClose, cancelled));
+        var sheet = worksheet(download(admin, 1, "COMPANY", null));
+        assertTrue(sheet.stream().anyMatch(row -> !row.isEmpty() && row.getFirst().equals("NORMAL")));
+        assertFalse(sheet.stream().anyMatch(row -> !row.isEmpty() && row.getFirst().equals("CANCELLED")));
+    }
+
+    @Test
     void capturesPayrollTotalsAtCloseAndBlanksThemForCloseWithoutCaptureOrUnknownDays() throws Exception {
         db = new JdbcTemplate(DatabaseFixture.start().adminDataSource());
         var admin = company();

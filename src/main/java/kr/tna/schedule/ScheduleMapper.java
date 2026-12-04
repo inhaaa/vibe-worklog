@@ -35,7 +35,10 @@ public interface ScheduleMapper {
     @Select("SELECT EXISTS(SELECT 1 FROM tna.work_group WHERE tenant_id=#{tenantId} AND id=#{id})")
     boolean isWorkGroup(@Param("tenantId") UUID tenantId, @Param("id") UUID id);
 
-    @Select("SELECT EXISTS(SELECT 1 FROM tna.schedule_assignment WHERE tenant_id=#{tenantId} AND employee_id=#{employeeId} AND work_group_id IS NOT NULL AND (valid_to IS NULL OR valid_to>#{date}))")
+    @Select("""
+            SELECT EXISTS(SELECT 1 FROM tna.schedule_assignment WHERE tenant_id=#{tenantId} AND employee_id=#{employeeId}
+                AND work_group_id IS NOT NULL AND valid_to IS DISTINCT FROM valid_from AND (valid_to IS NULL OR valid_to>#{date}))
+            """)
     boolean hasGroupAssignment(@Param("tenantId") UUID tenantId, @Param("employeeId") UUID employeeId,
                                @Param("date") LocalDate date);
 
@@ -83,7 +86,8 @@ public interface ScheduleMapper {
                    a.valid_from,a.valid_to,a.reason,a.version FROM tna.schedule_assignment a
             JOIN tna.schedule_version v ON v.tenant_id=a.tenant_id AND v.id=a.schedule_version_id
             JOIN tna.schedule_template t ON t.tenant_id=v.tenant_id AND t.id=v.template_id
-            WHERE a.tenant_id=#{tenantId} AND a.employee_id=#{employeeId} ORDER BY a.valid_from DESC,a.id
+            WHERE a.tenant_id=#{tenantId} AND a.employee_id=#{employeeId} AND a.valid_to IS DISTINCT FROM a.valid_from
+            ORDER BY a.valid_from DESC,a.id
             """)
     List<Assignment> physicalAssignments(@Param("tenantId") UUID tenantId,@Param("employeeId") UUID employeeId);
 

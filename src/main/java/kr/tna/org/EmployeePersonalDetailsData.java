@@ -23,9 +23,20 @@ public final class EmployeePersonalDetailsData {
             Long expectedVersion, String reason, UUID commandId) { }
 
     public record Entry(UUID id, String kind, String title, String detail, LocalDate effectiveFrom,
-            LocalDate effectiveTo, long revision) { }
+            LocalDate effectiveTo, long revision, String familyName, LocalDate familyBirthDate,
+            String educationLevel, String major, String educationStatus) {
+        EntryFields fields() {
+            return new EntryFields(familyName, familyBirthDate, educationLevel, major, educationStatus);
+        }
+    }
 
-    public record Appointment(UUID id, String organizationName, LocalDate validFrom, LocalDate validTo, boolean initial) { }
+    record EntryFields(String familyName, LocalDate familyBirthDate, String educationLevel, String major,
+            String educationStatus) {
+        static final EntryFields EMPTY = new EntryFields(null, null, null, null, null);
+    }
+
+    public record Appointment(UUID id, String organizationName, LocalDate validFrom, LocalDate validTo,
+            boolean initial, UUID organizationId, boolean editable) { }
 
     public record View(UUID employeeId, long version, Form form, Form currentForm,
             List<Entry> entries, List<Appointment> appointments, EntryForm entryForm) { }

@@ -101,3 +101,11 @@ it('입사 예정 등록 폼은 필수 생년월일 날짜 칸을 가진다', ()
   expect(view.getByLabelText('생년월일').getAttribute('type')).toBe('date');
   expect(view.getByLabelText('생년월일').hasAttribute('required')).toBe(true);
 });
+
+it('레거시 입사 예정 관리의 사유는 계속 필수다', () => {
+  const view = render(<OnboardingPage data={{ onboarding }} />);
+  for (const label of ['변경 사유', '확정 사유', '철회 사유']) {
+    expect(view.getByLabelText(label)).toHaveProperty('required', true);
+  }
+  expect(view.getByRole('checkbox')).toHaveProperty('required', true);
+});

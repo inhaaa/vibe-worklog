@@ -49,13 +49,32 @@ public interface WorktimeMapper extends ClosedAttendanceMonths {
             ) p ON true
             """;
 
-    @Select(MONTH_DATES + " SELECT " + MONTH_DAY_COLUMNS + """
+    String MONTH_DAY_SELECT = " SELECT " + MONTH_DAY_COLUMNS + """
                 coalesce(assessment.general_rule_reviewed,false) AS general_rule_reviewed,
                 coalesce(policy.monday_week_reviewed,false) AS monday_week_reviewed,
             """ + MonthEndReviewMapper.BUSINESS_TRIP_COLUMN + """
             FROM dates d
-            """ + MONTH_DAY_JOINS + " ORDER BY d.work_date")
+            """ + MONTH_DAY_JOINS;
+
+    @Select(MONTH_DATES + MONTH_DAY_SELECT + " ORDER BY d.work_date")
     List<MonthDayRow> monthDays(@Param("tenantId") UUID tenantId, @Param("employeeId") UUID employeeId,
+            @Param("from") LocalDate from, @Param("through") LocalDate through);
+
+    @Select("""
+            <script>
+            <![CDATA[
+            WITH dates AS (
+                SELECT e.id AS employee_id,#{from}::date+n AS work_date
+                FROM tna.employee e CROSS JOIN generate_series(0,30) n
+                WHERE e.tenant_id=#{tenantId} AND NOT e.appointment_cancelled AND #{from}::date+n<=#{through} AND e.id IN
+            ]]>
+            <foreach collection="employeeIds" item="id" open="(" separator="," close=")">#{id}</foreach>
+            <![CDATA[)
+            """ + MONTH_DAY_SELECT + """
+            ORDER BY d.employee_id,d.work_date
+            ]]></script>
+            """)
+    List<MonthDayRow> companyMonthDays(@Param("tenantId") UUID tenantId, @Param("employeeIds") List<UUID> employeeIds,
             @Param("from") LocalDate from, @Param("through") LocalDate through);
 
     @Select(MONTH_DATES + """
@@ -146,7 +165,7 @@ public interface WorktimeMapper extends ClosedAttendanceMonths {
         FROM tna.day_result WHERE tenant_id=#{tenantId} AND id=#{resultId}
         """)
     ExportEvidence exportEvidence(@Param("tenantId") UUID tenantId,@Param("resultId") UUID resultId);
-    @Select("SELECT id,employee_no,display_name FROM tna.employee WHERE tenant_id=#{tenantId} ORDER BY employee_no,id")
+    @Select("SELECT id,employee_no,display_name FROM tna.employee WHERE tenant_id=#{tenantId} AND NOT appointment_cancelled ORDER BY employee_no,id")
     List<EmployeeChoice> employees(@Param("tenantId") UUID tenantId);
     @Select("SELECT id,revision,valid_from,valid_to,monday_week_reviewed,basis,created_at FROM tna.work_policy_version WHERE tenant_id=#{tenantId} ORDER BY revision DESC")
     List<PolicyReview> policies(@Param("tenantId") UUID tenantId);
@@ -230,24 +249,30 @@ public interface WorktimeMapper extends ClosedAttendanceMonths {
         @Param("employeeId") UUID employeeId,@Param("revision") long revision,@Param("r") WorktimeCalculator.DayResult result,
         @Param("source") String source,@Param("policyId") UUID policyId,@Param("assessmentId") UUID assessmentId,
         @Param("reasons") String reasons,@Param("refs") String refs);
-    @Select("""
-        SELECT DISTINCT ON(work_date) id,run_id,employee_id,work_date,result_revision,input_revision,review_revision,
+    String RESULT_COLUMNS = """
+          id,run_id,employee_id,work_date,result_revision,input_revision,review_revision,
           source_fingerprint,rule_version,status,scheduled_millis,presence_millis,actual_work_millis,confirmed_break_millis,
           outside_schedule_millis,over_8h_millis,night_work_millis,holiday_work_millis,legal_overtime_millis,
           late_millis,early_leave_millis,absence,approved_overtime_millis,leave_days,
           coalesce((input_refs#>>'{0,paidLeaveDays}')::numeric,leave_days) AS paid_leave_days,
           input_refs#>>'{0,clock,dayKind}' AS saved_day_kind,reason_codes::text AS reason_codes,calculated_at
+        """;
+    @Select("SELECT DISTINCT ON(work_date) " + RESULT_COLUMNS + """
         FROM tna.day_result WHERE tenant_id=#{tenantId} AND employee_id=#{employeeId} AND work_date>=#{from} AND work_date<=#{to}
         ORDER BY work_date,result_revision DESC
         """)
     List<ResultRow> latest(@Param("tenantId") UUID tenantId,@Param("employeeId") UUID employeeId,@Param("from") LocalDate from,@Param("to") LocalDate to);
-    @Select("""
-        SELECT id,run_id,employee_id,work_date,result_revision,input_revision,review_revision,
-          source_fingerprint,rule_version,status,scheduled_millis,presence_millis,actual_work_millis,confirmed_break_millis,
-          outside_schedule_millis,over_8h_millis,night_work_millis,holiday_work_millis,legal_overtime_millis,
-          late_millis,early_leave_millis,absence,approved_overtime_millis,leave_days,
-          coalesce((input_refs#>>'{0,paidLeaveDays}')::numeric,leave_days) AS paid_leave_days,
-          input_refs#>>'{0,clock,dayKind}' AS saved_day_kind,reason_codes::text AS reason_codes,calculated_at
+    @Select("<script><![CDATA[SELECT DISTINCT ON(employee_id,work_date) " + RESULT_COLUMNS + """
+        FROM tna.day_result WHERE tenant_id=#{tenantId} AND work_date>=#{from} AND work_date<=#{to}
+            AND employee_id IN
+        ]]>
+        <foreach collection="employeeIds" item="id" open="(" separator="," close=")">#{id}</foreach>
+        ORDER BY employee_id,work_date,result_revision DESC
+        </script>
+        """)
+    List<ResultRow> companyLatestDays(@Param("tenantId") UUID tenantId, @Param("employeeIds") List<UUID> employeeIds,
+            @Param("from") LocalDate from, @Param("to") LocalDate to);
+    @Select("SELECT " + RESULT_COLUMNS + """
         FROM tna.day_result WHERE tenant_id=#{tenantId} AND id=#{id}
           AND(employee_id=#{employeeId} OR #{administrator})
         """)

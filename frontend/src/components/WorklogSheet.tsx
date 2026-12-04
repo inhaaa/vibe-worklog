@@ -145,6 +145,8 @@ interface Props<T> {
   rowHeight?: number;
   /** 업무 표의 데스크톱 행과 헤더를 줄이고 터치 행은 크게 유지한다. */
   compact?: boolean;
+  /** 표시 순번의 페이지 시작 번호(0부터). 생략하면 순번 열을 표시하지 않는다. */
+  rowNumberOffset?: number;
   selectedIds?: ReadonlySet<string>;
   onSelectionChange?: (selected: Set<string>) => void;
   selectionLabel?: (row: T, index: number) => string;
@@ -179,7 +181,7 @@ const localeText = {
   ariaColumn: '열', ariaRow: '행', ariaFilterColumn: '열 필터', ariaColumnSelectAll: '전체 선택',
 };
 
-export function WorklogSheet<T>({ label, title, count, actions, pagination, rows, columns, getRowId, rowHeight, compact = false,
+export function WorklogSheet<T>({ label, title, count, actions, pagination, rows, columns, getRowId, rowHeight, compact = false, rowNumberOffset,
   selectedIds, onSelectionChange, selectionLabel, isRowSelectable, changedIds, errors = [],
   emptyMessage = '조회된 항목이 없습니다.', scope = 'page', find = true, onFocusRow, ref,
 }: Props<T>) {
@@ -213,7 +215,12 @@ export function WorklogSheet<T>({ label, title, count, actions, pagination, rows
   const headerHeight = compactDesktop ? 30 : 36;
   // 머리와 테두리, 가로 스크롤 여유를 포함해 480px을 넘으면 그리드 안에서 스크롤한다.
   const autoHeight = rows.length * height + headerHeight + 20 <= 480;
-  const viewportColumns = columns.map(column => ({ ...column, wrapText: false, autoHeight: false,
+  const rowNumber: ColDef<T>[] = rowNumberOffset === undefined ? [] : [{
+    colId: '__rowNumber', headerName: 'No', width: 66, minWidth: 66, maxWidth: 66, flex: 0, pinned: 'left',
+    cellClass: 'w-sheet-number', sortable: false, filter: false, resizable: false, getQuickFilterText: () => '',
+    valueGetter: ({ node }) => node?.rowIndex == null ? null : rowNumberOffset + node.rowIndex + 1,
+  }];
+  const viewportColumns = [...rowNumber, ...columns].map(column => ({ ...column, wrapText: false, autoHeight: false,
     ...(narrowViewport ? { pinned: null, wrapHeaderText: true, autoHeaderHeight: true } : {}),
   }));
   const [visible, setVisible] = useState(() => new Set(rows.map(getRowId)));
@@ -397,7 +404,10 @@ export function WorklogSheet<T>({ label, title, count, actions, pagination, rows
           const first = errors.find(error => context.index.has(error.clientRowId));
           if (first) focusCell(first.clientRowId, first.field);
         }}
-        onModelUpdated={updateVisible}
+        onModelUpdated={event => {
+          updateVisible();
+          if (rowNumberOffset !== undefined) event.api.refreshCells({ columns: ['__rowNumber'] });
+        }}
         getRowClass={({ data }) => {
           const operation = (data as { operation?: string } | undefined)?.operation;
           return operation === 'DEACTIVATE' ? 'w-sheet-row-inactive' : operation === 'CREATE' ? 'w-sheet-row-new' : data && changedIds?.has(getRowId(data)) ? 'w-sheet-row-changed' : '';

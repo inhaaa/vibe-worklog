@@ -1,5 +1,6 @@
 import { useId, useRef, useState } from 'react';
 import { Field, Form, SelectField, TextAreaField, FormTable } from '../ui';
+import { educationLevels, educationStatuses } from './PersonnelTabEditor';
 import './PersonalDetails.css';
 
 export interface PersonalDetailsForm {
@@ -11,7 +12,9 @@ export interface PersonalDetailsForm {
 }
 interface Entry {
   id: string; kind: string; title: string; detail: string | null;
-  effectiveFrom: string; effectiveTo: string | null; revision: number;
+  effectiveFrom: string | null; effectiveTo: string | null; revision: number;
+  familyName?: string | null; familyBirthDate?: string | null;
+  educationLevel?: string | null; major?: string | null; educationStatus?: string | null;
 }
 interface EntryForm {
   kind: string; title: string; detail: string | null; effectiveFrom: string; effectiveTo?: string | null;
@@ -19,13 +22,17 @@ interface EntryForm {
 }
 export interface PersonalDetailsModel {
   employeeId: string; version: number; form: PersonalDetailsForm; currentForm?: PersonalDetailsForm;
-  entries: Entry[]; appointments: { id: string; organizationName: string; validFrom: string; validTo: string | null; initial?: boolean }[];
+  entries: Entry[]; appointments: { id: string; organizationId?: string; organizationName: string; validFrom: string;
+    validTo: string | null; initial?: boolean; editable?: boolean }[];
   entryForm?: EntryForm;
 }
 interface Identity { employeeName: string; joinedOn: string; birthDate?: string | null }
-const tabs = ['기본사항', '발령내역', '가족사항', '학력사항', '자격사항', '어학사항', '주소·연락처'] as const;
+export const personalDetailsTabLabels = ['기본사항', '발령내역', '가족사항', '학력사항', '자격사항', '어학사항', '주소·연락처'] as const;
+const tabs = personalDetailsTabLabels;
+export const educationLevelNames: Record<string, string> = Object.fromEntries(educationLevels);
+export const educationStatusNames: Record<string, string> = Object.fromEntries(educationStatuses);
 
-function appointmentEndDate(exclusiveEnd: string) {
+export function appointmentEndDate(exclusiveEnd: string) {
   const date = new Date(`${exclusiveEnd}T00:00:00Z`);
   date.setUTCDate(date.getUTCDate() - 1);
   return date.toISOString().slice(0, 10);
@@ -54,18 +61,72 @@ const tabIcons = {
 } satisfies Record<(typeof tabs)[number], string>;
 function display(value: string | number | null | undefined) { return value == null || value === '' ? '미등록' : value; }
 function status(value: string | undefined) { return choices[value ?? 'UNKNOWN'] ?? '미등록'; }
-function Info({ values }: { values: [string, string | number | null | undefined][] }) {
-  return <dl className="wl-info-grid">{values.map(([label, value]) => <div key={label}><dt>{label}</dt><dd data-empty={display(value) === '미등록' || undefined}>{display(value)}</dd></div>)}</dl>;
+type InfoValue = [label: string, value: string | number | null | undefined, field?: string];
+type InfoFieldRenderer = (field: string, label: string) => React.ReactNode;
+interface InfoGroupData {
+  title: string; icon: keyof typeof sheetIcons; values: InfoValue[];
 }
-function InfoGroup({ title, icon, values }: { title: string; icon: keyof typeof sheetIcons; values: [string, string | number | null | undefined][] }) {
+
+function selectedInfoGroups(tab: number, form: PersonalDetailsForm, identity: Identity): InfoGroupData[] {
+  if (tab === 0) return [
+    { title: '정보', icon: 'identity', values: [
+      ['한글성명', identity.employeeName, 'displayName'], ['영문성명', form.englishName, 'englishName'],
+      ['생년월일', identity.birthDate, 'birthDate'], ['휴대전화', form.mobilePhone],
+    ] },
+    { title: '입사 정보', icon: 'employment', values: [
+      ['입사구분', status(form.admissionType), 'admissionType'], ['인정경력 (개월)', form.recognizedMonths, 'recognizedMonths'],
+      ['회사 입사일', identity.joinedOn, 'joinedOn'], ['그룹입사일', form.groupJoinedOn, 'groupJoinedOn'],
+    ] },
+    { title: '추가 정보', icon: 'additional', values: [
+      ['결혼여부', form.maritalStatus === 'YES' ? '기혼' : form.maritalStatus === 'NO' ? '미혼' : '미등록', 'maritalStatus'],
+      ['결혼일자', form.marriedOn, 'marriedOn'], ['보훈여부', status(form.veteranStatus), 'veteranStatus'],
+      ['장애여부', status(form.disabilityStatus), 'disabilityStatus'], ['병역여부', status(form.militaryStatus), 'militaryStatus'],
+      ['군별', form.militaryBranch, 'militaryBranch'],
+    ] },
+  ];
+  if (tab === 6) return [
+    { title: '주소 정보', icon: 'address', values: [
+      ['우편번호', form.postalCode, 'postalCode'], ['주소', form.address, 'address'], ['상세주소', form.addressDetail, 'addressDetail'],
+    ] },
+    { title: '연락 정보', icon: 'contact', values: [
+      ['휴대전화', form.mobilePhone, 'mobilePhone'], ['연락 이메일', form.contactEmail, 'contactEmail'],
+    ] },
+  ];
+  return [];
+}
+
+export function personalSummaryText(tab: number, form: PersonalDetailsForm, identity: Identity) {
+  return selectedInfoGroups(tab, form, identity)
+    .flatMap(group => group.values.map(([label, value]) => label + '  ' + display(value)))
+    .join('\n');
+}
+
+function Info({ values, renderField }: { values: InfoValue[]; renderField?: InfoFieldRenderer }) {
+  return <dl className="wl-info-grid">{values.map(([label, value, field]) => {
+    const input = field ? renderField?.(field, label) : undefined;
+    return <div key={label}><dt>{label}</dt>
+      <dd data-empty={!input && display(value) === '미등록' || undefined}>{input ?? display(value)}</dd>
+    </div>;
+  })}</dl>;
+}
+function InfoGroup({ title, icon, values, renderField }: InfoGroupData & { renderField?: InfoFieldRenderer }) {
   const titleId = useId();
   return <section className="t-personal-group" data-info-group={icon} aria-labelledby={titleId}>
     <h3 id={titleId}>
       <span className="t-personal-group-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d={sheetIcons[icon]} /></svg></span>
       {title}
     </h3>
-    <Info values={values} />
+    <Info values={values} renderField={renderField} />
   </section>;
+}
+
+export function PersonalDetailsSummary({ tab, model, identity, renderField }: {
+  tab: number; model: PersonalDetailsModel; identity: Identity; renderField?: InfoFieldRenderer;
+}) {
+  const groups = selectedInfoGroups(tab, model.form, identity);
+  return groups.length ? <div className="t-personal-groups">
+    {groups.map(group => <InfoGroup key={group.icon} {...group} renderField={renderField} />)}
+  </div> : null;
 }
 function EmptyDetails({ title }: { title: string }) {
   return <div className="t-personal-empty">
@@ -74,14 +135,17 @@ function EmptyDetails({ title }: { title: string }) {
   </div>;
 }
 
-export function PersonalDetailsTabs({ model: m, identity, selectedTab, onSelectTab, today, actions, editor }: {
+export function PersonalDetailsTabs({
+  model: m, identity, selectedTab, onSelectTab, today, actions, editor, selection, fixedTab = false, hideSummary = false,
+}: {
   model: PersonalDetailsModel; identity: Identity; selectedTab?: number;
   onSelectTab?: (index: number) => void | boolean; today?: string;
   actions?: React.ReactNode; editor?: React.ReactNode;
+  selection?: { id: string; disabled: boolean; onSelect: (id: string) => void };
+  fixedTab?: boolean; hideSummary?: boolean;
 }) {
   const [localTab, setLocalTab] = useState(0), id = useId(), buttons = useRef<(HTMLButtonElement | null)[]>([]);
   const tab = selectedTab ?? localTab;
-  const f = m.form;
   function choose(index: number) {
     if (onSelectTab) return onSelectTab(index) !== false;
     setLocalTab(index);
@@ -97,8 +161,26 @@ export function PersonalDetailsTabs({ model: m, identity, selectedTab, onSelectT
     event.preventDefault(); if (choose(next)) buttons.current[next]?.focus();
   }
   const entries = m.entries.filter(entry => entry.kind === kinds[tab - 2]);
+  function recordButton(rowId: string, label: string, date: string | null) {
+    if (!selection) return <strong>{label}</strong>;
+    return <button className="t-personnel-record-title" type="button" disabled={selection.disabled}
+      aria-label={date ? `${label} ${date} 기록 열기` : `${label} 기록 열기`} onClick={event => {
+        event.stopPropagation();
+        selection.onSelect(rowId);
+      }}>{label}</button>;
+  }
+  function recordRow(rowId: string) {
+    return selection ? {
+      'data-personnel-record': true,
+      'data-selected': selection.id === rowId || undefined,
+      onClick: selection.disabled ? undefined : (event: React.MouseEvent<HTMLTableRowElement>) => {
+        event.currentTarget.querySelector('button')?.focus();
+        selection.onSelect(rowId);
+      },
+    } : {};
+  }
   return <section className="t-card t-private-personnel" aria-label="상세 인사정보">
-    <div className="t-personnel-index">
+    {!fixedTab && <div className="t-personnel-index">
       <p className="t-personnel-index-title">인사기록</p>
       <div className="t-personnel-tabs" role="tablist" aria-label="인사정보 항목" aria-orientation="horizontal">
         {tabs.map((label, index) => (
@@ -110,36 +192,24 @@ export function PersonalDetailsTabs({ model: m, identity, selectedTab, onSelectT
           </button>
         ))}
       </div>
-    </div>
-    <div role="tabpanel" id={`${id}-panel`} aria-labelledby={`${id}-tab-${tab}`} tabIndex={0} className="t-personnel-tabpanel">
-      <div className="t-personal-panel-heading"><div><h2>{tabs[tab]}</h2></div>
+    </div>}
+    <div role="tabpanel" id={`${id}-panel`} aria-labelledby={fixedTab ? `${id}-heading` : `${id}-tab-${tab}`}
+      tabIndex={0} className="t-personnel-tabpanel">
+      <div className="t-personal-panel-heading"><div><h2 id={`${id}-heading`}>{tabs[tab]}</h2></div>
         {tab > 0 && tab < 6 && <span className="t-personal-count">총 {tab === 1 ? m.appointments.length : entries.length}건</span>}
         {actions && <div className="t-personnel-tab-actions">{actions}</div>}
       </div>
-      {editor}
-      {tab === 0 && <>
-        <div className="t-personal-groups">
-          <InfoGroup title="정보" icon="identity" values={[
-            ['한글성명', identity.employeeName], ['영문성명', f.englishName], ['생년월일', identity.birthDate], ['휴대전화', f.mobilePhone],
-          ]} />
-          <InfoGroup title="입사 정보" icon="employment" values={[
-            ['입사구분', status(f.admissionType)], ['인정경력 (개월)', f.recognizedMonths], ['회사 입사일', identity.joinedOn], ['그룹입사일', f.groupJoinedOn],
-          ]} />
-          <InfoGroup title="추가 정보" icon="additional" values={[
-            ['결혼여부', f.maritalStatus === 'YES' ? '기혼' : f.maritalStatus === 'NO' ? '미혼' : '미등록'], ['결혼일자', f.marriedOn],
-            ['보훈여부', status(f.veteranStatus)], ['장애여부', status(f.disabilityStatus)], ['병역여부', status(f.militaryStatus)], ['군별', f.militaryBranch],
-          ]} />
-        </div>
-      </>}
+      {!hideSummary && <PersonalDetailsSummary tab={tab} model={m} identity={identity} />}
       {tab === 1 && (m.appointments.length ? (
         <div className="t-personal-table t-sheet-compact" role="region" aria-label="발령내역 표" tabIndex={0}>
           <table aria-label="발령내역">
             <thead><tr><th scope="col">발령일</th><th scope="col">종료일</th><th scope="col">소속</th></tr></thead>
             <tbody>{m.appointments.map(appointment => (
-              <tr key={appointment.id}>
+              <tr key={appointment.id} {...recordRow(appointment.id)}>
                 <td>{appointment.validFrom}</td>
                 <td>{appointment.validTo ? appointmentEndDate(appointment.validTo) : <span className="t-personal-current">{today && appointment.validFrom > today ? '예정' : '현재'}</span>}</td>
-                <td><strong>{appointment.organizationName}</strong>{appointment.initial && <> <span className="t-tag blue">입사</span></>}</td>
+                <td>{recordButton(appointment.id, appointment.organizationName, appointment.validFrom)}
+                  {appointment.initial && <> <span className="t-tag blue">입사</span></>}</td>
               </tr>
             ))}</tbody>
           </table>
@@ -148,12 +218,26 @@ export function PersonalDetailsTabs({ model: m, identity, selectedTab, onSelectT
       {tab >= 2 && tab <= 5 && (entries.length ? (
         <div className="t-personal-table t-sheet-compact" role="region" aria-label={`${tabs[tab]} 표`} tabIndex={0}>
           <table aria-label={tabs[tab]}>
-            <thead><tr><th scope="col">항목</th><th scope="col">상세</th><th scope="col">적용일</th><th scope="col">종료일</th><th scope="col">이력 버전</th></tr></thead>
+            <thead><tr>
+              <th scope="col">{tab === 2 ? '가족관계' : tab === 3 ? '학교명' : '항목'}</th>
+              {tab === 2 && <><th scope="col">이름</th><th scope="col">생년월일</th></>}
+              {tab === 3 && <><th scope="col">학력 구분</th><th scope="col">전공</th><th scope="col">학적 상태</th></>}
+              <th scope="col">상세</th><th scope="col">적용일</th><th scope="col">종료일</th><th scope="col">이력 버전</th>
+            </tr></thead>
             <tbody>{entries.map(entry => (
-              <tr key={entry.id}>
-                <td><strong>{entry.title}</strong></td>
+              <tr key={entry.id} {...recordRow(entry.id)}>
+                <td>{tab === 2 && entry.familyName ? <strong>{entry.title}</strong> : recordButton(entry.id, entry.title, entry.effectiveFrom)}</td>
+                {tab === 2 && <>
+                  <td>{entry.familyName ? recordButton(entry.id, entry.familyName, entry.effectiveFrom) : display(null)}</td>
+                  <td>{display(entry.familyBirthDate)}</td>
+                </>}
+                {tab === 3 && <>
+                  <td>{display(educationLevelNames[entry.educationLevel ?? ''])}</td>
+                  <td>{display(entry.major)}</td>
+                  <td>{display(educationStatusNames[entry.educationStatus ?? ''])}</td>
+                </>}
                 <td>{display(entry.detail?.replace(/^\[worklog:personnel-v1\] /, ''))}</td>
-                <td>{entry.effectiveFrom}</td>
+                <td>{display(entry.effectiveFrom)}</td>
                 <td>{display(entry.effectiveTo)}</td>
                 <td><span className="t-personal-version">{entry.revision}</span></td>
               </tr>
@@ -161,14 +245,7 @@ export function PersonalDetailsTabs({ model: m, identity, selectedTab, onSelectT
           </table>
         </div>
       ) : <EmptyDetails title={tabs[tab]} />)}
-      {tab === 6 && <div className="t-personal-groups">
-        <InfoGroup title="주소 정보" icon="address" values={[
-          ['우편번호', f.postalCode], ['주소', f.address], ['상세주소', f.addressDetail],
-        ]} />
-        <InfoGroup title="연락 정보" icon="contact" values={[
-          ['휴대전화', f.mobilePhone], ['연락 이메일', f.contactEmail],
-        ]} />
-      </div>}
+      {editor}
     </div>
   </section>;
 }
@@ -242,7 +319,7 @@ export function PersonalDetailsEditor({ model: m, today, busy }: { model: Person
         <div className="wl-form-actions"><button type="reset" className="t-btn" disabled={busy}>이력 입력 취소</button><button type="submit" className="t-btn primary" disabled={busy || entryConflict}>이력 추가</button></div>
         {entryConflict && <section className="t-personnel-conflict" aria-label="최신 이력 비교"><h3>다른 이력이 반영되었습니다</h3>
           <p>입력은 유지했습니다. 현재 버전 {m.version}의 등록된 이력을 확인한 뒤 다시 저장하세요.</p>
-          {m.entries.length ? <ul>{m.entries.map(entry => <li key={entry.id}><strong>{tabs[kinds.indexOf(entry.kind) + 2]}: {entry.title}</strong><p>{display(entry.detail)}</p><p>{entry.effectiveFrom}, 버전 {entry.revision}</p></li>)}</ul> : <p>현재 등록된 이력이 없습니다.</p>}
+          {m.entries.length ? <ul>{m.entries.map(entry => <li key={entry.id}><strong>{tabs[kinds.indexOf(entry.kind) + 2]}: {entry.title}</strong><p>{display(entry.detail)}</p><p>{display(entry.effectiveFrom)}, 버전 {entry.revision}</p></li>)}</ul> : <p>현재 등록된 이력이 없습니다.</p>}
           <button type="button" className="t-btn" disabled={busy} onClick={() => { setEntryVersion(m.version); entryChanged(); }}>이력 최신 버전 확인 후 입력 유지</button>
         </section>}
       </Form>

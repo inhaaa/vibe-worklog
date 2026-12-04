@@ -9,9 +9,9 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.servlet.ModelAndView;
 
-@ControllerAdvice(assignableTypes = {EmployeePersonnelController.class, EmployeeOnboardingController.class,
+@ControllerAdvice(assignableTypes = {EmployeePersonnelController.class, EmployeeOnboardingController.class, AppointmentController.class, AdminPersonnelHistoryController.class,
         OrgAdminController.class, OrgBulkController.class, JobController.class, AccountAdminController.class, AccountDirectoryController.class, OrganizationHeadController.class,
-        LegalEntityController.class, OrgChartController.class,
+        LegalEntityController.class, OrgChartController.class, kr.tna.workspace.DailyWorkManagementController.class,
         kr.tna.approval.ApprovalRouteController.class, kr.tna.codes.CodeController.class, InvitationController.class,
         kr.tna.schedule.ScheduleController.class, kr.tna.clock.AttendanceController.class, kr.tna.clock.HolidayController.class,
         kr.tna.common.web.TodayController.class, kr.tna.request.RequestController.class,

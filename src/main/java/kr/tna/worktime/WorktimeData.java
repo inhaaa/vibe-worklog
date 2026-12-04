@@ -4,6 +4,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.springframework.format.annotation.DateTimeFormat;
 
@@ -21,6 +22,9 @@ public final class WorktimeData {
     public record DayView(UUID id,UUID runId,UUID employeeId,String employeeNo,String employeeName,
             LocalDate workDate,long resultRevision,String ruleVersion,Instant calculatedAt,String sourceFingerprint,
             boolean current,WorktimeCalculator.DayResult result,boolean pending,double approvedLeaveDays,Long approvedPaidLeaveMillis,boolean employed) { }
+    public record CompanyTotals(Long scheduledMillis, Long confirmedWorkMillis, Long remainingMillis) { }
+    public record CompanyDay(DayView day, Instant effectiveIn, Instant effectiveOut) { }
+    public record CompanyMonth(Map<UUID, CompanyTotals> totals, List<CompanyDay> days) { }
     public record RunEvidence(UUID id,UUID requestedBy,LocalDate fromDate,LocalDate toDate,
             LocalDate expandedFrom,LocalDate expandedTo,String engineVersion,String status,Instant startedAt,Instant finishedAt) { }
     public record PolicyEvidence(UUID id,int revision,LocalDate validFrom,LocalDate validTo,boolean mondayWeekReviewed) { }

@@ -15,6 +15,7 @@ export interface SheetEditorField {
   required?: boolean;
   maxLength?: number;
   min?: string | number;
+  max?: string;
   step?: number;
   changed?: boolean;
   error?: string;
@@ -39,6 +40,7 @@ export function validateSheetField(field: SheetEditorField): string | undefined 
     const timestamp = Date.parse(`${field.value}T00:00:00Z`);
     if (!/^\d{4}-\d{2}-\d{2}$/.test(field.value) || !Number.isFinite(timestamp) || new Date(timestamp).toISOString().slice(0, 10) !== field.value) return '날짜를 확인하세요.';
     if (field.min != null && field.value < String(field.min)) return `${field.min} 이후로 입력하세요.`;
+    if (field.max != null && field.value > field.max) return `${field.max} 이전 또는 같은 날짜를 입력하세요.`;
   }
 }
 
@@ -100,7 +102,7 @@ export function SheetCellEditor<T>({ field: initialField, fieldKey, eventKey, on
       {!field.options.some(([key]) => key === value) && <option value={value}>{value || '선택하세요'}</option>}
       {field.options.map(([key, text]) => <option key={key} value={key}>{text}</option>)}
     </select> : <input {...shared} ref={node => { control.current = node; }} type={field.type ?? 'text'} maxLength={field.maxLength}
-      min={field.min} step={field.step} onChange={event => change(event.target.value)} />}
+      min={field.min} max={field.max} step={field.step} onChange={event => change(event.target.value)} />}
     {field.error && <span className="t-sr-only" id={errorId}>{field.error}</span>}
   </>;
 }

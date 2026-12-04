@@ -38,6 +38,69 @@ class WorktimeWebIT {
     }
     @Test void employeeCanReadOwnMonthButCannotCalculateExportOrReadAudit() throws Exception{var s=login(false);mvc.perform(get("/me/worktime").session(s)).andExpect(status().isOk());for(String p:java.util.List.of("/admin/attendance","/admin/audit","/admin/work-policies"))mvc.perform(get(p).session(s)).andExpect(status().isForbidden());mvc.perform(post("/admin/calculations").session(s).with(csrf())).andExpect(status().isForbidden());}
     @Test void stateChangesRequireCsrfAndMalformedIdentifiersAreSafe() throws Exception{var s=login(true);mvc.perform(post("/admin/calculations").session(s)).andExpect(status().isForbidden());mvc.perform(get("/admin/reports/exports/not-an-id/download").session(s)).andExpect(status().isBadRequest());}
+    @Test void cancelledHiringAppointmentIsOutsideDailyMonthlyAndDirectCalculationTargets() throws Exception {
+        var session = login(true);
+        var day = java.time.LocalDate.now(java.time.ZoneId.of("Asia/Seoul")).minusMonths(1).withDayOfMonth(10);
+        String month = java.time.YearMonth.from(day).toString();
+        String previewPath = "/admin/attendance/monthly/preview";
+        String all = "{\"month\":\"" + month + "\",\"scope\":\"ALL\"}";
+        var before = mvc.perform(post(previewPath).session(session).with(csrf()).contentType("application/json").content(all))
+                .andExpect(status().isOk()).andReturn();
+        int beforeCount = tools.jackson.databind.json.JsonMapper.builder().build()
+                .readTree(before.getResponse().getContentAsString()).required("employeeCount").intValue();
+        UUID cancelled = UUID.randomUUID();
+        String number = "X-" + cancelled.toString().substring(0, 8);
+        new JdbcTemplate(DatabaseFixture.start().adminDataSource()).update("""
+                INSERT INTO tna.employee(tenant_id,id,employee_no,display_name,joined_on,active,appointment_cancelled)
+                VALUES (?,?,?,'취소된 합성 발령',?,false,true)
+                """, DatabaseFixture.TENANT_A, cancelled, number, day);
+        mvc.perform(post(previewPath).session(session).with(csrf()).contentType("application/json").content(all))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.employeeCount").value(beforeCount));
+        String exact = "{\"month\":\"" + month + "\",\"scope\":\"EMPLOYEE\",\"employeeNo\":\"" + number + "\"}";
+        mvc.perform(post(previewPath).session(session).with(csrf()).contentType("application/json").content(exact))
+                .andExpect(status().isUnprocessableEntity());
+        mvc.perform(get("/admin/attendance/daily").session(session).param("date", day.toString()).param("q", number))
+                .andExpect(status().isOk()).andExpect(ReactPageAssertions.data("/dailyWorkManagement/rows", java.util.List.of()));
+        mvc.perform(get("/company/attendance").session(session).param("month", month).param("q", number))
+                .andExpect(status().isOk()).andExpect(ReactPageAssertions.data("/companyAttendance/employees", java.util.List.of()));
+        mvc.perform(get("/admin/attendance").session(session).param("month", month).param("employeeId", cancelled.toString()))
+                .andExpect(status().isNotFound());
+        mvc.perform(post("/admin/calculations").session(session).with(csrf()).param("employeeId", cancelled.toString())
+                        .param("from", day.toString()).param("to", day.toString()).param("reason", "취소 발령 차단 검증")
+                        .param("commandId", UUID.randomUUID().toString()))
+                .andExpect(status().isNotFound());
+    }
+    @Test void monthlyCalculationPersistsResultsAndReplaysTheSameReceipt() throws Exception {
+        var session = login(true);
+        var month = java.time.YearMonth.now(java.time.ZoneId.of("Asia/Seoul")).minusMonths(1);
+        var employee = UUID.randomUUID();
+        String number = "B-" + employee.toString().substring(0, 8);
+        var jdbc = new JdbcTemplate(DatabaseFixture.start().adminDataSource());
+        jdbc.update("""
+                INSERT INTO tna.employee(tenant_id,id,employee_no,display_name,joined_on,active)
+                VALUES (?,?,?,'월 집계 합성 사원',?,true)
+                """, DatabaseFixture.TENANT_A, employee, number, month.atDay(1));
+        var json = tools.jackson.databind.json.JsonMapper.builder().build();
+        var selection = json.createObjectNode().put("month", month.toString()).put("scope", "EMPLOYEE").put("employeeNo", number);
+        String path = "/admin/attendance/monthly";
+        var preview = mvc.perform(post(path + "/preview").session(session).with(csrf())
+                        .contentType("application/json").content(json.writeValueAsString(selection)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.employeeCount").value(1)).andReturn();
+        var token = json.readTree(preview.getResponse().getContentAsString()).required("previewToken").asText();
+        String command = json.writeValueAsString(selection.put("previewToken", token).put("commandId", UUID.randomUUID().toString()));
+        var first = mvc.perform(post(path).session(session).with(csrf()).contentType("application/json").content(command))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.checkedDayCount").value(month.lengthOfMonth()))
+                .andExpect(jsonPath("$.dayCount").value(month.lengthOfMonth())).andReturn();
+        mvc.perform(post(path).session(session).with(csrf()).contentType("application/json").content(command))
+                .andExpect(status().isOk()).andExpect(content().json(first.getResponse().getContentAsString()));
+        org.junit.jupiter.api.Assertions.assertEquals(1, jdbc.queryForObject("""
+                SELECT count(*) FROM tna.calculation_run WHERE tenant_id=? AND employee_id=? AND status='COMPLETED'
+                """, Integer.class, DatabaseFixture.TENANT_A, employee));
+        org.junit.jupiter.api.Assertions.assertEquals(month.lengthOfMonth(), jdbc.queryForObject("""
+                SELECT count(*) FROM tna.day_result WHERE tenant_id=? AND employee_id=? AND work_date BETWEEN ? AND ?
+                """, Integer.class, DatabaseFixture.TENANT_A, employee, month.atDay(1), month.atEndOfMonth()));
+    }
     @Test void calculationAndReviewExportReturnAuthorizedXlsx() throws Exception {
         var session=login(true);var from=java.time.LocalDate.now(java.time.ZoneId.of("Asia/Seoul")).minusDays(1);var to=from.plusDays(1);
         mvc.perform(post("/admin/calculations").session(session).with(csrf()).param("employeeId",DatabaseFixture.EMPLOYEE_A.toString()).param("from",from.toString()).param("to",to.toString()).param("reason","합성 웹 재집계").param("commandId",UUID.randomUUID().toString())).andExpect(status().isSeeOther());

@@ -28,25 +28,30 @@ public final class EmployeePersonalDetailsService {
     public View self(TnaPrincipal actor) {
         return personal.read(actor, () -> {
             personnel.lock(actor.tenantId());
-            return load(actor, actor.employeeId());
+            return load(actor, actor.employeeId(), false);
         });
     }
 
     public View get(TnaPrincipal actor, UUID employeeId) {
         return commands.read(actor, () -> {
             personnel.lock(actor.tenantId());
-            return load(actor, employeeId);
+            return load(actor, employeeId, true);
         });
     }
 
-    private View load(TnaPrincipal actor, UUID employeeId) {
+    private View load(TnaPrincipal actor, UUID employeeId, boolean administrator) {
+        requireEmployee(actor, employeeId);
+        Form form = current(actor, employeeId);
+        return new View(employeeId, form.expectedVersion(), form, form,
+                mapper.entries(actor.tenantId(), employeeId),
+                mapper.appointments(actor.tenantId(), employeeId, commands.today(), administrator),
+                new EntryForm("FAMILY", "", "", commands.today(), null, form.expectedVersion(), "", UUID.randomUUID()));
+    }
+
+    private void requireEmployee(TnaPrincipal actor, UUID employeeId) {
         if (personnel.header(actor.tenantId(), employeeId, commands.today(), actor.authenticatedAt(), "") == null) {
             throw OrgException.notFound();
         }
-        Form form = current(actor, employeeId);
-        return new View(employeeId, form.expectedVersion(), form, form,
-                mapper.entries(actor.tenantId(), employeeId), mapper.appointments(actor.tenantId(), employeeId),
-                new EntryForm("FAMILY", "", "", commands.today(), null, form.expectedVersion(), "", UUID.randomUUID()));
     }
 
     public UUID update(TnaPrincipal actor, UUID employeeId, Form form) {
@@ -55,10 +60,15 @@ public final class EmployeePersonalDetailsService {
         Form checked = validate(form);
         return commands.execute(actor, checked.commandId(), "EMPLOYEE_PERSONAL_DETAILS_UPDATE", "EMPLOYEE",
                 fingerprint(employeeId, checked), checked.reason(), () -> {
-                    View current = load(actor, employeeId);
-                    checkVersion(checked.expectedVersion(), current.version());
-                    save(actor, employeeId, checked, current.version());
-                    return new Change(employeeId, new Audit(current.version(), "BASIC"), new Audit(current.version() + 1, "BASIC"));
+                    requireEmployee(actor, employeeId);
+                    var before = current(actor, employeeId);
+                    long version = before.expectedVersion();
+                    checkVersion(checked.expectedVersion(), version);
+                    save(actor, employeeId, checked, version);
+                    var changes = new PersonnelFieldChanges();
+                    changes.details(before, checked);
+                    return new Change(employeeId, new Audit(version, "BASIC"),
+                            changes.state(Map.of("version", version + 1, "section", "BASIC")));
                 });
     }
 
@@ -86,17 +96,17 @@ public final class EmployeePersonalDetailsService {
         return copy(stored, stored == null ? 0 : stored.expectedVersion(), "", UUID.randomUUID());
     }
 
-    long saveBasic(TnaPrincipal actor, UUID employeeId, Form before, Form input) {
+    long saveBasic(TnaPrincipal actor, UUID employeeId, Form before, Form input, PersonnelFieldChanges changes) {
         Form checked = validate(input);
         var after = new Form(checked.admissionType(), checked.recognizedMonths(), checked.groupJoinedOn(),
                 checked.englishName(), checked.maritalStatus(), checked.marriedOn(), checked.veteranStatus(),
                 checked.disabilityStatus(), checked.militaryStatus(), checked.militaryBranch(), before.mobilePhone(),
                 before.postalCode(), before.address(), before.addressDetail(), before.contactEmail(),
                 before.expectedVersion(), before.reason(), before.commandId());
-        return saveIfChanged(actor, employeeId, before, after);
+        return saveIfChanged(actor, employeeId, before, after, changes);
     }
 
-    long saveContact(TnaPrincipal actor, UUID employeeId, Form before, Map<String, String> draft) {
+    long saveContact(TnaPrincipal actor, UUID employeeId, Form before, Map<String, String> draft, PersonnelFieldChanges changes) {
         var after = new Form(before.admissionType(), before.recognizedMonths(), before.groupJoinedOn(), before.englishName(),
                 before.maritalStatus(), before.marriedOn(), before.veteranStatus(), before.disabilityStatus(),
                 before.militaryStatus(), before.militaryBranch(),
@@ -105,13 +115,14 @@ public final class EmployeePersonalDetailsService {
                 contact(draft, "addressDetail", before.addressDetail(), 200),
                 contact(draft, "contactEmail", before.contactEmail(), 254),
                 before.expectedVersion(), before.reason(), before.commandId());
-        return saveIfChanged(actor, employeeId, before, after);
+        return saveIfChanged(actor, employeeId, before, after, changes);
     }
 
-    private long saveIfChanged(TnaPrincipal actor, UUID id, Form before, Form after) {
+    private long saveIfChanged(TnaPrincipal actor, UUID id, Form before, Form after, PersonnelFieldChanges changes) {
         long version = before.expectedVersion();
         if (before.equals(after)) return version;
         save(actor, id, after, version);
+        changes.details(before, after);
         return version + 1;
     }
 
@@ -120,23 +131,103 @@ public final class EmployeePersonalDetailsService {
     }
 
     public UUID append(TnaPrincipal actor, UUID employeeId, EntryForm form) {
+        return append(actor, employeeId, form, null);
+    }
+
+    UUID append(TnaPrincipal actor, UUID employeeId, EntryForm form, EntryFields fields) {
+        return changeEntry(actor, employeeId, null, form, fields, false, false);
+    }
+
+    UUID revise(TnaPrincipal actor, UUID employeeId, UUID recordId, EntryForm form, EntryFields fields, boolean deleted) {
+        return changeEntry(actor, employeeId, recordId, form, fields, deleted, false);
+    }
+
+    UUID saveBatchEntry(TnaPrincipal actor, UUID employeeId, UUID recordId, EntryForm form, EntryFields fields, boolean deleted) {
+        return changeEntry(actor, employeeId, recordId, form, fields, deleted, true);
+    }
+
+    Entry currentEntry(TnaPrincipal actor, UUID employeeId, UUID recordId, String kind) {
+        Entry entry = mapper.currentEntry(actor.tenantId(), employeeId, recordId, kind);
+        if (entry == null) throw OrgException.notFound();
+        return entry;
+    }
+
+    private UUID changeEntry(TnaPrincipal actor, UUID employeeId, UUID recordId, EntryForm form, EntryFields fields,
+            boolean deleted, boolean batch) {
         identityGuard.requireMutable(actor, employeeId);
         requireAdminRole(actor);
+        EntryForm checked = deleted ? form : validateEntry(form, fields, batch);
+        String action = recordId == null ? "EMPLOYEE_PERSONAL_ENTRY_APPEND"
+                : deleted ? "EMPLOYEE_PERSONAL_ENTRY_DELETE" : "EMPLOYEE_PERSONAL_ENTRY_UPDATE";
+        return commands.execute(actor, checked.commandId(), action, "EMPLOYEE",
+                entryFingerprint(employeeId, recordId, checked, fields), checked.reason(), () -> {
+                    requireEmployee(actor, employeeId);
+                    Form current = current(actor, employeeId);
+                    long version = current.expectedVersion();
+                    checkVersion(checked.expectedVersion(), version);
+                    Entry before = recordId == null ? null : currentEntry(actor, employeeId, recordId, checked.kind());
+                    EntryForm revision = deleted ? new EntryForm(before.kind(), before.title(), null,
+                            before.effectiveFrom(), before.effectiveTo(), checked.expectedVersion(), checked.reason(),
+                            checked.commandId()) : batch ? checked : resolveEntry(checked, fields, before);
+                    EntryFields revisionFields = fields;
+                    if (deleted) revisionFields = EntryFields.EMPTY;
+                    else if (fields == null) revisionFields = before == null ? EntryFields.EMPTY : before.fields();
+                    save(actor, employeeId, current, version);
+                    UUID nextId = UUID.randomUUID();
+                    if (mapper.writeEntry(actor.tenantId(), employeeId, nextId, revision, version + 1,
+                            actor.accountId(), recordId, deleted, revisionFields) != 1) {
+                        throw OrgException.conflict("인사 이력을 저장하지 못했습니다. 최신 내용을 확인해 주세요.");
+                    }
+                    var after = deleted ? null : new Entry(nextId, revision.kind(), revision.title(), revision.detail(),
+                            revision.effectiveFrom(), revision.effectiveTo(), version + 1, revisionFields.familyName(),
+                            revisionFields.familyBirthDate(), revisionFields.educationLevel(), revisionFields.major(),
+                            revisionFields.educationStatus());
+                    var changes = new PersonnelFieldChanges();
+                    changes.entry(before, after);
+                    Object auditBefore = before == null ? new Audit(version, checked.kind())
+                            : new EntryAudit(version, checked.kind(), recordId);
+                    return new Change(employeeId, auditBefore, changes.state(Map.of("version", version + 1,
+                            "section", checked.kind(), "entryId", nextId)));
+                });
+    }
+
+    private static String entryFingerprint(UUID employeeId, UUID recordId, EntryForm form, EntryFields fields) {
+        String original = recordId == null ? fingerprint(employeeId, form) : fingerprint(employeeId, recordId, form);
+        // 가족 이름과 생년월일은 감사에 남는 입력 지문에서 제외한다.
+        return fields == null ? original : fingerprint(original, fields.familyName() != null,
+                fields.educationLevel(), fields.major(), fields.educationStatus());
+    }
+
+    private EntryForm resolveEntry(EntryForm checked, EntryFields fields, Entry before) {
+        if (fields == null) return checked;
+        LocalDate from = checked.effectiveFrom();
+        LocalDate to = checked.effectiveTo();
+        if (from == null) {
+            from = before == null ? commands.today() : before.effectiveFrom();
+            if (to == null && before != null) to = before.effectiveTo();
+        }
+        if (from != null && to != null && to.isBefore(from)) throw OrgException.invalid("적용 시작일과 종료일을 확인해 주세요.");
+        String detail = checked.detail();
+        if (detail == null && before != null && ("EDUCATION".equals(checked.kind())
+                || fields.familyName() != null && checked.title().equals(before.title())
+                    && before.detail() != null && before.detail().matches("[1-9][0-9]{0,9}명"))) {
+            detail = before.detail();
+        }
+        return new EntryForm(checked.kind(), checked.title(), detail, from, to, checked.expectedVersion(),
+                checked.reason(), checked.commandId());
+    }
+
+    private static EntryForm validateEntry(EntryForm form, EntryFields fields, boolean batch) {
         String kind = choice(form.kind(), Set.of("FAMILY", "EDUCATION", "QUALIFICATION", "LANGUAGE"));
         var checked = new EntryForm(kind, requiredText(form.title(), 120, "항목명"), text(form.detail(), 200),
                 date(form.effectiveFrom()), date(form.effectiveTo()), form.expectedVersion(),
                 requiredText(form.reason(), 500, "변경 사유"), form.commandId());
-        if (checked.effectiveFrom() == null || checked.effectiveTo() != null && checked.effectiveTo().isBefore(checked.effectiveFrom())) {
+        if (!batch && checked.effectiveFrom() == null && (fields == null || fields.familyName() == null)
+                || checked.effectiveFrom() != null && checked.effectiveTo() != null
+                    && checked.effectiveTo().isBefore(checked.effectiveFrom())) {
             throw OrgException.invalid("적용 시작일과 종료일을 확인해 주세요.");
         }
-        return commands.execute(actor, checked.commandId(), "EMPLOYEE_PERSONAL_ENTRY_APPEND", "EMPLOYEE",
-                fingerprint(employeeId, checked), checked.reason(), () -> {
-                    View current = load(actor, employeeId);
-                    checkVersion(checked.expectedVersion(), current.version());
-                    save(actor, employeeId, current.form(), current.version());
-                    mapper.append(actor.tenantId(), employeeId, UUID.randomUUID(), checked, current.version() + 1, actor.accountId());
-                    return new Change(employeeId, new Audit(current.version(), kind), new Audit(current.version() + 1, kind));
-                });
+        return checked;
     }
 
     private void save(TnaPrincipal actor, UUID employeeId, Form form, long version) {
@@ -165,4 +256,5 @@ public final class EmployeePersonalDetailsService {
         return value;
     }
     private record Audit(long version, String section) { }
+    private record EntryAudit(long version, String section, UUID entryId) { }
 }

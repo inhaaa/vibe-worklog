@@ -1,0 +1,2 @@
+.wl-querybar.daily-work-filters > div:not(.wl-querybar-actions) { flex-wrap: nowrap; }
+.daily-work-filters :is(.t-input, .t-select):not(:disabled, :focus, [aria-invalid="true"]) { border: 1px solid var(--g400); }

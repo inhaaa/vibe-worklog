@@ -1,0 +1,78 @@
+.t-personnel-tab-editor > .t-personnel-edit-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-xs);
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.t-personnel-form-group {
+  min-inline-size: 0;
+  border-block-start: 1px solid var(--g200);
+}
+
+.t-personnel-form-group > h3 {
+  margin: 0;
+  padding: .5rem .625rem;
+  color: var(--g800);
+  font-size: 13px;
+}
+
+.t-personnel-field-row .wl-form-row {
+  grid-template-columns: minmax(6rem, 28%) minmax(0, 1fr);
+}
+
+.t-personnel-field-row .wl-form-label {
+  align-content: center;
+  padding: .375rem .625rem;
+  white-space: normal;
+}
+
+.t-personnel-field-row .wl-form-value {
+  padding: .3125rem .625rem;
+  overflow-wrap: anywhere;
+}
+
+.t-personnel-field-row .wl-form-value > :is(input, select, textarea) {
+  flex: 1 1 100%;
+  inline-size: 100%;
+  min-inline-size: 0;
+}
+
+.t-personnel-field-row .wl-form-value > textarea { min-block-size: 3.25rem; }
+.t-personnel-field-row .wl-form-value > .t-personnel-inline-error {
+  color: var(--t-danger);
+  font-size: 12px;
+}
+
+.t-personnel-form-period > summary {
+  min-block-size: 2.75rem;
+  padding: .625rem;
+  cursor: pointer;
+  color: var(--g800);
+  font-weight: 600;
+}
+
+.t-personnel-tab-editor.t-personnel-inline-form { padding: 0; }
+.t-personnel-inline-control {
+  display: grid;
+  gap: var(--space-2xs);
+  min-inline-size: 0;
+}
+.t-personnel-inline-control > :is(input, select) {
+  box-sizing: border-box;
+  inline-size: 100%;
+  min-inline-size: 0;
+}
+.t-personnel-inline-control > .t-personnel-inline-error {
+  margin: 0;
+  color: var(--t-danger);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+@media (max-width: 360px) {
+  .t-personnel-field-row .wl-form-row { grid-template-columns: minmax(0, 1fr); }
+}

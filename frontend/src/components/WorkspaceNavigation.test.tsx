@@ -36,7 +36,7 @@ describe('업무 트리', () => {
     expect(people.getAttribute('data-active')).toBe('false');
     expect(screen.getByRole('button', { name: '근태 운영' }).getAttribute('data-active')).toBe('true');
     expect(screen.getByRole('button', { name: '회사 현황' }).getAttribute('data-active')).toBe('true');
-    expect(screen.getByRole('link', { name: '근태 집계·Excel' }).getAttribute('aria-current')).toBe('page');
+    expect(screen.getByRole('link', { name: '월 근태·근무 집계' }).getAttribute('aria-current')).toBe('page');
   });
 
   it('업무 묶음 버튼은 제어하는 목록과 연결되고 접은 목록은 접근성 탐색에서 제외한다', () => {
@@ -62,7 +62,7 @@ describe('업무 트리', () => {
     expect(screen.queryByRole('button', { name: '모두 접기' })).toBeNull();
     fireEvent.click(button);
     expect(toggles().every(button => button.getAttribute('aria-expanded') === 'true')).toBe(true);
-    expect(screen.getByRole('link', { name: '근태 집계·Excel' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: '월 근태·근무 집계' })).toBeTruthy();
     expect(screen.getByRole('button', { name: '모두 접기' })).toBe(button);
     expect(button.getAttribute('title')).toBe('모두 접기');
     expect(button.querySelector('path')?.getAttribute('d')).not.toBe(expandIcon);

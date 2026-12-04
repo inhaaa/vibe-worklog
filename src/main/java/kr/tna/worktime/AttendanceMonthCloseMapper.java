@@ -44,6 +44,7 @@ public interface AttendanceMonthCloseMapper {
 
     @Select("""
             SELECT (SELECT count(*) FROM tna.employee WHERE tenant_id=#{tenantId}
+                        AND NOT appointment_cancelled
                         AND joined_on<=#{through} AND (left_on IS NULL OR left_on>=#{from})) AS employee_count,
             """ + "(SELECT count(*) FROM tna.approval_request r WHERE " + PENDING_REQUEST + ") AS pending_requests, "
                 + "(SELECT count(*) FROM tna.checkout_follow_up f WHERE " + OPEN_FOLLOW_UP + ") AS open_follow_ups")

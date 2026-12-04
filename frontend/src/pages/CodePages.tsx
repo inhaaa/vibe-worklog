@@ -89,10 +89,10 @@ function useUnloadGuard(dirty: boolean) {
     return () => window.removeEventListener('beforeunload', guard);
   }, [dirty]);
 }
-function CodeSheet({ title, heading, action, model, fields, context, today, group, error, pagination, busy = false }: {
+function CodeSheet({ title, heading, action, model, fields, context, today, group, error, pagination, busy = false, readOnly = false }: {
   title: string; heading?: ReactNode; action: string; model: Sheet; fields: Field[];
   context: Record<string, string | number | null>; today?: string; group?: Entry | null; error?: string | null;
-  pagination?: ReactNode; busy?: boolean;
+  pagination?: ReactNode; busy?: boolean; readOnly?: boolean;
 }) {
   const attendance = Boolean(today);
   const detail = action === '/admin/common-codes/bulk';
@@ -117,7 +117,7 @@ function CodeSheet({ title, heading, action, model, fields, context, today, grou
   const conflicts = dirty.filter(row => row.id && latest.has(row.id) && row.expectedVersion !== latest.get(row.id)!.version);
   const unsaved = dirty.length > 0 || reason.length > 0;
   const reasonError = errors.find(item => item.field === 'reason')?.message;
-  const lockedGroup = detail && (!group || group.systemOwned === true);
+  const lockedGroup = detail && (readOnly || !group || (group.systemOwned === true && group.code !== 'APPOINTMENT_TYPE'));
   useUnloadGuard(unsaved);
   const renew = () => setCommandId(crypto.randomUUID());
   function update(rowId: string, key: string, value: Value) {
@@ -294,7 +294,7 @@ function Pagination({ title, page, hasNext, values, path }: { title: string; pag
     {hasNext && <a href={href({ ...values, [title === '상세코드' ? 'codePage' : 'page']: page + 1 }, path)}>다음</a>}
   </nav>;
 }
-function CommonCodes({ model: m, error, busy }: { model: CommonModel; error?: string | null; busy?: boolean }) {
+function CommonCodes({ model: m, error, busy, publicDemo }: { model: CommonModel; error?: string | null; busy?: boolean; publicDemo: boolean }) {
   const context = { q: m.q, page: m.page, groupId: m.groupId, codeQ: m.codeQ, codePage: m.codePage };
   const selected = m.selectedGroup ?? m.groups.find(group => group.id === m.groupId) ?? null;
   return <section className="t-code-management">
@@ -314,7 +314,7 @@ function CommonCodes({ model: m, error, busy }: { model: CommonModel; error?: st
         <label htmlFor="common-code-q">상세코드 검색</label><input id="common-code-q" className="t-input" name="codeQ" type="search" maxLength={120} defaultValue={m.codeQ} placeholder="코드 또는 이름" /><div className="wl-querybar-actions"><button className="t-btn wl-query-submit" type="submit">조회</button></div>
       </form>
       {selected?.active === false && <p className="notice">비활성 그룹입니다. 상세코드와 과거 참조는 보존됩니다.</p>}
-      <CodeSheet title="상세코드" heading={selected ? `상세코드 · ${selected.name}` : '상세코드'} action="/admin/common-codes/bulk" model={m.codeSheet} fields={commonFields} context={context} group={selected} error={m.codeSheet.errors.length ? error : undefined} busy={busy}
+      <CodeSheet title="상세코드" heading={selected ? `상세코드 · ${selected.name}` : '상세코드'} action="/admin/common-codes/bulk" model={m.codeSheet} fields={commonFields} context={context} group={selected} readOnly={publicDemo && selected?.code === 'APPOINTMENT_TYPE'} error={m.codeSheet.errors.length ? error : undefined} busy={busy}
         pagination={<Pagination title="상세코드" page={m.codePage} hasNext={m.codeHasNext} values={context} />} />
     </section>
     {error && !m.groupSheet.errors.length && !m.codeSheet.errors.length && <p className="notice error" role="alert" tabIndex={-1} data-error-focus="true">{error}</p>}
@@ -388,7 +388,7 @@ function Jobs({ model: m, error, busy }: { model: JobModel; error?: string | nul
   </section>;
 }
 export function CodePages({ page, data, busy }: PageProps) {
-  if (page === 'org/common-codes') return <CommonCodes model={data.commonCodes as CommonModel} error={data.error as string | undefined} busy={busy} />;
+  if (page === 'org/common-codes') return <CommonCodes publicDemo={data.workspacePublicDemo === true} model={data.commonCodes as CommonModel} error={data.error as string | undefined} busy={busy} />;
   if (page === 'org/attendance-types') return <AttendanceTypes model={data.attendanceTypes as TypeModel} error={data.error as string | undefined} busy={busy} />;
   if (page === 'org/jobs') return <Jobs model={data.jobs as JobModel} error={data.error as string | undefined} busy={busy} />;
   return null;

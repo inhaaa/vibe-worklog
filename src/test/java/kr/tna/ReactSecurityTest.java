@@ -16,6 +16,7 @@ import kr.tna.common.config.WorkspaceWebConfiguration;
 import kr.tna.common.web.DemoController;
 import kr.tna.common.web.ReactPageViewResolver;
 import kr.tna.org.EmployeeOverview;
+import kr.tna.org.OrgCommands;
 import kr.tna.workspace.WorkspaceController;
 import kr.tna.workspace.WorkspaceAnniversaries;
 import kr.tna.workspace.WorkspaceData.DayView;
@@ -23,6 +24,9 @@ import kr.tna.workspace.WorkspaceData.HomeView;
 import kr.tna.workspace.WorkspaceQueries;
 import kr.tna.workspace.WorkspaceTeamAttendance;
 import kr.tna.worktime.CheckoutFollowUpService;
+import kr.tna.worktime.SelectiveSettlementReturn;
+import kr.tna.worktime.WorktimeController;
+import kr.tna.worktime.WorktimeService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.TestConfiguration;
@@ -43,7 +47,7 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-@WebMvcTest({DemoController.class, WorkspaceController.class})
+@WebMvcTest({DemoController.class, WorkspaceController.class, WorktimeController.class})
 @Import({SecurityConfiguration.class, ReactPageViewResolver.class, ReactSecurityTest.Time.class})
 class ReactSecurityTest {
     @Autowired MockMvc mvc;
@@ -55,6 +59,31 @@ class ReactSecurityTest {
     @MockitoBean WorkspaceTeamAttendance teamAttendance;
     @MockitoBean WorkspaceAnniversaries anniversaries;
     @MockitoBean CheckoutFollowUpService followUps;
+    @MockitoBean OrgCommands orgCommands;
+    @MockitoBean SelectiveSettlementReturn settlementReturn;
+    @MockitoBean WorktimeService worktime;
+
+    @Test
+    void companyAggregationEntryAndExistingIndividualDetailRemainSeparate() throws Exception {
+        var principal = new TnaPrincipal(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), 1,
+                Set.of("EMPLOYEE", "ATTENDANCE_ADMIN"), Instant.now());
+        when(auth.isCurrent(principal)).thenReturn(true);
+        when(orgCommands.today()).thenReturn(LocalDate.of(2026, 12, 3));
+        var token = UsernamePasswordAuthenticationToken.authenticated(principal, null, List.of(
+                new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_ATTENDANCE_ADMIN")));
+        mvc.perform(get("/admin/attendance").param("month", "2026-11")
+                        .with(authentication(token)).accept(ReactPageViewResolver.MEDIA_TYPE))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.page").value("worktime/monthly-aggregation"))
+                .andExpect(jsonPath("$.data.monthlyAttendance.month").value("2026-11"))
+                .andExpect(jsonPath("$.data.monthlyAttendance.latestMonth").value("2026-12"))
+                .andExpect(jsonPath("$.data.monthlyAttendance.canExecute").value(true));
+        mvc.perform(get("/admin/attendance").param("view", "detail").param("month", "2026-11")
+                        .with(authentication(token)).accept(ReactPageViewResolver.MEDIA_TYPE))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.page").value("worktime/month"));
+        mvc.perform(get("/admin/attendance").param("employeeId", principal.employeeId().toString())
+                        .with(authentication(token)).accept(ReactPageViewResolver.MEDIA_TYPE))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.page").value("worktime/month"));
+    }
 
     @Test
     void homeAllowsOnlyAuthenticatedGetAndUsesTheCurrentPrincipal() throws Exception {
@@ -188,9 +217,17 @@ class ReactSecurityTest {
     void csrfAndRoleDenialsAndUnknownPathsRemainForbiddenJson() throws Exception {
         mvc.perform(post("/logout").with(user("employee")).header("Accept", ReactPageViewResolver.MEDIA_TYPE))
                 .andExpect(status().isForbidden()).andExpect(jsonPath("$.data.status").value(403));
-        for (String path : new String[]{"/admin/employees", "/operator/tenants", "/unlisted", "/actuator/env"}) {
+        for (String path : new String[]{"/admin/employees", "/admin/attendance/daily", "/operator/tenants", "/unlisted", "/actuator/env"}) {
             mvc.perform(get(path).with(user("employee").roles("EMPLOYEE")).header("Accept", ReactPageViewResolver.MEDIA_TYPE))
                     .andExpect(status().isForbidden()).andExpect(jsonPath("$.data.status").value(403));
+        }
+        for (String path : new String[]{"/admin/attendance/monthly", "/admin/attendance/monthly/preview"}) {
+            mvc.perform(post(path).with(user("employee").roles("EMPLOYEE")).with(csrf())
+                            .accept(ReactPageViewResolver.MEDIA_TYPE))
+                    .andExpect(status().isForbidden());
+            mvc.perform(post(path).with(user("admin").roles("ATTENDANCE_ADMIN"))
+                            .accept(ReactPageViewResolver.MEDIA_TYPE))
+                    .andExpect(status().isForbidden());
         }
     }
 

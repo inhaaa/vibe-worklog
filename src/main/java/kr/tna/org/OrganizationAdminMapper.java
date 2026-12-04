@@ -80,6 +80,7 @@ public interface OrganizationAdminMapper {
     @Select("""
             SELECT EXISTS (SELECT 1 FROM tna.employee_assignment
                            WHERE tenant_id = #{tenantId} AND organization_id = #{id}
+                             AND valid_to IS DISTINCT FROM valid_from
                              AND (valid_to IS NULL OR valid_to > #{today}))
             """)
     boolean hasCurrentOrFutureAssignments(@Param("tenantId") UUID tenantId, @Param("id") UUID id,

@@ -1,0 +1,81 @@
+.wl-monthly-attendance { min-width: 0; container-type: inline-size; }
+.wl-monthly-layout { display: grid; align-items: start; gap: 20px; max-width: 1060px; }
+.wl-monthly-workflow { display: grid; gap: 16px; min-width: 0; }
+
+.wl-monthly-panel {
+  min-width: 0;
+  padding: clamp(12px, 2cqi, 24px);
+  border: 1px solid var(--g200);
+  border-radius: var(--r-modal);
+  background: var(--g0);
+}
+.wl-monthly-panel .wl-form-table { margin: 0; border-top: 0; }
+.wl-monthly-panel .wl-form-label { background: transparent; padding-inline: 0; }
+.wl-monthly-panel .wl-form-row { grid-template-columns: minmax(72px, 104px) minmax(0, 1fr); }
+.wl-monthly-panel .wl-form-value { padding-inline: 4px 0; }
+.wl-monthly-panel .wl-form-value input[type="radio"] { accent-color: var(--info); }
+.wl-monthly-panel .wl-form-actions { margin-top: 16px; }
+.wl-monthly-panel h2, .wl-monthly-links h2 { margin: 0 0 8px; font-size: 15px; }
+.wl-monthly-review { border-inline-start: 3px solid var(--info); }
+.wl-monthly-result { border-inline-start: 3px solid var(--ok); }
+
+.wl-monthly-state { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; color: var(--g700); }
+.wl-monthly-state::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.wl-monthly-state[data-state="OPEN"] { color: var(--warn); }
+.wl-monthly-state[data-state="CLOSED"] { color: var(--ok); }
+.wl-monthly-state[data-state="FAILED"] { color: var(--danger); }
+
+.wl-monthly-attendance .wl-monthly-preview:not(:disabled) { color: var(--link); border-color: var(--link); background: var(--g0); }
+.wl-monthly-attendance .wl-monthly-preview:hover:not(:disabled) { background: var(--info-bg); }
+.wl-monthly-attendance .wl-monthly-execute:not(:disabled) { color: var(--g0); border-color: var(--info); background: var(--info); }
+.wl-monthly-attendance .wl-monthly-execute:hover:not(:disabled) { filter: brightness(.88); }
+.wl-monthly-retry {
+  min-height: var(--h-ctl);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--link);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.wl-monthly-links { min-width: 0; padding: 16px; background: var(--g50); border-radius: var(--r-modal); }
+.wl-monthly-links ul { margin: 0; padding: 0; list-style: none; }
+.wl-monthly-links li + li { border-top: 1px solid var(--g200); }
+.wl-monthly-links a {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 44px;
+  padding: 0 4px;
+  color: var(--link);
+  font-weight: 600;
+  text-decoration: none;
+}
+.wl-monthly-links a::after {
+  content: '';
+  flex: none;
+  width: 6px;
+  height: 6px;
+  margin-right: 4px;
+  border-right: 1.5px solid currentColor;
+  border-top: 1.5px solid currentColor;
+  transform: rotate(45deg);
+}
+.wl-monthly-links a:hover { text-decoration: underline; text-underline-offset: 3px; }
+.wl-monthly-attendance :is(.t-btn, .wl-monthly-retry, .wl-monthly-links a):focus-visible {
+  outline: 2px solid var(--link);
+  outline-offset: 2px;
+}
+
+@container (min-width: 760px) {
+  .wl-monthly-layout { grid-template-columns: minmax(0, 1fr) minmax(220px, 28%); }
+}
+@container (max-width: 440px) {
+  .wl-monthly-panel .wl-form-row { grid-template-columns: 1fr; }
+  .wl-monthly-panel .wl-form-label { padding-bottom: 0; }
+  .wl-monthly-panel .wl-form-value { padding-inline: 0; }
+  .wl-monthly-panel :is(.t-btn, .checkbox-label) { min-height: 44px; }
+}
