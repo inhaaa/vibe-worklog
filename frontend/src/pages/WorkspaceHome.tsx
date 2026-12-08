@@ -344,16 +344,16 @@ function HomeDashboard({ home, clock, storageKey, busy, followUps, team, birthda
 
   return <div className="t-work-home">
     <div className="t-work-home-desk">
-      <header className="t-work-home-welcome">
+      <header className="t-work-home-welcome" data-enter="">
         <div className="t-work-home-intro">
           <p className="t-work-home-date"><Icon name="calendar" /><time dateTime={date}>{dateLabel.format(seoulDay(date))}</time></p>
           <h1>{home.employee.employeeName}님, 안녕하세요</h1>
         </div>
         <div className="t-work-home-controls">
           {!showAttendance && shortcuts}
-          <button type="button" className="t-btn t-work-home-settings-trigger" aria-label="위젯 설정" aria-haspopup="dialog" title="위젯 설정" disabled={busy}
+          <button type="button" className="t-btn t-work-home-settings-trigger" aria-haspopup="dialog" disabled={busy}
             onClick={event => { event.currentTarget.focus({ preventScroll: true }); setDraft(activeWidgets); }}>
-            <Icon name="settings" />
+            <Icon name="settings" />위젯 설정
           </button>
         </div>
       </header>
@@ -379,7 +379,7 @@ function HomeDashboard({ home, clock, storageKey, busy, followUps, team, birthda
       </Modal>}
       {activeWidgets.length === 0 && <section className="t-work-home-panel t-work-home-no-widgets" aria-label="빈 위젯 영역">
         <p><strong>표시 중인 위젯이 없습니다.</strong></p>
-        <p>톱니바퀴를 눌러 홈에 표시할 항목을 골라보세요.</p>
+        <p>위젯 설정에서 홈에 표시할 항목을 선택하세요.</p>
       </section>}
 
       {displayedMetrics.length > 0 && <dl className="t-work-home-metrics" aria-label="내 근태 요약">
