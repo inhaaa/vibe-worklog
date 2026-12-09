@@ -244,7 +244,7 @@ describe('업무 홈', () => {
 
   it('저장한 위젯만 표시하고 다시 열었을 때도 계정별로 구성을 복원한다', () => {
     const view = render(homePage('scope-1'));
-    expect(widgetSettings().textContent).toBe('');
+    expect(widgetSettings().textContent).toBe('위젯 설정');
     expect(widgetSettings().getAttribute('aria-haspopup')).toBe('dialog');
     expect(screen.queryByRole('checkbox')).toBeNull();
     const settings = editWidgets();
