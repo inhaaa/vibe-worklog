@@ -92,12 +92,12 @@ export function AnnualMonthlyBulk({ csrf, publicDemo }: { csrf: CsrfToken; publi
       <ul className="annual-review-counts"><li>개근 {preview.fullCount}건</li><li>미개근 {preview.notFullCount}건</li>
         {preview.reviewCount > 0 && <li>확인 필요 {preview.reviewCount}건</li>}</ul>
       {preview.rows.length ? <AnnualLeaveTable label="월 연차 자동 판정"
-        columns={['사원', '입사일', '근무월', '산정기간', '소정', '결근', '판정 불가', '자동 판정']}
+        columns={['사번', '이름', '입사일', '근무월', '시작일', '종료일', '소정', '결근', '판정 불가', '자동 판정', '근거']}
         rows={preview.rows.map(row => ({ id: row.employeeId + row.period.monthNumber, cells: [
-          <><strong>{row.employeeName}</strong><small>{row.employeeNo}</small></>, fmtDate(row.joinedOn), row.period.monthNumber + '개월차',
-          `${fmtDate(row.period.periodStart)} ~ ${fmtDate(row.period.periodEnd)}`, row.period.scheduledDays + '일',
+          row.employeeNo, <strong>{row.employeeName}</strong>, fmtDate(row.joinedOn), row.period.monthNumber + '개월차',
+          fmtDate(row.period.periodStart), fmtDate(row.period.periodEnd), row.period.scheduledDays + '일',
           (row.period.absenceDays ?? 0) + '일', row.period.unresolvedDays + '일',
-          <><strong>{decisionNames[row.decision]}</strong><small>{row.finding}</small></>,
+          <strong>{decisionNames[row.decision]}</strong>, row.finding,
         ] }))} /> : <p>판정할 월 연차가 없습니다.</p>}
       {preview.canPost && !publicDemo && <form className="wl-form" aria-labelledby="monthly-bulk-title" onSubmit={event => {
         event.preventDefault();

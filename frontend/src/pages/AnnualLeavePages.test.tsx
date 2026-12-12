@@ -102,9 +102,10 @@ it('전기 잔여·이월·소멸·부여와 새 묶음 합계를 대조한 뒤 
   const headers = within(table).getAllByRole('columnheader').map(header => header.textContent);
   const cells = within(within(table).getAllByRole('row')[1]).getAllByRole('cell');
   expect(cells.map(cell => cell.getAttribute('data-label'))).toEqual(headers);
-  expect(cells.map(cell => cell.textContent)).toEqual([expect.stringContaining('김가람'), '2023-01-01', '3년차', '100%', '부여 대상',
+  expect(cells.map(cell => cell.textContent)).toEqual(['E101', '김가람', '2023-01-01', '3년차', '100%', '부여 대상', '—',
     '4.5일', '3일', '1.5일', '16일', '19일']);
-  expect(within(within(table).getAllByRole('row')[3]).getAllByRole('cell')[4].textContent).toContain('확인 필요출근율 76.4%');
+  expect(within(within(table).getAllByRole('row')[3]).getAllByRole('cell')[5].textContent).toContain('확인 필요');
+  expect(within(within(table).getAllByRole('row')[3]).getAllByRole('cell')[6].textContent).toContain('출근율 76.4%');
   expect(screen.getByText('확인 필요 1명')).toBeTruthy();
   expect(screen.getByText('이미 반영 1명')).toBeTruthy();
   expect(screen.getByText('기초 등록으로 제외 2명')).toBeTruthy();
@@ -273,11 +274,13 @@ it('직원의 오늘 사용 가능 연차와 연도별 변동의 일수, 기준 
     ['OPENING', '기초 등록', 4.5], ['ADJUSTMENT', '잔여 조정', -0.5], ['CARRY_OUT', '다음 연도로 이월', -3],
     ['EXPIRE', '연차 소멸', -1.5], ['GRANT', '연차 부여', 12], ['CARRY_IN', '전년도에서 이월', 3],
     ['USE', '휴가 사용', -0.5], ['RESTORE', '취소 복원', 0.5],
+    ['MONTHLY_ACCRUAL', '월별 연차 발생', 0],
   ] as const;
   const ledger: PersonalLedger = { year: 2026, today: '2026-01-05', availableDays: 15, basis: 'FISCAL', periodStart: '2026-01-01', periodEnd: '2026-12-31',
     entries: movements.map(([entryKind,, signedQuantityDays], i) => ({ id: 'row-' + i, bucketId: 'balance-' + i,
       employeeNo: 'E101', entitlementYear: i === 0 ? null : i < 4 ? 2025 : 2026, entryKind, signedQuantityDays,
-      effectiveOn: '2026-01-05', leaveDate: i >= 6 ? '2026-02-02' : null, sourceReference: null, reason: '합성 사유 ' + i })) };
+      effectiveOn: '2026-01-05', leaveDate: i === 6 || i === 7 ? '2026-02-02' : null, sourceReference: '합성 근거 ' + i,
+      monthlyDecision: entryKind === 'MONTHLY_ACCRUAL' ? 'NOT_FULL' : null, reason: '합성 사유 ' + i })) };
   render(<WorkflowPages page="request/personal-ledger" data={{ ledger }} csrf={csrf} reload={vi.fn()} />);
   expect(screen.getByRole('heading', { name: '내 연차 내역' })).toBeTruthy();
   expect(screen.getByRole('region', { name: '오늘 사용 가능 연차' }).textContent).toContain('15일');
@@ -292,6 +295,8 @@ it('직원의 오늘 사용 가능 연차와 연도별 변동의 일수, 기준 
   const table = screen.getByRole('table', { name: '연차 변동 이력' });
   const headers = within(table).getAllByRole('columnheader').map(header => header.textContent);
   expect(headers).toContain('연차 기준 연도');
+  expect(headers).toEqual(expect.arrayContaining(['개근 판단', '근거', '사유']));
+  expect(headers).not.toContain('근거·사유');
   expect(headers).toContain('반영일');
   const rows = within(table).getAllByRole('row').slice(1);
   expect(rows).toHaveLength(movements.length);
@@ -305,6 +310,8 @@ it('직원의 오늘 사용 가능 연차와 연도별 변동의 일수, 기준 
   expect(within(rows[3]).getByText('2025년')).toBeTruthy();
   expect(within(rows[7]).getByText('2026-02-02')).toBeTruthy();
   expect(within(rows[7]).getByText('합성 사유 7')).toBeTruthy();
+  expect(rows[8].querySelector('[data-label="근거"]')?.textContent).toBe('합성 근거 8');
+  expect(rows[8].querySelector('[data-label="개근 판단"]')?.textContent).toBe('미개근');
 });
 
 it('입사일 기준을 고르면 회계 시작월 없이 저장하고 기준 변경 금지 안내를 보여준다', async () => {

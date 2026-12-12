@@ -52,7 +52,7 @@ public final class AnnualRequestController {
     }
     @GetMapping("/me/requests/apply")
     ModelAndView apply(@AuthenticationPrincipal TnaPrincipal actor,@RequestParam(required=false) Integer year,
-            @RequestParam(defaultValue="") String kind,@RequestParam(defaultValue="0") int page,
+            @RequestParam(defaultValue="LEAVE_DAY") String kind,@RequestParam(defaultValue="0") int page,
             @RequestParam(required=false) @DateTimeFormat(iso=DateTimeFormat.ISO.DATE) LocalDate date,HttpServletRequest request){
         parameters(request,Set.of("year","kind","page","date"));
         Draft draft=null;
@@ -74,7 +74,7 @@ public final class AnnualRequestController {
             @RequestParam(defaultValue="LEAVE_DAY") String kind,@RequestParam(required=false) @DateTimeFormat(iso=DateTimeFormat.ISO.DATE) LocalDate date,
             @RequestParam(required=false) UUID predecessorRequestId,HttpServletRequest request){
         parameters(request,union(CONTEXT,Set.of("kind","date","predecessorRequestId")));
-        if(request.getParameter("kind")==null&&date==null&&predecessorRequestId==null)return apply(actor,year,"",page,null);
+        if(request.getParameter("kind")==null&&date==null&&predecessorRequestId==null)return apply(actor,year,kind,page,null);
         var draft=new Draft(mode,kind,date,predecessorRequestId,null,null,false,false);service.validateNewContext(draft);
         return withCalendarSource(model(service.view(actor,new Filter(year,typeId,status,page,authoredPage),draft,null)),request);
     }

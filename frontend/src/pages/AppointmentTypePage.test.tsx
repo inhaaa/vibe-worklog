@@ -28,8 +28,9 @@ it('발령구분을 행에, 항목을 열에 두고 고정 및 미적용 항목�
   expect(region.tabIndex).toBe(0);
   const table = within(within(region).getByRole('table', { name: '발령구분별 입력 항목' }));
   expect(table.getAllByRole('rowheader').map(header => header.textContent)).toEqual(['입사', '전보', '직무변경']);
-  expect(table.getAllByRole('columnheader').filter(header => header.getAttribute('scope') === 'colgroup').map(header => header.textContent))
-    .toEqual(['조직', '근무 기준', '직급', '직책', '직무']);
+  expect(table.getAllByRole('columnheader').map(header => header.textContent)).toEqual([
+    '발령구분', ...['조직', '근무 기준', '직급', '직책', '직무'].flatMap(label => [label + ' 사용', label + ' 필수']),
+  ]);
   expect(table.queryByRole('columnheader', { name: '이름' })).toBeNull();
   const hireRow = within(table.getByRole('rowheader', { name: '입사' }).closest('tr')!);
   expect(hireRow.getByRole('checkbox', { name: '입사 직급 사용' })).toHaveProperty('disabled', false);

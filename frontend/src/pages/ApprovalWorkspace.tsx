@@ -1,14 +1,39 @@
-import type { ListModel } from './WorkflowTypes';
+import type { ReactNode } from 'react';
+import { sheetColumn, WorklogSheet } from '../components/WorklogSheet';
+import type { ListModel, RequestView } from './WorkflowTypes';
 import { requestKindName } from './leavePart';
 import { requestStatus } from './requestStatus';
 import { fmtDate } from '../ui';
 import './ApprovalWorkspace.css';
 
-const label = (value: string, names: Record<string, string>) =>
-  Object.hasOwn(names, value) ? names[value] : value;
-const effectName = (value: string) => label(value, {
-  NONE: '효력 없음', EFFECTIVE: '유효', CANCELED: '효력 취소', SUPERSEDED: '후속 정정으로 대체',
-});
+export function RequestRows({ requests, completed, pagination }: {
+  requests: RequestView[];
+  completed?: boolean;
+  pagination?: ReactNode;
+}) {
+  const approvals = completed !== undefined;
+  const kind = (r: RequestView) => requestKindName(r.kind, r.leavePart, r.companyLeaveName, r.outsideWorkKind);
+  return <WorklogSheet<RequestView> label={approvals ? '결재 신청 목록' : '근태 신청 목록'}
+    rows={requests} getRowId={r => r.id} pagination={pagination} emptyMessage="신청이 없습니다."
+    columns={[
+      { field: 'targetEmployeeName', headerName: '대상', minWidth: 116 },
+      sheetColumn<RequestView>({ field: 'kind', headerName: '종류', minWidth: 170, valueGetter: ({data}) => data && kind(data) },
+        r => approvals ? kind(r) : <a href={`/requests/${r.id}`}>{kind(r)}</a>),
+      ...(approvals ? [sheetColumn<RequestView>({ colId: 'detail', headerName: '상세', minWidth: 100, sortable: false, filter: false },
+        r => <a href={`/requests/${r.id}`}>{completed ? '상세 보기' : '신청 검토'}</a>)] : []),
+      { field: 'fromDate', headerName: '시작일', minWidth: 126, valueFormatter: ({value}) => fmtDate(value) },
+      { field: 'toDate', headerName: '종료일', minWidth: 126, valueFormatter: ({value}) => fmtDate(value) },
+      ...(approvals ? [sheetColumn<RequestView>({ field: 'quantityDays', headerName: '일수', minWidth: 84 },
+        r => (r.kind === 'LEAVE_DAY' || r.kind === 'CANCEL_LEAVE') && r.quantityDays != null ? `${r.quantityDays}일` : '—')] : []),
+      sheetColumn<RequestView>({ colId: 'state', headerName: '상태', minWidth: 164, valueGetter: ({data}) => data && requestStatus(data).label },
+        r => { const status = requestStatus(r); return <span className="t-approval-status" data-status={status.code}>{status.label}</span>; }),
+      { colId: 'step', headerName: '결재 단계', minWidth: 110, valueGetter: ({data}) =>
+        data?.status === 'PENDING' && data.totalSteps ? `${data.currentStep}/${data.totalSteps}단계` : '—' },
+      { field: 'approverName', headerName: '승인자', minWidth: 116, valueFormatter: ({value}) => value || '미지정' },
+      { field: 'formName', headerName: '신청서', minWidth: 144, hide: !requests.some(r => r.formName) },
+      { field: 'reason', headerName: '사유', minWidth: 210, flex: 1, hide: !approvals, tooltipField: 'reason' },
+    ]}/>;
+}
 
 function ApprovalIcon() {
   return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><path d="M8 5H6a2 2 0 0 0-2 2v13h16V7a2 2 0 0 0-2-2h-2M8 3h8v4H8zM8 13l3 3 5-5" strokeLinecap="round" strokeLinejoin="round" /></svg>;
@@ -39,24 +64,7 @@ export function ApprovalWorkspace({ model: m }: { model: ListModel }) {
         <span className="t-approval-icon"><ApprovalIcon /></span>
         <h2>{m.completed ? '아직 처리한 결재가 없습니다.' : '현재 결재할 신청이 없습니다.'}</h2>
         <p>{m.completed ? '승인·반려한 신청은 이곳에서 다시 확인할 수 있어요.' : '새로 지정된 신청이 들어오면 이곳에서 확인할 수 있어요.'}</p>
-      </section> : <ul className="t-approval-list" aria-label="결재 신청 목록">
-        {m.requests.map((r) => {
-          const status = requestStatus({ status: r.status });
-          return <li key={r.id} className="t-approval-card">
-            <div className="t-approval-card-top"><span className="t-approval-kind">{requestKindName(r.kind, r.leavePart, r.companyLeaveName, r.outsideWorkKind)}</span><span className="t-approval-status" data-status={status.code}>{status.label}</span></div>
-            <div className="t-approval-person"><span className="t-approval-avatar" aria-hidden="true">{r.targetEmployeeName.slice(0,1)}</span><div><h2>{r.targetEmployeeName}</h2><p>신청 대상</p></div></div>
-            <dl className="t-approval-facts">
-              {r.formCode && <div><dt>신청서</dt><dd>{r.formName} ({r.formCode})</dd></div>}
-              {r.totalSteps && r.status === 'PENDING' && <div><dt>결재 진행</dt><dd>{r.currentStep}/{r.totalSteps}단계 결재 중{m.completed && ' · 내 단계 승인 완료'}</dd></div>}
-              <div><dt>대상 기간</dt><dd>{fmtDate(r.fromDate)} <span aria-hidden="true">~</span> {fmtDate(r.toDate)}</dd></div>
-              {(r.kind === 'LEAVE_DAY' || r.kind === 'CANCEL_LEAVE') && r.quantityDays != null && <div><dt>신청 일수</dt><dd className="t-approval-quantity">{r.quantityDays}일</dd></div>}
-            </dl>
-            <p className="t-approval-reason">{r.reason}</p>
-            <div className="t-approval-meta"><span>현재 결재 담당 <strong>{r.approverName || '미지정'}</strong></span><span>현재 효력 <strong>{effectName(r.effectStatus)}</strong></span></div>
-            <a className={`t-approval-btn${m.completed ? '' : ' primary'}`} href={`/requests/${r.id}`}>{m.completed ? '상세 보기' : '신청 검토'}</a>
-          </li>;
-        })}
-      </ul>}
+      </section> : <RequestRows requests={m.requests} completed={m.completed} />}
       {m.page !== undefined && <nav className="t-approval-pagination" aria-label="결재 페이지">
         <span>{m.page + 1}페이지</span><div>{m.page > 0 && <a className="t-approval-btn" href={`${base}?page=${m.page - 1}`}>이전</a>}{m.hasNext && <a className="t-approval-btn" href={`${base}?page=${m.page + 1}`}>다음</a>}</div>
       </nav>}

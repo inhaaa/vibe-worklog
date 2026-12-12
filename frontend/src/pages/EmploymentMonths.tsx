@@ -95,16 +95,16 @@ export function MonthlyReviews({ monthly, readOnly, posting, refresh }: {
         && <p className="notice">입사일·마지막 재직일과 기존 월별 판정을 확인해 주세요.</p>}
       {sources.length > 0 && <p className="hint">기초·선부여에 포함한 개근 월은 ‘개근 · 기존 원장에 포함’을 선택하세요.
         연결 기준 일수에는 순감액 조정을 반영하며, 이미 사용한 휴가도 연결할 수 있습니다.</p>}
-      <AnnualLeaveTable label="월별 발생 근거" columns={['개월차', '산정 기간', '발생 기준일', '근태 근거', '판단·근거', '원장 반영', '검토']}
+      <AnnualLeaveTable label="월별 발생 근거" columns={['개월차', '시작일', '종료일', '발생 기준일', '소정근로', '확인 출근', '승인 휴가', '미확정', '판단', '근거', '연결 원장', '원장 반영', '검토']}
         rows={monthly.periods.map(period => ({ id: period.accrualOn, cells: [
           <strong>{period.monthNumber}개월차</strong>,
-          <>{fmtDate(period.periodStart)} ~ {fmtDate(period.periodEnd)}</>, fmtDate(period.accrualOn),
-          <div className="employment-counts"><span>소정근로 {period.scheduledDays}일</span><span>확인 출근 {period.attendedDays}일</span>
-            <span>승인 휴가 {period.leaveDays}일</span><span>미확정 {period.unresolvedDays}일</span></div>,
-          <>{period.decision ? decisionNames[period.decision] : '판단 대기'}{period.reason && <small>{period.reason}</small>}
-            {period.decision === 'INCLUDED' && period.includedBucketId && <small><a href={'/admin/leave-balances/buckets/' + encodeURIComponent(period.includedBucketId)}>
-              {sources.find(item => item.bucketId === period.includedBucketId)?.sourceReference ?? '기존 부여 원장'}</a></small>}</>,
-          period.decision === 'INCLUDED' ? '개근 1일 · 추가 0일' : period.decision && period.grantedDays != null ? period.grantedDays + '일' : '미확정',
+          fmtDate(period.periodStart), fmtDate(period.periodEnd), fmtDate(period.accrualOn),
+          period.scheduledDays + '일', period.attendedDays + '일', period.leaveDays + '일', period.unresolvedDays + '일',
+          period.decision ? decisionNames[period.decision] : '판단 대기',
+          period.reason || '—',
+          period.decision === 'INCLUDED' && period.includedBucketId ? <a href={'/admin/leave-balances/buckets/' + encodeURIComponent(period.includedBucketId)}>
+              {sources.find(item => item.bucketId === period.includedBucketId)?.sourceReference ?? '기존 부여 원장'}</a> : '—',
+          period.decision === 'INCLUDED' ? '추가 0일' : period.decision && period.grantedDays != null ? period.grantedDays + '일' : '미확정',
           period.decision ? '확정' : canEdit && period.token
             ? <button type="button" className="t-btn" aria-label={period.monthNumber + '개월차 검토'} disabled={posting.locked}
                 aria-expanded={selected === period.monthNumber} onClick={() => { posting.clearError(); setSelected(period.monthNumber); }}>검토</button>

@@ -393,7 +393,8 @@ describe('개인 홈과 일정', () => {
     expect(await view.findByRole('grid', { name: '최근 내 신청' })).toBeTruthy();
     expect((await view.findByRole('link', { name: '종일 연차' })).getAttribute('href')).toBe('/requests/request-1');
     const row = view.container.querySelector('[row-id="request-1"]')!;
-    expect(row.textContent).toContain('2026-10-26 ~ 2026-10-27');
+    expect(row.querySelector('[col-id="fromDate"]')?.textContent).toBe('2026-10-26');
+    expect(row.querySelector('[col-id="toDate"]')?.textContent).toBe('2026-10-27');
     expect(row.textContent).toContain('대기');
   });
 });

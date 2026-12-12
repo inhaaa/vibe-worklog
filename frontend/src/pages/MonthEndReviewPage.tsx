@@ -95,9 +95,10 @@ function EmployeeDay({ row, rowNumber, returnTo, canRequest, csrf, reload, activ
       <td className="month-review-reasons">{reasons.map((reason, index) => (
         <Fragment key={reason}>{index > 0 && ' · '}<span>{reason}</span></Fragment>
       ))}
-        {followUp && <>{reasons.length > 0 && ' · '}
-          <strong>{followUpState}</strong>{' · '}{followUp.reason}</>}
+        {reasons.length === 0 && '–'}
       </td>
+      <td>{followUpState ? <strong>{followUpState}</strong> : '–'}</td>
+      <td className="month-review-reasons">{followUp?.reason || '–'}</td>
       <td className="month-review-action-cell"><a className="month-review-icon" href={'/admin/attendance?' + worktime}
         aria-label="근태 집계" title="근태 집계" aria-haspopup="dialog"><span aria-hidden="true">📊</span></a></td>
       <td className="month-review-action-cell">{row.resultId ? <a className="month-review-icon"
@@ -109,7 +110,7 @@ function EmployeeDay({ row, rowNumber, returnTo, canRequest, csrf, reload, activ
       {canRequest && <td className="month-review-action-cell">{eligible ? <button className="t-btn" type="button" ref={trigger}
         aria-expanded={active === key} disabled={active !== null || followUpLocked} onClick={() => setActive(key)}>보완 요청</button> : '–'}</td>}
     </tr>
-    {eligible && active === key && <tr className="month-review-extra"><td colSpan={11}>
+    {eligible && active === key && <tr className="month-review-extra"><td colSpan={13}>
       <CheckoutFollowUpForm employee={row} csrf={csrf} reload={reload}
         close={() => { setActive(null); requestAnimationFrame(() => trigger.current?.focus()); }} />
     </td></tr>}
@@ -248,6 +249,7 @@ export function MonthEndReviewPage({ model, canRequest, csrf, reload }: {
               <th className="month-review-date" scope="col">근무일</th>
               <th className="month-review-employee-no" scope="col">사번</th><th scope="col">이름</th>
               <th scope="col">당시 소속</th><th scope="col">확인 사유</th>
+              <th scope="col">보완 상태</th><th scope="col">보완 사유</th>
               <th className="month-review-action-cell" scope="col">근태 집계</th>
               <th className="month-review-action-cell" scope="col">계산 근거</th>
               <th className="month-review-action-cell" scope="col">정정 상세</th>

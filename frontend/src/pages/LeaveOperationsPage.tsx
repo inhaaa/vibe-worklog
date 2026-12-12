@@ -2,7 +2,7 @@ import { ErrorNotice, Field, Form, SelectField, fmtDateTime } from '../ui';
 import { leavePartNames, type LeavePart } from './leavePart';
 import { requestStatus } from './requestStatus';
 import { PageHeader } from '../components/PageHeader';
-import { SectionHeader } from '../components/SectionHeader';
+import { sheetColumn, WorklogSheet } from '../components/WorklogSheet';
 import './LeaveOperationsPage.css';
 
 const path = '/admin/requests';
@@ -51,8 +51,8 @@ export interface LeaveOperations {
 }
 
 function listHref(model: LeaveOperations, status = model.status, page = model.page) {
-  const query = new URLSearchParams({ scope: 'LEAVE', status, page: String(page) });
-  for (const key of ['leaveTypeCode', 'requestKind', 'from', 'to', 'organizationId', 'q'] as const) {
+  const query = new URLSearchParams({ scope: 'LEAVE', status, page: String(page), from: model.from ?? '', to: model.to ?? '' });
+  for (const key of ['leaveTypeCode', 'requestKind', 'organizationId', 'q'] as const) {
     const value = model[key];
     if (value) query.set(key, value);
   }
@@ -63,37 +63,31 @@ function requestHref(id: string, returnTo: string) {
   return `/requests/${encodeURIComponent(id)}?${new URLSearchParams({ returnTo })}`;
 }
 
-function LeaveOperationRow({ row, returnTo }: { row: LeaveRow; returnTo: string }) {
-  const status = requestStatus(row);
-  const processed = row.status === 'APPROVED' || row.status === 'REJECTED';
-  const effective = row.requestKind === 'LEAVE_DAY' && row.effectStatus === 'EFFECTIVE';
-  return <li>
-    <details data-request-id={row.id} className="leave-operations-row">
-      <summary className="leave-operations-grid">
-        <strong className="leave-operations-employee">{row.employeeNo} · {row.employeeName}</strong>
-        <span className="leave-operations-secondary" data-label="현재 소속">{row.organizationName ?? '소속 미등록'}</span>
-        <span className="leave-operations-type">{row.leaveTypeName}<small>{row.leavePart && row.leavePart !== 'FULL' && `${leavePartNames[row.leavePart]} · `}{row.requestKind === 'CANCEL_LEAVE' ? '취소 신청' : '휴가 신청'}</small></span>
-        <span className="leave-operations-period">{row.from}{row.from !== row.to && ` ~ ${row.to}`}<small>{row.quantityDays}일</small></span>
-        <span className="leave-operations-status">
-          <strong>{status.label}</strong>
-          {effective && <small className="leave-operations-effect">유효</small>}
-        </span>
-        <span className="leave-operations-secondary" data-label={processed ? '처리자' : '결재자'}>
-          {processed ? (row.decidedByName ?? '미확인') : row.status === 'PENDING' ? (row.approverName ?? '미확인') : '—'}
-          {row.status === 'PENDING' && row.totalSteps && <small>{row.currentStep}/{row.totalSteps}단계 결재 중</small>}
-        </span>
-        <span className="leave-operations-secondary leave-operations-time" data-label="접수·처리">
-          <span><small>접수</small> <time dateTime={row.submittedAt}>{fmtDateTime(row.submittedAt)}</time></span>
-          {processed && <span><small>처리</small> {row.decidedAt ? <time dateTime={row.decidedAt}>{fmtDateTime(row.decidedAt)}</time> : '미확인'}</span>}
-        </span>
-        <span className="leave-operations-expand" aria-hidden="true" />
-      </summary>
-      <div className="actions leave-operations-actions">
-        <a className="t-btn" href={requestHref(row.id, returnTo)}>신청 상세</a>
-        {row.originalRequestId && <a className="t-btn" href={requestHref(row.originalRequestId, returnTo)}>원래 휴가 신청</a>}
-      </div>
-    </details>
-  </li>;
+function LeaveRows({ rows, returnTo }: { rows: LeaveRow[]; returnTo: string }) {
+  const processed = (row: LeaveRow) => row.status === 'APPROVED' || row.status === 'REJECTED';
+  return <WorklogSheet<LeaveRow> label="휴가 신청 목록" title="신청 목록" rows={rows} getRowId={row => row.id}
+    columns={[
+      { field: 'employeeNo', headerName: '사번', minWidth: 108 },
+      { field: 'employeeName', headerName: '이름', minWidth: 108 },
+      { field: 'organizationName', headerName: '현재 소속', minWidth: 132, valueFormatter: ({value}) => value ?? '소속 미등록' },
+      sheetColumn<LeaveRow>({ colId: 'detail', headerName: '상세', minWidth: 100, sortable: false, filter: false },
+        row => <a href={requestHref(row.id, returnTo)}>신청 상세</a>),
+      { field: 'leaveTypeName', headerName: '휴가 종류', minWidth: 156 },
+      { field: 'leavePart', headerName: '단위', minWidth: 109, valueGetter: ({data}) => data?.leavePart && data.leavePart !== 'FULL' ? leavePartNames[data.leavePart] : '종일' },
+      { field: 'requestKind', headerName: '구분', minWidth: 108, valueGetter: ({data}) => data?.requestKind === 'CANCEL_LEAVE' ? '취소 신청' : '휴가 신청' },
+      { field: 'from', headerName: '시작일', minWidth: 124 },
+      { field: 'to', headerName: '종료일', minWidth: 124 },
+      { field: 'quantityDays', headerName: '일수', minWidth: 88, valueFormatter: ({value}) => `${value}일` },
+      { field: 'status', headerName: '상태', minWidth: 120, valueGetter: ({data}) => data && requestStatus(data).label },
+      { field: 'approverName', headerName: '결재자', minWidth: 117, valueFormatter: ({value}) => value || '미확인' },
+      { colId: 'step', headerName: '결재 단계', minWidth: 110, valueGetter: ({data}) => data?.status === 'PENDING' && data.totalSteps ? `${data.currentStep}/${data.totalSteps}단계` : '—' },
+      { field: 'decidedByName', headerName: '처리자', minWidth: 117, valueGetter: ({data}) => data && processed(data) ? data.decidedByName ?? '미확인' : '—' },
+      { field: 'submittedAt', headerName: '접수 시각', minWidth: 184, valueFormatter: ({value}) => fmtDateTime(value) },
+      { field: 'decidedAt', headerName: '처리 시각', minWidth: 184, valueGetter: ({data}) =>
+        data && processed(data) ? data.decidedAt ? fmtDateTime(data.decidedAt) : '미확인' : '—' },
+      sheetColumn<LeaveRow>({ colId: 'original', headerName: '원신청', minWidth: 132, sortable: false, filter: false, hide: !rows.some(r => r.originalRequestId) },
+        row => row.originalRequestId && <a href={requestHref(row.originalRequestId, returnTo)}>원래 휴가 신청</a>),
+    ]}/>;
 }
 
 export function LeaveOperationsPage({ model: m }: { model: LeaveOperations }) {
@@ -127,7 +121,6 @@ export function LeaveOperationsPage({ model: m }: { model: LeaveOperations }) {
     <p className="t-subtle">조회 기준일 {m.asOf} (서울)</p>
     <ErrorNotice message={m.error} />
     {!m.error && <section className="wl-section leave-operations-list">
-      <SectionHeader title="신청 목록" />
       <nav className="leave-operations-tabs" aria-label="휴가 신청 상태">
         {statuses.map(status => <a key={status} href={listHref(m, status, 0)} aria-current={m.status === status ? 'page' : undefined}>
           {status === 'ALL' ? '전체' : requestStatus({ status }).label} <span>{m.counts[status]}</span>
@@ -135,15 +128,7 @@ export function LeaveOperationsPage({ model: m }: { model: LeaveOperations }) {
       </nav>
       {m.rows.length === 0
         ? <p>선택한 조건에 맞는 {m.status === 'ALL' ? '' : `${requestStatus({ status: m.status }).label} `}휴가 신청이 없습니다.</p>
-        : <>
-          <div className="leave-operations-grid leave-operations-columns" aria-hidden="true">
-            <span>사번·이름</span><span>현재 소속</span><span>휴가 종류·구분</span><span>대상 기간·일수</span>
-            <span>상태·효력</span><span>결재자·처리자</span><span>접수·처리 시각 (서울)</span>
-          </div>
-          <ul className="leave-operations-rows">
-            {m.rows.map(row => <LeaveOperationRow key={row.id} row={row} returnTo={returnTo} />)}
-          </ul>
-        </>}
+        : <LeaveRows rows={m.rows} returnTo={returnTo} />}
       {(m.page > 0 || m.hasNext) && <nav className="actions pagination" aria-label="목록 페이지">
         {m.page > 0 && <a href={listHref(m, m.status, m.page - 1)}>이전</a>}
         <span>{m.page + 1}페이지</span>

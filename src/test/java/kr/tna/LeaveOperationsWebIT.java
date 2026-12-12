@@ -96,6 +96,8 @@ class LeaveOperationsWebIT {
         mvc.perform(get("/admin/overtime").with(as(worker)).accept(PAGE_JSON)).andExpect(status().isForbidden());
         mvc.perform(get("/admin/overtime").with(as(admin)).param("status","PENDING").accept(PAGE_JSON))
                 .andExpect(status().isOk()).andExpect(ReactPageAssertions.data("/overtime/status","PENDING"))
+                .andExpect(ReactPageAssertions.data("/overtime/from", today.withDayOfMonth(1).toString()))
+                .andExpect(ReactPageAssertions.data("/overtime/to", today.withDayOfMonth(today.lengthOfMonth()).toString()))
                 .andExpect(jsonPath("$.data.overtime.rows").isEmpty());
         mvc.perform(get("/me/overtime").with(as(worker)).param("date",today.toString()).accept(PAGE_JSON))
                 .andExpect(status().isOk()).andExpect(ReactPageAssertions.data("/overtime/date",today.toString()))
@@ -115,6 +117,8 @@ class LeaveOperationsWebIT {
         mvc.perform(view(admin)).andExpect(status().isOk())
                 .andExpect(ReactPageAssertions.data("/leaveOperations/status", "PENDING"))
                 .andExpect(ReactPageAssertions.data("/leaveOperations/asOf", today.toString()))
+                .andExpect(ReactPageAssertions.data("/leaveOperations/from", today.withDayOfMonth(1).toString()))
+                .andExpect(ReactPageAssertions.data("/leaveOperations/to", today.withDayOfMonth(today.lengthOfMonth()).toString()))
                 .andExpect(jsonPath("$.data.leaveOperations.rows").isEmpty());
         mvc.perform(view(worker)).andExpect(status().isForbidden());
         mvc.perform(view(representative)).andExpect(status().isForbidden());
@@ -139,7 +143,7 @@ class LeaveOperationsWebIT {
         UUID approved = request("LEAVE_DAY","APPROVED",firstDay,firstDay,1,null);
         quantity(approved,firstDay);
         effect(approved,"LEAVE",null);
-        mvc.perform(view(admin).param("leaveTypeCode","C09").param("status","APPROVED")).andExpect(status().isOk())
+        mvc.perform(allDates().param("leaveTypeCode","C09").param("status","APPROVED")).andExpect(status().isOk())
                 .andExpect(ReactPageAssertions.data("/leaveOperations/counts/APPROVED",1))
                 .andExpect(ReactPageAssertions.data("/leaveOperations/rows/0/id",approved))
                 .andExpect(ReactPageAssertions.data("/leaveOperations/rows/0/leaveTypeName","경조휴가"))
@@ -197,7 +201,7 @@ class LeaveOperationsWebIT {
                 .andExpect(jsonPath("$.data.leaveOperations.rows[?(@.status == 'WITHDRAWN')]").isNotEmpty());
         String returnTo = PATH + "?scope=LEAVE&status=APPROVED&leaveTypeCode=ANNUAL_LEAVE&q=%ED%95%A9%EC%84%B1+LV&page=1";
         String compactReturn = returnTo.replace("ANNUAL_LEAVE","A01");
-        mvc.perform(view(admin).param("leaveTypeCode","A01").param("status","APPROVED"))
+        mvc.perform(allDates().param("leaveTypeCode","A01").param("status","APPROVED"))
                 .andExpect(status().isOk()).andExpect(ReactPageAssertions.data("/leaveOperations/rows/0/id",newerDecision));
         mvc.perform(get("/requests/{id}", approved).with(as(admin)).accept(PAGE_JSON).param("returnTo", compactReturn))
                 .andExpect(status().isOk()).andExpect(ReactPageAssertions.data("/leaveReturnTo", compactReturn));
@@ -223,18 +227,18 @@ class LeaveOperationsWebIT {
         quantity(original, firstDay.plusDays(1));
         UUID effect = effect(original, "LEAVE", null);
         UUID cancellation = request("CANCEL_LEAVE", "PENDING", firstDay, firstDay.plusDays(1), 1, original);
-        mvc.perform(view(admin).param("status", "APPROVED").param("requestKind", "LEAVE_DAY"))
+        mvc.perform(allDates().param("status", "APPROVED").param("requestKind", "LEAVE_DAY"))
                 .andExpect(status().isOk()).andExpect(ReactPageAssertions.data("/leaveOperations/rows/0/effectStatus", "EFFECTIVE"));
-        mvc.perform(view(admin).param("requestKind", "CANCEL_LEAVE"))
+        mvc.perform(allDates().param("requestKind", "CANCEL_LEAVE"))
                 .andExpect(status().isOk())
                 .andExpect(ReactPageAssertions.data("/leaveOperations/rows/0/originalRequestId", original))
                 .andExpect(ReactPageAssertions.data("/leaveOperations/rows/0/quantityDays", 2.0));
         db.update("UPDATE tna.approval_request SET status='APPROVED' WHERE tenant_id=? AND id=?", tenant, cancellation);
         db.update("UPDATE tna.request_effect SET effect_status='CANCELED' WHERE tenant_id=? AND id=?", tenant, effect);
         effect(cancellation, "CANCEL", effect);
-        mvc.perform(view(admin).param("status", "APPROVED").param("requestKind", "LEAVE_DAY"))
+        mvc.perform(allDates().param("status", "APPROVED").param("requestKind", "LEAVE_DAY"))
                 .andExpect(status().isOk()).andExpect(ReactPageAssertions.data("/leaveOperations/rows/0/effectStatus", "CANCELED"));
-        mvc.perform(view(admin).param("status", "APPROVED").param("requestKind", "CANCEL_LEAVE"))
+        mvc.perform(allDates().param("status", "APPROVED").param("requestKind", "CANCEL_LEAVE"))
                 .andExpect(status().isOk()).andExpect(ReactPageAssertions.data("/leaveOperations/rows/0/effectStatus", "NONE"));
     }
 
@@ -268,6 +272,10 @@ class LeaveOperationsWebIT {
 
     private MockHttpServletRequestBuilder view(TnaPrincipal actor) {
         return get(PATH).with(as(actor)).accept(PAGE_JSON).param("scope", "LEAVE");
+    }
+
+    private MockHttpServletRequestBuilder allDates() {
+        return view(admin).param("from", "").param("to", "");
     }
 
     private UUID request(String kind, String status, LocalDate from, LocalDate to, long seconds, UUID original) {

@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>업무 시트 화면 검증</title>
+<div id="tna-app"><main class="t-main"><div id="mount"></div></main></div>
+<output id="result">측정 중</output>
+<script type="module">
+  import { createElement as h } from 'react';
+  import { createRoot } from 'react-dom/client';
+  import { flushSync } from 'react-dom';
+  import '../../src/main/resources/static/app.css';
+  import '../src/App';
+  import { MonthlyAttendancePage } from '../src/pages/MonthlyAttendancePage';
+  const mount = document.querySelector('#mount');
+  const result = document.querySelector('#result');
+  let requests = 0;
+  window.fetch = async (path, options) => {
+    if (path !== '/admin/attendance/month-close?month=2026-11' || options.method !== 'GET') throw Error(path);
+    requests++;
+    return Response.json({ month: '2026-11', status: 'CLOSED', version: 1, pastMonth: true,
+      history: [{status:'CLOSED',version:1,changedAt:'2026-12-12T13:56:46Z', actorName:'가상 담당자',reason:'11월 근태 확인 및 마감'}] });
+  };
+  const root = createRoot(mount);
+  flushSync(() => root.render(h(MonthlyAttendancePage, {month:'2026-11', latestMonth:'2026-12', canExecute:false, csrf:{}})));
+  await document.fonts.ready;
+  for (let i=0; i<60 && !mount.querySelector('table'); i++) await new Promise(requestAnimationFrame);
+  const checks = [];
+  const field = mount.querySelector('input[type="month"]');
+  for (const width of [1120, 780, 343]) {
+    mount.style.width = width + 'px';
+    const cells = [...mount.querySelectorAll('.wl-input-sheet .wl-form-row')];
+    const overflow = mount.scrollWidth > width + 1;
+    const headersAbove = cells.length >= 3 && cells.every(cell =>
+      cell.firstElementChild.getBoundingClientRect().bottom <= cell.lastElementChild.getBoundingClientRect().top);
+    const columns = new Set(cells.map(cell => cell.offsetLeft)).size;
+    field.focus();
+    const pass = requests === 1 && !overflow && headersAbove && (width === 343 ? columns === 1 : columns >= 2)
+      && field.value === '2026-11' && document.activeElement === field && mount.textContent.includes('마감 완료')
+      && mount.querySelectorAll('th').length === 4;
+    checks.push({width, overflow, headersAbove, columns, pass});
+  }
+  mount.style.width = '100%';
+  result.textContent = (checks.every(row => row.pass) ? 'PASS ' : 'FAIL ') + JSON.stringify(checks);
+</script>
+</html>

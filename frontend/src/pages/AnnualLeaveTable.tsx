@@ -5,8 +5,8 @@ export function AnnualLeaveTable({ label, columns, rows }: {
   columns: string[];
   rows: { id: string; cells: ReactNode[] }[];
 }) {
-  return <div className="table-scroll t-annual-summary-scroll">
-    <table className="t-annual-summary-table" role="table" aria-label={label}>
+  return <div className="table-scroll wl-data-sheet" tabIndex={0}>
+    <table role="table" aria-label={label}>
       <thead role="rowgroup"><tr role="row">{columns.map(column =>
         <th key={column} role="columnheader" scope="col">{column}</th>)}</tr></thead>
       <tbody role="rowgroup">{rows.map(row => <tr key={row.id} role="row">

@@ -9,6 +9,7 @@ import java.time.ZoneId;
 import java.time.format.DateTimeParseException;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
@@ -65,6 +66,13 @@ final class LeaveOperationsQueries {
             UUID organizationId, String q, int page) {
         if (organizationId != null && !company.organizationExists(tenantId, organizationId)) throw OrgException.notFound();
         LocalDate today = LocalDate.now(clock.withZone(SEOUL));
+        if (from == null && to == null) {
+            from = today.withDayOfMonth(1).toString();
+            to = today.withDayOfMonth(today.lengthOfMonth()).toString();
+        } else {
+            from = Objects.requireNonNullElse(from, "");
+            to = Objects.requireNonNullElse(to, "");
+        }
         var leaveTypes = List.copyOf(mapper.leaveTypes(tenantId, today));
         var organizations = List.copyOf(company.organizations(tenantId));
         Search search;

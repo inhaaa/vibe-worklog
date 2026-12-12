@@ -128,11 +128,15 @@ describe('결재선 React 관리', () => {
     const view = await show(<App initial={page({ versions: [{ ...version, reason: '최초 등록', createdAt: '2026-10-28T00:00:00Z' }] })} />);
     expect(view.getByRole('region', { name: '결재선 편집 시트' }).querySelector('[row-id="row-1"]')).toBeTruthy();
     expect(view.getByRole('region', { name: '결재선 버전 이력' }).querySelector('[row-id="v-2"]')).toBeTruthy();
+    const grid = within(view.getByRole('grid', { name:'결재선 버전 이력' }));
+    for (const title of ['코드','이름','결재 방식','결재자','종료 단위']) expect(grid.getByText(title)).toBeTruthy();
   });
 
   it('적용 배정 이력은 공통 조회 그리드로 표시한다', async () => {
     const view = await show(<App initial={assignment({ history: [{ id: 'a-1', routeVersionId: 'v-2', routeCode: 'TEAM', routeName: '팀 결재', revision: 2, approverKind: 'ORGANIZATION_HEAD', scopeKind: 'EMPLOYEE', employeeId: 'e-1', organizationId: null, validFrom: '2026-10-01', validTo: null, supersededAt: null, reason: '기존 배정', version: 0, routeActive: true }] })} />);
     expect(view.getByRole('region', { name: '결재선 배정 이력' }).querySelector('[row-id="a-1"]')).toBeTruthy();
+    const grid = within(view.getByRole('grid', {name:'결재선 배정 이력'}));
+    for (const title of ['코드','결재선','버전','시작일','종료일 (제외)']) expect(grid.getByText(title)).toBeTruthy();
   });
 
   it('담당자 모드의 결재선과 승인자 모드의 완료 결재 메뉴를 구분한다', async () => {

@@ -27,8 +27,11 @@ it('결재 대기 신청의 전체 기간·사원·종류를 보고 상세와 �
   show();
   expect(screen.getByRole('heading', { name: '결재 대기 신청' })).toBeTruthy();
   expect(screen.getByText(/101건/)).toBeTruthy();
-  const item = within(screen.getByRole('listitem'));
-  expect(item.getByText(/101.*한사원/)).toBeTruthy();
+  const table = within(screen.getByRole('table', {name: '결재 대기 신청'}));
+  expect(table.getAllByRole('columnheader').map(cell => cell.textContent)).toEqual(['사번', '이름', '시작일', '종료일', '신청 종류', '상세']);
+  const item = within(table.getAllByRole('row')[1]);
+  expect(item.getByText('101')).toBeTruthy();
+  expect(item.getByText('한사원')).toBeTruthy();
   expect(item.getByText(/2026-09-30/)).toBeTruthy();
   expect(item.getByText(/2026-10-02/)).toBeTruthy();
   expect(item.getByText('휴가 신청')).toBeTruthy();
@@ -49,7 +52,7 @@ it('진행 중 보완 요청에서 근무일 상세로 이동하며 재직기간
   show({ ...list, kind: 'OPEN_FOLLOW_UP', page: 0, total: 2, hasNext: false,
     rows: [followUp,{ ...followUp, id: 'f-2', employeeNo: '102', employeeName: '이사원', outOfEmployment: true }] });
   expect(screen.getByRole('heading', { name: '진행 중 보완 요청' })).toBeTruthy();
-  const items = screen.getAllByRole('listitem').map(el => within(el));
+  const items = screen.getAllByRole('row').slice(1).map(el => within(el));
   const detail = items[0].getByRole('link', { name: '근태 집계' }).getAttribute('href')!;
   expect(new URL(detail,'https://example.test').pathname).toBe('/admin/attendance');
   expect(Object.fromEntries(query(detail))).toMatchObject({ employeeId: row.employeeId, month, workDate: '2026-10-02' });

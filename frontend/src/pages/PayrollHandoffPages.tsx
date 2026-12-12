@@ -113,19 +113,20 @@ function StatusLabel({ status }: { status: Status }) {
 }
 function History({ rows, inbox = false }: { rows: Handoff[]; inbox?: boolean }) {
   if (!rows.length) return <p>조회된 인계가 없습니다.</p>;
-  return <table className="payroll-history" role="table" aria-label={inbox ? '급여 인계 목록' : '인계 이력'}>
-    <thead role="rowgroup"><tr role="row">{['대상 월·버전', '상태', '발행 (서울)', '대상', '수신 (서울)', ...(inbox ? ['상세'] : [])]
-      .map(label => <th key={label} scope="col" role="columnheader">{label}</th>)}</tr></thead>
-    <tbody role="rowgroup">{rows.map(row => <tr key={row.id} role="row">
-      <td role="cell" data-label="대상 월·버전"><strong>{row.month}</strong><small>인계 v{row.revision} · 마감 v{row.closureVersion}</small></td>
-      <td role="cell" data-label="상태"><StatusLabel status={row.status} /></td>
-      <td role="cell" data-label="발행 (서울)">{row.publisherName}<small><SeoulTime value={row.publishedAt} /></small></td>
-      <td role="cell" data-label="대상">근태 {count(row.employeeCount, '명')}<small>퇴사 {count(row.exitCount, '명')}</small></td>
-      <td role="cell" data-label="수신 (서울)">{row.receipt ? <>{row.receipt.receiverName}
-        <small><SeoulTime value={row.receipt.receivedAt} /></small></> : '미수신'}</td>
-      {inbox && <td role="cell" data-label="상세"><a className="t-btn" href={handoffUrl(row.id)}>인계 상세</a></td>}
-    </tr>)}</tbody>
-  </table>;
+  return <div className="table-scroll wl-data-sheet" tabIndex={0}>
+    <table className="payroll-history" aria-label={inbox ? '급여 인계 목록' : '인계 이력'}>
+      <thead><tr>{['대상 월', '인계 차수', '상태', '발행자', '발행 시각', '근태 인원', '퇴사 인원', '수신자', '수신 시각', ...(inbox ? ['상세'] : [])]
+        .map(label => <th key={label} scope="col">{label}</th>)}</tr></thead>
+      <tbody>{rows.map(row => <tr key={row.id}>
+        <td>{row.month}</td><td>{row.revision}차</td><td><StatusLabel status={row.status} /></td>
+        <td>{row.publisherName}</td><td><SeoulTime value={row.publishedAt} /></td>
+        <td>{count(row.employeeCount, '명')}</td><td>{count(row.exitCount, '명')}</td>
+        <td>{row.receipt?.receiverName ?? '미수신'}</td>
+        <td>{row.receipt ? <SeoulTime value={row.receipt.receivedAt} /> : '—'}</td>
+        {inbox && <td><a className="t-btn" href={handoffUrl(row.id)}>인계 상세</a></td>}
+      </tr>)}</tbody>
+    </table>
+  </div>;
 }
 
 function MonthField({ month, required = false }: { month: string | null; required?: boolean }) {
@@ -161,17 +162,19 @@ function AdminHandoffs({ model, csrf, reload }: { model: Preview; csrf: CsrfToke
       <section className="wl-section" aria-label="인계 준비 상태">
         <header className="payroll-section-head"><h2>인계 준비 상태</h2><strong>{model.companyName} · {model.month}</strong></header>
         <Facts items={[
-          ['회사 전체 마감', model.closureVersion == null ? '미마감' : <>마감 v{model.closureVersion}</>],
+          ['회사 전체 마감', model.closureVersion == null ? '미마감' : '마감 완료'],
           ['마감 시각 (서울)', model.closedAt ? <SeoulTime value={model.closedAt} /> : '미마감'],
-          ['확정 퇴사 정산', model.exitExpected ? model.exitReady + '명 / 대상 ' + model.exitExpected + '명' : '퇴사자 0명'],
+          ['정산 대상', count(model.exitExpected, '명')], ['정산 확정', count(model.exitReady, '명')],
         ]} />
-        {model.blockers.length > 0 && <ul className="payroll-blockers">
-          {model.blockers.map((row, index) => <li key={row.code + ':' + index}>
-            {(row.employeeNo || row.employeeName) && <strong>{[row.employeeNo, row.employeeName].filter(Boolean).join(' · ')}</strong>}
-            <span>{row.message}</span>
-          </li>)}
-        </ul>}
-        {sameClosePublished && <p>이 마감 버전은 이미 인계했습니다.</p>}
+        {model.blockers.length > 0 && <div className="table-scroll wl-data-sheet" tabIndex={0}>
+          <table className="payroll-blockers" aria-label="인계 전 확인 사항">
+            <thead><tr><th scope="col">사번</th><th scope="col">이름</th><th scope="col">확인 사항</th></tr></thead>
+            <tbody>{model.blockers.map((row, index) => <tr key={row.code + ':' + index}>
+              <td>{row.employeeNo || '—'}</td><td>{row.employeeName || '—'}</td><td>{row.message}</td>
+            </tr>)}</tbody>
+          </table>
+        </div>}
+        {sameClosePublished && <p>이번 마감 내역은 이미 인계했습니다.</p>}
         <ErrorNotice message={request.issue?.message ?? ''} />
         {request.issue?.blocked === 'stale' && <button type="button" className="t-btn" onClick={reload}>최신 상태 다시 조회</button>}
         {canPublish && <button className="t-btn primary" type="button" disabled={!!request.working} onClick={publish}>
@@ -188,7 +191,7 @@ function AdminHandoffs({ model, csrf, reload }: { model: Preview; csrf: CsrfToke
 function InboxPage({ model }: { model: Inbox }) {
   function pageUrl(page: number) {
     const query = new URLSearchParams();
-    if (model.month) query.set('month', model.month);
+    query.set('month', model.month ?? '');
     if (model.status) query.set('status', model.status);
     query.set('page', String(page));
     return inboxUrl + '?' + query;
@@ -223,8 +226,8 @@ function WorkFacts({ row }: { row: Attendance }) {
       ['재직일', days(row.employedDays)], ['실근로일', days(row.workedDays)], ['실근로시간', clock(row.actualMillis)],
       ['사용 휴가', days(row.leaveDays)], ['유급휴가 인정시간', clock(row.paidLeaveMillis)],
       ['인정 연장', clock(row.approvedOvertimeMillis)], ['야간 근로', clock(row.nightWorkMillis)], ['휴일 근로', clock(row.holidayWorkMillis)],
-      ['지각', count(row.lateCount, '회') + ' · ' + minutes(row.lateMillis)],
-      ['조퇴', count(row.earlyLeaveCount, '회') + ' · ' + minutes(row.earlyLeaveMillis)], ['결근', days(row.absenceDays)],
+      ['지각 횟수', count(row.lateCount, '회')], ['지각 시간', minutes(row.lateMillis)],
+      ['조퇴 횟수', count(row.earlyLeaveCount, '회')], ['조퇴 시간', minutes(row.earlyLeaveMillis)], ['결근', days(row.absenceDays)],
       ['승인 없는 초과 (검토)', clock(row.unapprovedExtraMillis)],
     ]} />
   </article>;
@@ -240,7 +243,10 @@ function ExitFacts({ row }: { row: Exit }) {
       <summary>묶음별 정산 근거</summary>
       {row.buckets.map((bucket, index) => <article key={index} className="payroll-record">
         <h4>{bucket.entitlementYear == null ? '귀속 연도 미지정' : bucket.entitlementYear + '년 귀속'}</h4>
-        <p>사용 가능 기간 {fmtDate(bucket.usableFrom)} ~ {bucket.usableTo ? fmtDate(bucket.usableTo) : '종료일 미지정'}</p>
+        <dl className="wl-summary">
+          <div><dt>사용 시작일</dt><dd>{fmtDate(bucket.usableFrom)}</dd></div>
+          <div><dt>사용 종료일</dt><dd>{bucket.usableTo ? fmtDate(bucket.usableTo) : '미지정'}</dd></div>
+        </dl>
         <Facts items={[
           ['기초', days(bucket.openingDays)], ['부여', days(bucket.grantDays)], ['이월', days(bucket.carryDays)],
           ['사용', days(bucket.usedDays)], ['복원', days(bucket.restoredDays)], ['조정', days(bucket.adjustmentDays)],
@@ -350,10 +356,10 @@ function HandoffDetail({ model, csrf, reload }: { model: Detail; csrf: CsrfToken
         <StatusLabel status={request.issue?.blocked === 'stale' ? 'STALE' : status} />
       </header>
       <Facts items={[
-        ['인계 버전', 'v' + handoff.revision], ['마감 버전', 'v' + handoff.closureVersion],
+        ['인계 차수', handoff.revision + '차'],
         ['마감 시각 (서울)', <SeoulTime value={handoff.closedAt} />],
         ['발행자', handoff.publisherName], ['발행 시각 (서울)', <SeoulTime value={handoff.publishedAt} />],
-        ['대상 인원', <>근태 {count(handoff.employeeCount, '명')} · 퇴사 {count(handoff.exitCount, '명')}</>],
+        ['근태 인원', count(handoff.employeeCount, '명')], ['퇴사 인원', count(handoff.exitCount, '명')],
         ['최초 수신자', receipt?.receiverName ?? '미수신'],
         ['수신 시각 (서울)', receipt ? <SeoulTime value={receipt.receivedAt} /> : '미수신'],
       ]} />

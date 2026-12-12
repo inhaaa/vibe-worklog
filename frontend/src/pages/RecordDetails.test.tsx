@@ -28,7 +28,9 @@ describe('조회 상세의 이름 있는 정보 영역', () => {
       },
     });
     const region = screen.getByRole('region', { name: '계산 근거 상세' });
-    pair(region, '결과 ID', 'result-1');
+    pair(region, '승인 휴가', '0일');
+    expect(within(region).getByText('현재 입력 근거가 변경됨 · 재집계 필요')).toBeTruthy();
+    for (const hidden of ['결과 ID', 'result-1', 'CALC-1']) expect(region.textContent).not.toContain(hidden);
     pair(region, '확인 실근로', '-');
     expect(within(region).getByRole('status').textContent).toContain('현재 원천으로 대신 채우지 않았습니다');
     expect(within(region).getByRole('link', { name: '최신 계산 결과' }).getAttribute('href')).toBe('/worktime/results/result-2');

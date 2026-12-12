@@ -3,6 +3,7 @@ import { PageHeader } from '../components/PageHeader';
 import { PageRequestError, requestJson } from '../transport';
 import type { CsrfToken } from '../types';
 import { ErrorNotice, Form, FormRow, FormTable } from '../ui';
+import { MonthCloseHistory, type Transition } from './MonthClosePanel';
 import './MonthlyAttendancePage.css';
 
 const path = '/admin/attendance/monthly';
@@ -15,7 +16,7 @@ interface Range { month: string; from: string; through: string; employeeCount: n
 interface Preview extends Range { previewToken: string }
 interface Receipt extends Range { batchId: string; dayCount: number; checkedDayCount: number }
 type Command = Target & { previewToken: string; commandId: string };
-type CloseRead = { month: string; status: 'OPEN' | 'CLOSED' } | { month: string; status: 'FAILED'; message: string };
+type CloseRead = { month: string; status: 'OPEN' | 'CLOSED'; history?: Transition[]; hasMoreHistory?: boolean } | { month: string; status: 'FAILED'; message: string };
 type Stage = 'input' | 'checking' | 'review' | 'running' | 'uncertain' | 'done';
 
 const stageLabels = { input: '실행 전', checking: '집계 대상 확인 중', review: '실행 준비', running: '집계 중',
@@ -162,9 +163,10 @@ export function MonthlyAttendancePage({ month: initialMonth, latestMonth, canExe
                   <button className="wl-monthly-retry" type="button" onClick={readCloseAgain}>마감 상태 다시 조회</button>
                 </>}
               </FormRow>
-              <FormRow label="이번 집계"><span role="status">{stageLabels[stage]}</span></FormRow>
+              {canExecute && current?.status !== 'CLOSED' &&
+                <FormRow label="이번 집계"><span role="status">{stageLabels[stage]}</span></FormRow>}
             </FormTable>
-            {!canExecute && <p className="t-muted">공개 데모에서는 월 집계를 실행할 수 없습니다.</p>}
+            {!canExecute && current?.status !== 'CLOSED' && <p className="t-muted">공개 데모에서는 월 집계를 실행할 수 없습니다.</p>}
             {(!review || stage === 'done') && <div className="wl-form-actions">
               <button className="t-btn wl-monthly-preview" type="submit" disabled={locked || !ready || scope === 'EMPLOYEE' && !employeeNo.trim()}>
                 집계 대상 확인
@@ -173,11 +175,14 @@ export function MonthlyAttendancePage({ month: initialMonth, latestMonth, canExe
           </Form>
           <ErrorNotice message={error} />
         </section>
+        {current && current.status !== 'FAILED' && Array.isArray(current.history) &&
+          <MonthCloseHistory history={current.history} hasMoreHistory={current.hasMoreHistory} />}
         {review && stage !== 'done' && <section className="wl-monthly-panel wl-monthly-review" aria-labelledby={reviewId}>
           <h2 id={reviewId} tabIndex={-1} ref={panelHeading}>집계 대상 확인</h2>
           <dl className="wl-summary">
             <div><dt>대상</dt><dd>{review.target.scope === 'ALL' ? '전체 사원' : review.target.employeeNo}</dd></div>
-            <div><dt>집계 기간</dt><dd>{review.range.from} ~ {review.range.through}</dd></div>
+            <div><dt>집계 시작일</dt><dd>{review.range.from}</dd></div>
+            <div><dt>집계 종료일</dt><dd>{review.range.through}</dd></div>
             <div><dt>대상 사원</dt><dd>{review.range.employeeCount}명</dd></div>
           </dl>
           <div className="wl-form-actions">
@@ -190,7 +195,8 @@ export function MonthlyAttendancePage({ month: initialMonth, latestMonth, canExe
           <h2 id={reviewId} tabIndex={-1} ref={panelHeading}>집계 결과</h2>
           <p role="status">사원 {receipt.employeeCount}명 집계를 완료했습니다.</p>
           <dl className="wl-summary">
-            <div><dt>집계 기간</dt><dd>{receipt.from} ~ {receipt.through}</dd></div>
+            <div><dt>집계 시작일</dt><dd>{receipt.from}</dd></div>
+            <div><dt>집계 종료일</dt><dd>{receipt.through}</dd></div>
             <div><dt>검토한 근무일</dt><dd>{receipt.checkedDayCount}건</dd></div>
             <div><dt>갱신한 근무일</dt><dd>{receipt.dayCount}건</dd></div>
           </dl>

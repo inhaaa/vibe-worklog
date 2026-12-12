@@ -18,8 +18,8 @@ public final class LeaveOperationsController {
     @GetMapping(value = LeaveOperationsQueries.PATH, params = "scope=LEAVE")
     ModelAndView leave(@AuthenticationPrincipal TnaPrincipal actor,
             @RequestParam(defaultValue = "PENDING") String status, @RequestParam(defaultValue = "") String leaveTypeCode,
-            @RequestParam(defaultValue = "") String requestKind, @RequestParam(defaultValue = "") String from,
-            @RequestParam(defaultValue = "") String to, @RequestParam(required = false) UUID organizationId,
+            @RequestParam(defaultValue = "") String requestKind, @RequestParam(required = false) String from,
+            @RequestParam(required = false) String to, @RequestParam(required = false) UUID organizationId,
             @RequestParam(defaultValue = "") String q, @RequestParam(defaultValue = "0") int page) {
         var result = operations.read(actor, status, leaveTypeCode, requestKind, from, to, organizationId, q, page);
         var view = new ModelAndView("request/list").addObject("title", "휴가 신청 현황")

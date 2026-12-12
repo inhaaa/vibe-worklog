@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import { PageRequestError } from '../transport';
 import type { CsrfToken } from '../types';
-import { ErrorNotice, fmtDateTime } from '../ui';
+import { ErrorNotice, fmtDateTime, FormRow, FormTable } from '../ui';
 import { monthEndAccessDenied, monthEndReason, monthEndRequest } from './monthEndApi';
 import { monthCloseListHref } from './CompanyAttendanceNavigation';
 import { MonthCloseExport } from './MonthCloseExport';
@@ -10,7 +10,7 @@ const path = '/admin/attendance/month-close';
 type Status = 'OPEN' | 'CLOSED';
 type Action = 'CLOSE' | 'REOPEN';
 interface MonthState { month: string; status: Status; version: number; pastMonth: boolean }
-interface Transition { version: number; status: Status; changedAt: string; actorName: string; reason: string }
+export interface Transition { version: number; status: Status; changedAt: string; actorName: string; reason: string }
 interface Snapshot extends MonthState { history: Transition[]; hasMoreHistory?: boolean }
 const countLabels = { employeeCount: '점검 사원', reviewDays: '확인할 근무일', uncalculatedDays: '미산정',
   staleDays: '재집계 필요', unconfirmedDays: '근무 확인 필요', pendingCorrectionDays: '정정 결재 대기',
@@ -205,10 +205,11 @@ export function MonthClosePanel({ month, source, csrf, otherWork, onMode, onStat
       {closed && <p>정정·재집계·보완 요청을 처리하려면 먼저 월 마감을 재개해 주세요.</p>}
       {check && <CheckResults check={check} source={source} />}
       {editing && <form action={path} method="post" className="month-review-batch-form" onSubmit={save}>
-        <label htmlFor="month-close-reason">{closed ? '월 재개 사유' : '월 마감 사유'}</label>
+        <FormTable><FormRow htmlFor="month-close-reason" label={closed ? '월 재개 사유' : '월 마감 사유'} required>
         <input id="month-close-reason" name="reason" type="text" className="t-input" required ref={reasonInput}
           value={reason} readOnly={phase !== 'editing'} aria-invalid={Boolean(reason) && !validReason || phase === 'editing' && Boolean(error) || undefined}
           aria-describedby="month-close-reason-help" onChange={event => { setReason(event.currentTarget.value); setError(''); }} />
+        </FormRow></FormTable>
         <small id="month-close-reason-help">한 줄 1~500자 · 앞뒤 공백 제외 · 현재 {length}자</small>
         {forbiddenCharacters && <ErrorNotice message="탭·제어 문자와 올바르지 않은 문자는 사용할 수 없습니다." />}
         <div className="actions"><button className="t-btn primary" type="submit"
@@ -220,11 +221,23 @@ export function MonthClosePanel({ month, source, csrf, otherWork, onMode, onStat
       </form>}
       {closed && !editing && phase === 'ready' && <MonthCloseExport
         month={month} version={snapshot.version} deny={deny} onRefresh={refreshMonth} />}
-      {snapshot.history.length > 0 && <div className="month-close-history"><h3>마감 처리 이력 <small>서울 시각</small></h3>
-        <ol aria-label="마감 처리 이력">{snapshot.history.map(item => <li key={item.version}>
-          <strong>{item.status === 'CLOSED' ? '마감' : '재개'}</strong><time dateTime={item.changedAt}>{fmtDateTime(item.changedAt)}</time>
-          <span>{item.actorName}</span><span>{item.reason}</span></li>)}</ol>
-        {snapshot.hasMoreHistory && <small>최근 {snapshot.history.length}건을 표시합니다.</small>}</div>}
+      <MonthCloseHistory history={snapshot.history} hasMoreHistory={snapshot.hasMoreHistory} />
     </>}
   </section>;
+}
+
+
+export function MonthCloseHistory({ history, hasMoreHistory }: Pick<Snapshot, 'history' | 'hasMoreHistory'>) {
+  if (!history.length) return null;
+  return <div className="month-close-history"><h3>마감 처리 이력 <small>서울 시각</small></h3>
+    <div className="table-scroll wl-data-sheet" tabIndex={0}>
+      <table aria-label="마감 처리 이력">
+        <thead><tr><th scope="col">처리</th><th scope="col">처리 시각</th><th scope="col">담당자</th><th scope="col">사유</th></tr></thead>
+        <tbody>{history.map(item => <tr key={item.version}>
+          <td>{item.status === 'CLOSED' ? '마감' : '재개'}</td><td><time dateTime={item.changedAt}>{fmtDateTime(item.changedAt)}</time></td>
+          <td>{item.actorName}</td><td className="wl-sheet-note">{item.reason}</td>
+        </tr>)}</tbody>
+      </table>
+    </div>
+    {hasMoreHistory && <small>최근 {history.length}건을 표시합니다.</small>}</div>;
 }

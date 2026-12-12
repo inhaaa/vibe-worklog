@@ -78,9 +78,9 @@ it('사원·날짜를 선택해 인접 월이 포함된 주와 현재 사유를 
   expect(send).toHaveBeenCalledTimes(1);
   expect(send.mock.calls[0][0]).toBe(base + '/preview');
   expect(body(send, 0)).toEqual({ ...filters, rows: selected });
-  expect(review.getAllByRole('listitem')).toHaveLength(3);
+  expect(review.getAllByRole('row').slice(1)).toHaveLength(3);
   expect(review.getByText(/사원별 주간 집계 2건/)).toBeTruthy();
-  for (const row of review.getAllByRole('listitem')) {
+  for (const row of review.getAllByRole('row').slice(1)) {
     expect(row.textContent).toContain('2026-09-28');
     expect(row.textContent).toContain('2026-10-04');
   }
@@ -112,7 +112,7 @@ it('사원·날짜를 선택해 인접 월이 포함된 주와 현재 사유를 
   await act(async () => finish(json(receipt)));
   const result = within(await screen.findByRole('region', { name: '재집계 결과' }));
   expect(result.getByText(/사원별 주간 집계 2건/)).toBeTruthy();
-  const rows = result.getAllByRole('listitem');
+  const rows = result.getAllByRole('row').slice(1);
   expect(rows).toHaveLength(3);
   expect(rows[0].textContent).toContain('0시간');
   expect(rows[0].textContent).toContain('해소');
@@ -162,7 +162,8 @@ it('인접 월이 마감된 주는 열린 날짜만 계산한다고 안내하고
   render(page({ ...month, month: '2024-03', rows: [day] })); await start();
   const review = within(await screen.findByRole('region', { name: '재집계 미리보기' }));
   expect(review.getByText(/인접 월이 마감.*열린 날짜만/)).toBeTruthy();
-  expect(review.getByText('2024-03-01 ~ 2024-03-03')).toBeTruthy();
+  const cells = review.getAllByRole('cell');
+  expect(cells.slice(-2).map(cell => cell.textContent)).toEqual(['2024-03-01', '2024-03-03']);
 });
 
 it.each(['연결 중단', '서버 오류', '불완전한 결과'])('%s 뒤에는 같은 사유·명령·대상으로만 재시도한다', async failure => {

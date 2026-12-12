@@ -1,11 +1,32 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen, within } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
-import { Check, Field, FormRow, FormTable, SelectField, TextAreaField } from './ui';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { Check, Field, FormRow, FormTable, SelectField, TextAreaField, seoulToday } from './ui';
 
 afterEach(cleanup);
 
-describe('문서형 표', () => {
+describe('단건 입력 시트', () => {
+  it('서울 자정과 연도 경계에서 업무일을 바꾼다', () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date('2026-12-31T14:59:59Z'));
+      expect(seoulToday()).toBe('2026-12-31');
+      vi.setSystemTime(new Date('2026-12-31T15:00:00Z'));
+      expect(seoulToday()).toBe('2027-01-01');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  it('각 입력 열과 표시 제목을 연결하고 제출 값을 보존한다', () => {
+    const { container } = render(<form><FormTable>
+      <Field label="시작일" type="date" name="start" value="2026-11-01" />
+      <Field label="종료일" type="date" name="end" value="2026-11-30" />
+    </FormTable></form>);
+    const sheet = container.querySelector('.wl-input-sheet')!;
+    expect(sheet.querySelectorAll('.wl-form-row')).toHaveLength(2);
+    expect(within(sheet as HTMLElement).getByLabelText('시작일')).toBeTruthy();
+    expect(Object.fromEntries(new FormData(container.querySelector('form')!))).toEqual({start:'2026-11-01', end:'2026-11-30'});
+  });
   it('표 안의 필드는 항목명·값 칸 한 행으로 그리고 라벨 연결과 필수 점을 유지한다', () => {
     render(<FormTable>
       <Field label="이름" name="displayName" required />

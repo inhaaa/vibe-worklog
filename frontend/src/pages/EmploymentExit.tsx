@@ -29,13 +29,12 @@ function ExitBreakdown({ exit }: { exit: EmploymentExit }) {
       <div><dt>정산 대상 일수</dt><dd><strong>{exit.settlementDays}일</strong></dd></div>
     </dl>
     {exit.rows.length ? <AnnualLeaveTable label="묶음별 정산 근거"
-      columns={['묶음 근거·사용기간', '부여·증감', '사용·복원', '정산 전 잔여', '정산 대상', '상태']}
+      columns={['근거', '귀속연도', '사용 시작일', '사용 종료일', '기초', '부여', '순이월', '조정', '소멸', '사용', '복원', '정산 전 잔여', '정산 대상', '상태']}
       rows={exit.rows.map(row => ({ id: row.bucketId, cells: [
-        <><strong>{row.sourceReference}</strong><small>{row.entitlementYear == null ? '귀속 미확인' : row.entitlementYear + '년'}</small>
-          <small>{fmtDate(row.usableFrom)} ~ {row.usableTo ? fmtDate(row.usableTo) : '종료일 미지정'}</small></>,
-        <div className="employment-counts"><span>기초 {row.openingDays}일</span><span>발생·부여 {row.grantDays}일</span>
-          <span>순이월 {row.carryDays}일</span><span>조정 {row.adjustmentDays}일</span><span>소멸 {row.expireDays}일</span></div>,
-        <div className="employment-counts"><span>사용 {row.usedDays}일</span><span>복원 {row.restoredDays}일</span></div>,
+        <strong>{row.sourceReference}</strong>, row.entitlementYear == null ? '귀속 미확인' : row.entitlementYear + '년',
+        fmtDate(row.usableFrom), row.usableTo ? fmtDate(row.usableTo) : '종료일 미지정',
+        row.openingDays + '일', row.grantDays + '일', row.carryDays + '일', row.adjustmentDays + '일',
+        row.expireDays + '일', row.usedDays + '일', row.restoredDays + '일',
         row.balanceDays + '일', <strong>{row.settlementDays}일</strong>, statusNames[row.status],
       ] }))} /> : <p>정산 기준일에 조회할 연차 묶음이 없습니다.</p>}
     {exit.missingMonths.length > 0 && <p>월별 판단 기록이 없는 발생일 · {exit.missingMonths.map(fmtDate).join(', ')}</p>}

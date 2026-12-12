@@ -45,7 +45,13 @@ it('관리자가 월의 준비 상태와 차단 사원을 확인하며 차단 �
     blockers: [{ code: 'EXIT_NOT_READY', message: '확정된 정산 영수증이 필요합니다.', employeeNo: 'PAY-101', employeeName: '가상 퇴사자' }] } });
   expect(screen.getByRole('heading', { name: '급여 인계 관리' })).toBeTruthy();
   expect(screen.getByLabelText('대상 월')).toHaveProperty('value', preview.month);
-  expect(screen.getByText(/PAY-101.*가상 퇴사자/)).toBeTruthy();
+  const blockers = within(screen.getByRole('table', { name: '인계 전 확인 사항' }));
+  expect(blockers.getAllByRole('columnheader').map(cell => cell.textContent)).toEqual(['사번', '이름', '확인 사항']);
+  expect(blockers.getByRole('cell', { name: 'PAY-101' })).toBeTruthy();
+  expect(blockers.getByRole('cell', { name: '가상 퇴사자' })).toBeTruthy();
+  expect(screen.queryByText(/마감 v\d+/)).toBeNull();
+  expect(screen.getByText('정산 대상').nextElementSibling?.textContent).toBe('1명');
+  expect(screen.getByText('정산 확정').nextElementSibling?.textContent).toBe('0명');
   expect(screen.getByText('확정된 정산 영수증이 필요합니다.')).toBeTruthy();
   expect(screen.queryByRole('button', { name: '인계 발행' })).toBeNull();
 });
@@ -66,13 +72,17 @@ it('발행은 미리보기와 CSRF를 제출하고 응답이 불명확하면 같
   expect(JSON.parse(String(send.mock.calls[1][1]?.body))).toEqual(body);
 });
 
-it('월·상태 필터와 다음 페이지를 유지하고 인계·마감 버전과 시각을 보여 준다', () => {
+it('월·상태 필터와 다음 페이지를 유지하고 인계 차수와 발행 시각을 각각 표시한다', () => {
   show('payroll/handoffs', { payrollList: { month: '2026-11', status: 'WAITING', page: 1, hasNext: true, rows: [handoff] } });
   const form = screen.getByRole('search', { name: '급여 인계 검색' }) as HTMLFormElement;
   expect(Object.fromEntries(new FormData(form))).toEqual({ month: '2026-11', status: 'WAITING' });
   const next = new URL(screen.getByRole('link', { name: '다음' }).getAttribute('href')!, location.origin);
   expect(Object.fromEntries(next.searchParams)).toEqual({ month: '2026-11', status: 'WAITING', page: '2' });
-  expect(screen.getByText('인계 v2 · 마감 v3')).toBeTruthy();
+  const table = screen.getByRole('table', { name: '급여 인계 목록' });
+  expect(within(table).getAllByRole('columnheader').map(cell => cell.textContent)).toEqual([
+    '대상 월', '인계 차수', '상태', '발행자', '발행 시각', '근태 인원', '퇴사 인원', '수신자', '수신 시각', '상세',
+  ]);
+  expect(within(table).getByText('2차')).toBeTruthy();
   expect(screen.getByText('2026-12-01 01:00:00')).toBeTruthy();
   expect(screen.getByRole('link', { name: '인계 상세' }).getAttribute('href')).toBe('/payroll/handoffs/handoff-1');
 });
@@ -86,7 +96,11 @@ it('사번·이름 검색에서 같은 employeeId로 소속 이력 두 건과 �
   expect(work.textContent).toContain('운영팀');
   expect(work.textContent).not.toContain('다른 곳');
   expect(work.textContent).toContain('8시간');
-  expect(within(work).getAllByText('1회 · 1분')).toHaveLength(2);
+  for (const label of ['지각 횟수', '지각 시간', '조퇴 횟수', '조퇴 시간']) {
+    expect(within(work).getAllByText(label)).toHaveLength(2);
+  }
+  expect(within(work).getAllByText('1회')).toHaveLength(2);
+  expect(within(work).getAllByText('1분')).toHaveLength(2);
   expect(work.textContent).toContain('미확정');
   const settlement = within(comparison).getByRole('region', { name: '퇴사 정산' });
   expect(settlement.textContent).toContain('1.5일');
@@ -139,4 +153,10 @@ it('정상 XLSX만 저장하고 내려받기만 한 상태를 수신 대기로 �
   expect(send.mock.calls[0][0]).toBe('/payroll/handoffs/handoff-1/export');
   expect(screen.getByText('수신 대기')).toBeTruthy();
   expect(screen.getByRole('button', { name: '수신 확인' })).toBeTruthy();
+});
+
+it('인계함에서 대상 월을 비운 다음 페이지도 전체 기간을 조회한다', () => {
+  show('payroll/handoffs', { payrollList: { month: null, status: 'WAITING', page: 0, hasNext: true, rows: [handoff] } });
+  const next = new URL(screen.getByRole('link', {name: '다음'}).getAttribute('href')!, location.origin);
+  expect(next.searchParams.get('month')).toBe('');
 });

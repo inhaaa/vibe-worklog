@@ -38,6 +38,10 @@ it('stages a grant and revocation and saves only selected role rows after confir
   fireEvent.click(view.getByRole('button', { name: '사원 추가' }));
   const picker = within(view.getByRole('dialog', { name: '사원 추가' }));
   fireEvent.click(await picker.findByRole('checkbox', { name: '새 사원 후보 선택' }));
+  const candidates = picker.getByRole('table', { name: '후보 사원' });
+  for (const name of ['선택', '사번', '이름', '현재 조직', '상태']) {
+    expect(within(candidates).getByRole('columnheader', { name })).toBeTruthy();
+  }
   fireEvent.click(picker.getByRole('button', { name: '선택한 사원 추가' }));
   expect(await view.findByText('부여 예정')).toBeTruthy();
   fireEvent.click(await view.findByLabelText('기존 사원 권한 행 선택'));
@@ -47,7 +51,10 @@ it('stages a grant and revocation and saves only selected role rows after confir
   expect(fetcher).toHaveBeenCalledTimes(1);
   fireEvent.click(view.getByRole('button', { name: '저장' }));
   const confirm = within(view.getByRole('dialog', { name: '권한 변경 확인' }));
-  fireEvent.change(confirm.getByLabelText('변경 사유'), { target: { value: '결재 업무 조정' } });
+  const reason = confirm.getByRole('textbox', { name: '변경 사유' });
+  expect(reason.closest('.wl-input-sheet .wl-form-value')).toBeTruthy();
+  expect(reason).toMatchObject({ required: true, maxLength: 500 });
+  fireEvent.change(reason, { target: { value: '결재 업무 조정' } });
   fireEvent.click(confirm.getByRole('button', { name: '2건 저장' }));
   fireEvent.click(await view.findByRole('button', { name: '목록 확인' }));
   await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));

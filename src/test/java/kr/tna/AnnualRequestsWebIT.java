@@ -128,9 +128,15 @@ class AnnualRequestsWebIT {
         assertEquals("OUTSIDE_WORK",application.path("applicationKind").asString());
         assertEquals(1,application.at("/annual/requests").size());
         assertEquals(outside.toString(),application.at("/annual/requests/0/id").asString());
-        var initial=ReactPageAssertions.envelope(mvc.perform(as(get("/me/requests/new"),worker)).andExpect(status().isOk()).andReturn()).path("data");
-        assertTrue(initial.path("applicationHub").asBoolean());
-        assertTrue(initial.path("compose").isNull());
+        for (String path : List.of("/me/requests/apply", "/me/requests/new")) {
+            var initial = ReactPageAssertions.envelope(mvc.perform(as(get(path), worker))
+                    .andExpect(status().isOk()).andReturn()).path("data");
+            assertTrue(initial.path("applicationHub").asBoolean());
+            assertTrue(initial.path("compose").isNull());
+            assertEquals("LEAVE_DAY", initial.path("applicationKind").asString());
+            assertEquals(1, initial.at("/annual/requests").size());
+            assertEquals("LEAVE_DAY", initial.at("/annual/requests/0/kind").asString());
+        }
     }
     @Test void correctionApplicationOpensTheRequestedDayInTheSelectedApplication() throws Exception {
         var day=today.withDayOfYear(1).minusDays(1);

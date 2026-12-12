@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { PageRequestError } from '../transport';
 import type { CsrfToken } from '../types';
-import { duration, ErrorNotice } from '../ui';
+import { duration, ErrorNotice, FormRow, FormTable } from '../ui';
 import { monthEndReasons } from './CompanyAttendanceNavigation';
 import type { MonthEndReview } from './MonthEndReviewPage';
 import { monthEndAccessDenied, monthEndReason, monthEndRequest } from './monthEndApi';
@@ -124,13 +124,17 @@ export function MonthEndBatch({ target, csrf, returnTo, close, onCalculated, ref
     return <section className="month-review-batch" aria-label="재집계 결과">
       <h3 ref={heading} tabIndex={-1}>재집계 결과</h3>
       <p>사원별 주간 집계 {receipt.weekCount}건 · 해소 {resolved}건 · 확인 필요 {receipt.rows.length - resolved}건</p>
-      <ul className="month-review-batch-rows" aria-label="근무일별 재집계 결과">{receipt.rows.map(row =>
-        <li key={dayKey(row)}>
-          <div><strong>{row.employeeNo} · {row.employeeName}</strong><time dateTime={row.workDate}>{row.workDate}</time></div>
-          <div>실근로 <strong>{row.actualWorkMillis == null ? '미확정' : row.actualWorkMillis === 0 ? '0시간' : duration(row.actualWorkMillis)}</strong></div>
-          <div>{row.reasons.length ? '남은 사유 · ' + reasonNames(row.reasons) : '해소'}</div>
-          <a className="t-btn" href={'/worktime/results/' + encodeURIComponent(row.resultId) + '?' + back}>일 결과 상세</a>
-        </li>)}</ul>
+      <div className="table-scroll wl-data-sheet" tabIndex={0}>
+        <table aria-label="근무일별 재집계 결과">
+          <thead><tr>{['사번', '이름', '근무일', '실근로', '확인 사유', '상세'].map(label => <th key={label} scope="col">{label}</th>)}</tr></thead>
+          <tbody>{receipt.rows.map(row => <tr key={dayKey(row)}>
+            <td>{row.employeeNo}</td><td>{row.employeeName}</td><td>{row.workDate}</td>
+            <td>{row.actualWorkMillis == null ? '미확정' : row.actualWorkMillis === 0 ? '0시간' : duration(row.actualWorkMillis)}</td>
+            <td>{row.reasons.length ? reasonNames(row.reasons) : '해소'}</td>
+            <td><a className="t-btn" href={'/worktime/results/' + encodeURIComponent(row.resultId) + '?' + back}>일 결과 상세</a></td>
+          </tr>)}</tbody>
+        </table>
+      </div>
       {list === 'loading' && <p role="status">같은 조건으로 목록을 조회하고 있습니다.</p>}
       {list === 'failed' && <ErrorNotice message="재집계를 완료했습니다. 월말 확인 대상 목록을 다시 조회해 주세요." />}
       <div className="actions">
@@ -155,17 +159,21 @@ export function MonthEndBatch({ target, csrf, returnTo, close, onCalculated, ref
     <h3 ref={heading} tabIndex={-1}>재집계 미리보기</h3>
     <p>선택한 근무일 {preview.rows.length}건 · 사원별 주간 집계 {preview.weekCount}건</p>
     <p>선택한 날이 속한 주를 재집계합니다. 인접 월이 마감되면 아래 계산 범위에 표시한 열린 날짜만 저장합니다.</p>
-    <ul className="month-review-batch-rows" aria-label="선택한 근무일과 재집계 범위">{preview.rows.map(row =>
-      <li key={dayKey(row)}>
-        <div><strong>{row.employeeNo} · {row.employeeName}</strong><time dateTime={row.workDate}>{row.workDate}</time></div>
-        <div>{reasonNames(row.reasons)}</div>
-        <div>계산 범위 <span>{row.weekStart} ~ {row.weekEnd}</span></div>
-      </li>)}</ul>
+    <div className="table-scroll wl-data-sheet" tabIndex={0}>
+      <table aria-label="선택한 근무일과 재집계 범위">
+        <thead><tr>{['사번', '이름', '근무일', '확인 사유', '계산 시작일', '계산 종료일'].map(label => <th key={label} scope="col">{label}</th>)}</tr></thead>
+        <tbody>{preview.rows.map(row => <tr key={dayKey(row)}>
+          <td>{row.employeeNo}</td><td>{row.employeeName}</td><td>{row.workDate}</td>
+          <td>{reasonNames(row.reasons)}</td><td>{row.weekStart}</td><td>{row.weekEnd}</td>
+        </tr>)}</tbody>
+      </table>
+    </div>
     <form action={path} method="post" className="month-review-batch-form" onSubmit={execute}>
-      <label htmlFor="month-end-calculation-reason">재집계 사유</label>
+      <FormTable><FormRow htmlFor="month-end-calculation-reason" label="재집계 사유" required>
       <input ref={reasonInput} type="text" className="t-input" id="month-end-calculation-reason" name="calculationReason" required
         value={reason} readOnly={step !== 'ready'} onChange={event => { setReason(event.currentTarget.value); setError(''); }}
         aria-invalid={locallyInvalid || (step === 'ready' && Boolean(error)) || undefined} aria-describedby="month-end-reason-help" />
+      </FormRow></FormTable>
       <small id="month-end-reason-help">한 줄 1~500자 · 앞뒤 공백 제외 · 현재 {length}자</small>
       <ErrorNotice message={error || (locallyInvalid && forbiddenCharacters ? '탭·제어 문자와 올바르지 않은 문자는 사용할 수 없습니다.' : '')} />
       <div className="actions">

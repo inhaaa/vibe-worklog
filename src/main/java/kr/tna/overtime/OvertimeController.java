@@ -1,10 +1,13 @@
 package kr.tna.overtime;
 
+import jakarta.servlet.http.HttpServletRequest;
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.time.YearMonth;
 import java.util.Map;
 import java.util.UUID;
 import kr.tna.common.auth.TnaPrincipal;
+import kr.tna.org.OrgCommands;
 import kr.tna.org.OrgException;
 import kr.tna.request.LeaveWorkflowService;
 import org.springframework.http.CacheControl;
@@ -21,10 +24,12 @@ public class OvertimeController {
                        String basisToken, String routeToken, UUID commandId) {}
     private final OvertimeDirectory directory;
     private final LeaveWorkflowService workflow;
+    private final OrgCommands dates;
 
-    public OvertimeController(OvertimeDirectory directory, LeaveWorkflowService workflow) {
+    public OvertimeController(OvertimeDirectory directory, LeaveWorkflowService workflow, OrgCommands dates) {
         this.directory=directory;
         this.workflow=workflow;
+        this.dates=dates;
     }
     @GetMapping("/me/overtime")
     ModelAndView employee(@AuthenticationPrincipal TnaPrincipal actor, @RequestParam(required=false) LocalDate date,
@@ -34,7 +39,13 @@ public class OvertimeController {
     @GetMapping("/admin/overtime")
     ModelAndView company(@AuthenticationPrincipal TnaPrincipal actor, @RequestParam(required=false) LocalDate from,
                          @RequestParam(required=false) LocalDate to, @RequestParam(defaultValue="") String q,
-                         @RequestParam(defaultValue="") String status, @RequestParam(defaultValue="0") int page) {
+                         @RequestParam(defaultValue="") String status, @RequestParam(defaultValue="0") int page,
+                         HttpServletRequest request) {
+        if (request.getParameter("from") == null && request.getParameter("to") == null) {
+            var month = YearMonth.from(dates.today());
+            from = month.atDay(1);
+            to = month.atEndOfMonth();
+        }
         return new ModelAndView("overtime/admin").addObject("overtime",directory.company(actor,from,to,q,status,page));
     }
     @PostMapping(value="/me/overtime/preview", consumes="application/json")

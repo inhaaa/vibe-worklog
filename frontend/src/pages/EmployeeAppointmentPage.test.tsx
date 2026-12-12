@@ -31,6 +31,9 @@ it('취소 가능한 최신 발령을 선택해 같은 명령으로 재시도하
   ] } };
   const view = render(<CsrfContext value={csrf}><EmployeeAppointmentPage data={data} reload={reload} /></CsrfContext>);
   const recent = within(view.getByRole('region', { name: '최근 재직자 발령' }));
+  for (const name of ['조직', '직급', '직책', '직무', '비고', '취소 비고', '상태', '관리']) {
+    expect(recent.getByRole('columnheader', { name })).toBeTruthy();
+  }
   expect(recent.getAllByRole('button', { name: /확정 취소/ })).toHaveLength(1);
   fireEvent.click(recent.getByRole('button', { name: /합성 사원.*2026-12-02.*확정 취소/ }));
   const modal = within(view.getByRole('dialog'));

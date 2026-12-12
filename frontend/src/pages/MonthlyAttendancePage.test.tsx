@@ -44,7 +44,8 @@ it('전체 사원의 집계 범위를 확인하고 두 번 눌러도 한 번 실
   fireEvent.click(button('집계 대상 확인'));
   const review = within(await screen.findByRole('region', { name: '집계 대상 확인' }));
   expect(screen.queryByRole('button', { name: '집계 대상 확인' })).toBeNull();
-  expect(review.getByText('2026-12-01 ~ 2026-12-02')).toBeTruthy();
+  expect(review.getByText('집계 시작일').nextElementSibling?.textContent).toBe('2026-12-01');
+  expect(review.getByText('집계 종료일').nextElementSibling?.textContent).toBe('2026-12-02');
   expect(review.getByText('2명')).toBeTruthy();
   const execute = review.getByRole('button', { name: '집계 실행' });
   fireEvent.click(execute);
@@ -129,4 +130,16 @@ it('공개 데모에서는 월을 조회할 수 있고 집계 요청은 보낼 �
   expect(screen.getByLabelText<HTMLInputElement>('기준 월').disabled).toBe(false);
   expect(button('집계 대상 확인').disabled).toBe(true);
   await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(1));
+});
+
+it('공개 데모에서 마감한 월은 상태와 처리 이력을 첫 조회에서 바로 보여준다', async () => {
+  const fetcher = send(() => Response.json({ ...open, status: 'CLOSED', version: 1,
+    history: [{ version: 1, status: 'CLOSED', changedAt: '2026-12-12T13:56:46Z', actorName: '가상 담당자', reason: '월 집계 확인' }] }));
+  show(false);
+  await screen.findByText('마감 완료');
+  const history = within(screen.getByRole('table', {name: '마감 처리 이력'}));
+  expect(history.getByText('2026-12-12 22:56:46')).toBeTruthy();
+  expect(history.getByText('월 집계 확인')).toBeTruthy();
+  expect(screen.queryByText('공개 데모에서는 월 집계를 실행할 수 없습니다.')).toBeNull();
+  expect(fetcher).toHaveBeenCalledTimes(1);
 });

@@ -79,9 +79,7 @@ const clock = (value: string | null) => value ? fmtDateTime(value).slice(11) : '
 function PlannedSchedule({ row }: { row: Row }) {
   const leaveName = calendarLeaveSummary(row.effectiveLeave ?? []);
   const badge = scheduleBadges[row.scheduleKind];
-  const label = row.scheduleKind === 'WORKDAY' && row.startTime && row.endTime
-    ? (row.workMode === 'SELECTIVE' ? '선택 가능 ' : '') + fmtTime(row.startTime) + ' ~ ' + fmtTime(row.endTime)
-    : badge.label;
+  const label = row.scheduleKind === 'WORKDAY' && row.workMode === 'SELECTIVE' ? '선택 가능' : badge.label;
   return <span className="t-tag" data-schedule-kind={leaveName ? 'leave' : badge.kind}>{leaveName || label}</span>;
 }
 
@@ -138,15 +136,22 @@ export function AttendancePeriodPage({ model, error, showHeader = true }: {
         : <div className="t-sheet-compact" role="region" aria-label="기간별 출퇴근 표" tabIndex={0}>
         <table aria-label="기간별 출퇴근 기록">
           <thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">날짜</th><th scope="col" role="columnheader">예정</th>
-            <th scope="col" role="columnheader">출근</th><th scope="col" role="columnheader">퇴근</th><th scope="col" role="columnheader">상태</th>
+            <th scope="col" role="columnheader">예정 시작</th><th scope="col" role="columnheader">예정 종료</th>
+            <th scope="col" role="columnheader">출근</th><th scope="col" role="columnheader">퇴근</th>
+            <th scope="col" role="columnheader">상태</th><th scope="col" role="columnheader">정정 상태</th>
             <th scope="col" role="columnheader">실근로</th><th scope="col" role="columnheader">근태</th></tr></thead>
           <tbody role="rowgroup">{rows.map(row => <tr key={row.workDate} role="row">
             <th scope="row" role="rowheader"><a href={`${attendance}?date=${row.workDate}`}>{row.workDate}</a></th>
             <td role="cell" data-label="예정"><PlannedSchedule row={row} /></td>
+            <td role="cell" data-label="예정 시작">{row.scheduleKind === 'WORKDAY' && row.startTime ? fmtTime(row.startTime) : '-'}</td>
+            <td role="cell" data-label="예정 종료">{row.scheduleKind === 'WORKDAY' && row.endTime ? fmtTime(row.endTime) : '-'}</td>
             <td role="cell" data-label="출근">{clock(row.inAt)}</td>
             <td role="cell" data-label="퇴근">{clock(row.outAt)}</td>
             <td role="cell" data-label="상태" className="attendance-period-status">
               <RecordStatus row={row} today={today} />
+            </td>
+            <td role="cell" data-label="정정 상태" className="attendance-period-status">
+              {!row.corrected && !row.pendingCorrection && '-'}
               {row.corrected && <span className="t-tag blue">정정 반영</span>}{row.pendingCorrection && <span className="t-tag amber">정정 대기</span>}
             </td>
             <td role="cell" data-label="실근로">{row.workStatus === 'PENDING' ? '확인 전'

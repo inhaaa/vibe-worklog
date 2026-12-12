@@ -14,6 +14,7 @@ const kinds: Record<string, string> = {
 export const ledgerKindName = (kind: string) => kinds[kind] ?? kind;
 
 export function PersonalLeaveLedger({ ledger }: { ledger: PersonalLedger }) {
+  const showDecision = ledger.entries.some(entry => entry.entryKind === 'MONTHLY_ACCRUAL' && entry.monthlyDecision);
   return <div className="t-annual-page annual-leave-page">
     <PageHeader title="내 연차 내역" actions={<a className="t-btn" href="/me/requests">내 신청 이력</a>} />
     <section className="annual-ledger-balance" aria-labelledby="annual-usable">
@@ -31,15 +32,14 @@ export function PersonalLeaveLedger({ ledger }: { ledger: PersonalLedger }) {
         ? `입사기념일 기준 1년(${fmtDate(ledger.periodStart)} ~ ${fmtDate(ledger.periodEnd)})의 연차와 이 기간에 반영된 변동을 표시합니다.`
         : `${ledger.year}년분 연차와 회계기간(${fmtDate(ledger.periodStart)} ~ ${fmtDate(ledger.periodEnd)})에 반영된 변동을 표시합니다.`}</p>
       {ledger.entries.length ? <AnnualLeaveTable label="연차 변동 이력"
-        columns={['구분', '일수 증감', '연차 기준 연도', '반영일', '휴가 사용일', '근거·사유']}
+        columns={['구분', ...(showDecision ? ['개근 판단'] : []), '일수 증감', '연차 기준 연도', '반영일', '휴가 사용일', '근거', '사유']}
         rows={ledger.entries.map(entry => ({ id: entry.id, cells: [
-          <><strong>{ledgerKindName(entry.entryKind)}</strong>
-            {entry.entryKind === 'MONTHLY_ACCRUAL' && entry.monthlyDecision && <small>{decisionNames[entry.monthlyDecision]}</small>}</>,
+          <strong>{ledgerKindName(entry.entryKind)}</strong>,
+          ...(showDecision ? [entry.entryKind === 'MONTHLY_ACCRUAL' && entry.monthlyDecision ? decisionNames[entry.monthlyDecision] : '—'] : []),
           (entry.signedQuantityDays > 0 ? '+' : '') + entry.signedQuantityDays + '일',
           entry.entitlementYear == null ? '연도 미확인' : entry.entitlementYear + '년',
           fmtDate(entry.effectiveOn), entry.leaveDate ? fmtDate(entry.leaveDate) : '해당 없음',
-          <>{entry.sourceReference && <span className="annual-entry-source">{entry.sourceReference}</span>}
-            {entry.reason || '사유 미등록'}</>,
+          entry.sourceReference || '—', entry.reason || '사유 미등록',
         ] }))} /> : <p>{ledger.year}년에 조회할 연차 변동이 없습니다.</p>}
     </section>
   </div>;

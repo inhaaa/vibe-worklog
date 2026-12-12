@@ -68,10 +68,6 @@ function clock(value: string | null) {
   return value ? fmtTime(fmtDateTime(value).slice(11)) : '미기록';
 }
 
-function arrivalLabel(row: CheckoutRow) {
-  return [clock(row.sourceIn), outsideRecordLabel(row.outsideKind)].filter(Boolean).join(' · ');
-}
-
 function checkoutKey(row: CheckoutRow) {
   return `${row.employeeId}:${row.workDate}`;
 }
@@ -90,7 +86,8 @@ function CheckoutDetails({ row, returnTo, onClose }: { row: CheckoutRow; returnT
       <div><dt>근무일</dt><dd>{row.workDate}</dd></div>
       <div><dt>소속</dt><dd>{row.organizationName ?? '소속 미등록'}</dd></div>
       <div><dt>{row.workMode === 'SELECTIVE' ? '선택 가능 종료' : '예정 퇴근'}</dt><dd>{fmtTime(row.scheduledEnd)}</dd></div>
-      <div><dt>원천 출근</dt><dd>{arrivalLabel(row)}</dd></div>
+      <div><dt>원천 출근</dt><dd>{clock(row.sourceIn)}</dd></div>
+      {row.outsideKind && <div><dt>사외 근무</dt><dd>{outsideRecordLabel(row.outsideKind)}</dd></div>}
       <div><dt>원천 퇴근</dt><dd>{clock(row.sourceOut)}</dd></div>
       <div><dt>유효 출근</dt><dd>{clock(row.effectiveIn)}</dd></div>
       <div><dt>유효 퇴근</dt><dd>{clock(row.effectiveOut)}</dd></div>
@@ -115,12 +112,14 @@ export function CheckoutOperationsPage({ model: m }: { model: CheckoutOperations
   const selected = m.rows.find(row => checkoutKey(row) === selectedKey);
   const returnTo = checkoutHref(m);
   const period = m.date === m.to ? m.date : `${m.date} ~ ${m.to}`;
+  const hasOutside = m.rows.some(row => outsideRecordLabel(row.outsideKind));
   const columns = useMemo<ColDef<CheckoutRow>[]>(() => [
     { field: 'workDate', headerName: '근무일', minWidth: 120, cellClass: 'w-sheet-center' },
     { colId: 'employeeNo', headerName: '사번', valueGetter: ({ data }) => data?.employeeNo, minWidth: 96 },
     { colId: 'employeeName', headerName: '이름', valueGetter: ({ data }) => data?.employeeName, minWidth: 104 },
     { colId: 'organization', headerName: '소속', valueGetter: ({ data }) => data?.organizationName ?? '소속 미등록', minWidth: 110 },
-    { colId: 'sourceIn', headerName: '원천 출근', valueGetter: ({ data }) => data && arrivalLabel(data), minWidth: 135 },
+    { colId: 'sourceIn', headerName: '원천 출근', valueGetter: ({ data }) => clock(data?.sourceIn ?? null), minWidth: 100 },
+    { field: 'outsideKind', headerName: '사외 근무', hide: !hasOutside, valueGetter: ({ data }) => outsideRecordLabel(data?.outsideKind) ?? '—', minWidth: 114 },
     { colId: 'sourceOut', headerName: '원천 퇴근', valueGetter: ({ data }) => clock(data?.sourceOut ?? null), cellClass: 'w-sheet-center', minWidth: 100 },
     { colId: 'effectiveOut', headerName: '유효 퇴근', valueGetter: ({ data }) => clock(data?.effectiveOut ?? null), cellClass: 'w-sheet-center', minWidth: 100 },
     { colId: 'recordState', headerName: '정정 상태', valueGetter: ({ data }) => data && recordLabels[data.recordState], minWidth: 105 },
@@ -129,7 +128,7 @@ export function CheckoutOperationsPage({ model: m }: { model: CheckoutOperations
       cellClass: 'w-sheet-center', sortable: false, filter: false, resizable: false }, row =>
       <button type="button" className="t-btn checkout-detail-trigger" aria-haspopup="dialog" aria-label={checkoutDetailLabel(row)}
         onClick={() => setSelectedKey(checkoutKey(row))}>보기</button>),
-  ], []);
+  ], [hasOutside]);
   return <>
     <PageHeader title="회사 근무현황" />
     <CompanyAttendanceViews active="checkout" />

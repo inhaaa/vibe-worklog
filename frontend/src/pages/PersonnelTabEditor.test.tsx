@@ -30,6 +30,7 @@ it('가족 양식은 관계를 요구하고 선택 입력은 비워 둘 수 있�
   const name = relative.getByLabelText<HTMLInputElement>('가족 이름');
   const relationship = relative.getByLabelText<HTMLSelectElement>('관계');
   const birth = relative.getByLabelText<HTMLInputElement>('가족 생년월일');
+  expect(name.closest('.wl-input-sheet')).toBeTruthy();
   expect(name.required).toBe(false);
   expect(relationship.required).toBe(true);
   expect(relationship.value).toBe('');
@@ -105,7 +106,7 @@ it('기본사항은 기존 재직·입사·보훈 선택값을 복원하고 미�
 
 it.each([
   ['qualification', '자격 정보', '자격명', '발급기관'],
-  ['language', '어학 정보', '언어·시험명', '등급 또는 점수'],
+  ['language', '어학 정보', '어학 항목', '등급 또는 점수'],
 ] as const)('%s 양식이 날짜와 자료의 역할을 구분한다', (tab, group, title, detail) => {
   const view = show({ tab });
   const fields = within(view.getByRole('group', { name: group }));

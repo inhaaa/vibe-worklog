@@ -62,7 +62,12 @@ class EmploymentLeaveWebIT {
     @Test void managerAndEmployeeSeeTheSameZeroDayDecisionAndExitReceipt() throws Exception {
         var list = page(admin, get(PATH).param("q", "W-101"));
         assertEquals(1, list.path("employees").size());
-        assertTrue(list.path("monthly").isNull() || list.path("monthly").isMissingNode());
+        assertEquals(worker.employeeId().toString(), list.at("/monthly/employeeId").asString());
+        assertEquals(worker.employeeId().toString(), list.at("/exit/employeeId").asString());
+        var empty = page(admin, get(PATH).param("q", "NO-MATCH"));
+        assertTrue(empty.path("employees").isEmpty());
+        assertTrue(empty.path("monthly").isMissingNode());
+        assertTrue(empty.path("exit").isMissingNode());
         var selected = selected();
         var period = selected.at("/monthly/periods/0");
         assertEquals(1, selected.at("/monthly/periods").size());

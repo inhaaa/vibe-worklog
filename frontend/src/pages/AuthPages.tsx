@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import type { DemoAccount, PageProps } from '../types';
-import { Form, Field, TextAreaField, ErrorNotice, fmtDateTime } from '../ui';
+import { Form, FormTable, Field, TextAreaField, ErrorNotice, fmtDateTime } from '../ui';
+import { WorklogSheet } from '../components/WorklogSheet';
 import './DemoAccess.css';
 import './DemoLanding.css';
 
@@ -468,50 +469,37 @@ function OperatorLogin({ model: m }: { model: AuthModel }) {
     </main>
   );
 }
-function TenantCard({ tenant: t }: { tenant: Tenant }) {
+function TenantRow({ tenant: t }: { tenant: Tenant }) {
   const [commands] = useState(() => ({ state: crypto.randomUUID(), reissue: crypto.randomUUID() }));
+  const stateForm = `tenant-state-${t.id}`;
+  const invitationForm = `tenant-invitation-${t.id}`;
   return (
-    <article>
-      <h3>
-        {t.companyCode} · {t.displayName}
-      </h3>
-      <p>{t.active ? '이용 활성' : '이용 중지'}</p>
-      <Form action={`/operator/tenants/${t.id}/state`} method="post" className="admin-form">
-        {hidden('active', !t.active)}
-        {hidden('expectedVersion', t.version)}
-        {hidden('commandId', commands.state)}
-        <Field
-          id={`state-${t.id}`}
-          label="이용 상태 변경 사유"
-          name="reason"
-          maxLength={500}
-          required
-        />
-        <button>{t.active ? '이용 중지' : '이용 활성'}</button>
-      </Form>
-      {t.active && (
-        <Form
-          action={`/operator/tenants/${t.id}/initial-invitations`}
-          method="post"
-          className="admin-form"
-        >
+    <tr>
+      <th scope="row">{t.companyCode}</th>
+      <td>{t.displayName}</td>
+      <td>{t.active ? '이용 활성' : '이용 중지'}</td>
+      <td>
+        <Form id={stateForm} action={`/operator/tenants/${t.id}/state`} method="post">
+          {hidden('active', !t.active)}
           {hidden('expectedVersion', t.version)}
-          {hidden('commandId', commands.reissue)}
-          <p>
-            최초 미수락 계정의 같은 이메일로만 재발급합니다. 수락한 계정이나 다른 관리자를 만들 수
-            없습니다.
-          </p>
-          <Field
-            id={`reissue-${t.id}`}
-            label="최초 초대 재발급 사유"
-            name="reason"
-            maxLength={500}
-            required
-          />
-          <button>최초 미수락 초대 재발급</button>
+          {hidden('commandId', commands.state)}
+          <input id={`state-${t.id}`} className="t-input" aria-label={`${t.companyCode} 이용 상태 변경 사유`}
+            name="reason" maxLength={500} required />
         </Form>
-      )}
-    </article>
+      </td>
+      <td><button className="t-btn" type="submit" form={stateForm}>{t.active ? '이용 중지' : '이용 활성'}</button></td>
+      {t.active ? <>
+        <td>
+          <Form id={invitationForm} action={`/operator/tenants/${t.id}/initial-invitations`} method="post">
+            {hidden('expectedVersion', t.version)}
+            {hidden('commandId', commands.reissue)}
+            <input id={`reissue-${t.id}`} className="t-input" aria-label={`${t.companyCode} 최초 초대 재발급 사유`}
+              name="reason" maxLength={500} required />
+          </Form>
+        </td>
+        <td><button className="t-btn" type="submit" form={invitationForm}>최초 미수락 초대 재발급</button></td>
+      </> : <><td>—</td><td>—</td></>}
+    </tr>
   );
 }
 function Tenants({ model: m }: { model: TenantsModel }) {
@@ -539,94 +527,107 @@ function Tenants({ model: m }: { model: TenantsModel }) {
           </p>
         )}
         <ErrorNotice message={m.error} />
-        <section className="panel">
+        <section className="wl-section">
           <h2>고객사 이용 상태</h2>
-          {m.tenants.map((t) => (
-            <TenantCard key={`${t.id}:${t.version}`} tenant={t} />
-          ))}
+          <p className="hint">최초 미수락 계정의 같은 이메일로만 재발급합니다. 수락한 계정이나 다른 관리자를 만들 수 없습니다.</p>
+          <div className="t-sheet-compact" role="region" aria-label="고객사 목록" tabIndex={0}>
+            <table aria-label="고객사 이용 상태">
+              <thead><tr>
+                <th scope="col">회사 코드</th><th scope="col">회사명</th><th scope="col">이용 상태</th>
+                <th scope="col">상태 변경 사유</th><th scope="col">상태 변경</th>
+                <th scope="col">최초 초대 재발급 사유</th><th scope="col">최초 초대 재발급</th>
+              </tr></thead>
+              <tbody>
+                {m.tenants.map(t => <TenantRow key={`${t.id}:${t.version}`} tenant={t} />)}
+                {!m.tenants.length && <tr><td colSpan={7}>등록된 고객사가 없습니다.</td></tr>}
+              </tbody>
+            </table>
+          </div>
         </section>
-        <section className="panel">
+        <section className="wl-section">
           <h2>신규 연결</h2>
-          <Form action="/operator/tenants" method="post" className="admin-form">
+          <Form action="/operator/tenants" method="post">
             {hidden('commandId', f.commandId)}
-            <Field
-              id="companyCode"
-              label="회사 코드"
-              name="companyCode"
-              value={f.companyCode}
-              maxLength={80}
-              required
-            />
-            <Field
-              id="companyName"
-              label="회사명"
-              name="companyName"
-              value={f.companyName}
-              maxLength={120}
-              required
-            />
-            <Field
-              id="employeeNo"
-              label="최초 담당자 사번"
-              name="employeeNo"
-              value={f.employeeNo}
-              maxLength={40}
-              required
-            />
-            <Field
-              id="employeeName"
-              label="최초 담당자 이름"
-              name="employeeName"
-              value={f.employeeName}
-              maxLength={120}
-              required
-            />
-            <Field
-              id="joinedOn"
-              label="확인한 입사일"
-              name="joinedOn"
-              type="date"
-              value={f.joinedOn}
-              required
-            />
-            <Field
-              id="email"
-              label="최초 담당자 업무 이메일"
-              name="email"
-              type="email"
-              value={f.email}
-              maxLength={254}
-              required
-            />
-            <TextAreaField
-              id="relationshipBasis"
-              label="회사 관계·연락 경로 검토 근거"
-              name="relationshipBasis"
-              value={f.relationshipBasis}
-              maxLength={500}
-              required
-            />
-            <TextAreaField
-              id="reason"
-              label="등록 사유"
-              name="reason"
-              value={f.reason}
-              maxLength={500}
-              required
-            />
-            <button>신규 회사·최초 초대 연결</button>
+            <FormTable columns={2}>
+              <Field
+                id="companyCode"
+                label="회사 코드"
+                name="companyCode"
+                value={f.companyCode}
+                maxLength={80}
+                required
+              />
+              <Field
+                id="companyName"
+                label="회사명"
+                name="companyName"
+                value={f.companyName}
+                maxLength={120}
+                required
+              />
+              <Field
+                id="employeeNo"
+                label="최초 담당자 사번"
+                name="employeeNo"
+                value={f.employeeNo}
+                maxLength={40}
+                required
+              />
+              <Field
+                id="employeeName"
+                label="최초 담당자 이름"
+                name="employeeName"
+                value={f.employeeName}
+                maxLength={120}
+                required
+              />
+              <Field
+                id="joinedOn"
+                label="확인한 입사일"
+                name="joinedOn"
+                type="date"
+                value={f.joinedOn}
+                required
+              />
+              <Field
+                id="email"
+                label="최초 담당자 업무 이메일"
+                name="email"
+                type="email"
+                value={f.email}
+                maxLength={254}
+                required
+              />
+              <TextAreaField
+                id="relationshipBasis"
+                label="회사 관계·연락 경로 검토 근거"
+                name="relationshipBasis"
+                value={f.relationshipBasis}
+                maxLength={500}
+                required
+              />
+              <TextAreaField
+                id="reason"
+                label="등록 사유"
+                name="reason"
+                value={f.reason}
+                maxLength={500}
+                required
+              />
+            </FormTable>
+            <div className="wl-form-actions">
+              <button type="submit" className="t-btn primary">신규 회사·최초 초대 연결</button>
+            </div>
           </Form>
         </section>
-        <section className="panel">
-          <h2>운영 감사 (최근100개)</h2>
-          <ul>
-            {m.audit.map((a) => (
-              <li key={a.id}>
-                {fmtDateTime(a.createdAt)} · {a.action} · {a.reason} · DB {a.dbActor}
-              </li>
-            ))}
-          </ul>
-        </section>
+        <WorklogSheet label="운영 감사 목록" title="운영 감사 (최근 100건)"
+          rows={m.audit} getRowId={row => row.id} emptyMessage="운영 감사 기록이 없습니다."
+          columns={[
+            { field: 'createdAt', headerName: '처리 시각', minWidth: 178, valueFormatter: ({ value }) => fmtDateTime(value) },
+            { field: 'action', headerName: '작업', minWidth: 155 },
+            { field: 'reason', headerName: '사유', minWidth: 200, flex: 2, wrapText: true, autoHeight: true },
+            { field: 'dbActor', headerName: 'DB 실행자', minWidth: 125 },
+          ]} />
       </main>
     </>
   );

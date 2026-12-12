@@ -1,6 +1,6 @@
-import { cloneElement, useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import type { AriaAttributes, ChangeEvent, FocusEvent, FormEvent, InputHTMLAttributes, ReactElement, ReactNode } from 'react';
-import { ErrorNotice, FormRow } from '../ui';
+import { ErrorNotice, FormRow, FormTable } from '../ui';
 import type { AdminPersonnelView, PersonnelTabId } from './AdminPersonnelPage';
 import type { PersonalDetailsModel } from './PersonalDetails';
 import type { PersonnelModel } from './PersonnelPage';
@@ -30,7 +30,7 @@ export function storedPersonnelValues(selection: AdminPersonnelView, personnel: 
 
 const entryLabels = {
   qualification: ['자격 정보', '자격명', '발급기관'],
-  language: ['어학 정보', '언어·시험명', '등급 또는 점수'],
+  language: ['어학 정보', '어학 항목', '등급 또는 점수'],
 } as const;
 
 /** Active job names; a stored name outside them (old free text, retired job) stays selectable as 현재값. */
@@ -77,7 +77,7 @@ function validationError(control: FieldControl, tab: PersonnelTabId) {
 function FormGroup({ label, title = false, children }: { label: string; title?: boolean; children: ReactNode }) {
   return <div className="t-personnel-form-group" role="group" aria-label={label}>
     {title && <h3>{label}</h3>}
-    {children}
+    <FormTable>{children}</FormTable>
   </div>;
 }
 
@@ -178,10 +178,10 @@ export function PersonnelTabEditor({ tab, selection, personnel, details, today, 
   const errorNote = (name: string) => inlineErrors[name] &&
     <p className="t-personnel-inline-error" role="alert" id={`${fieldId(name)}-error`}>{inlineErrors[name]}</p>;
   const row = ({ name, label, control, required }: EditField) =>
-    <div className="t-personnel-field-row" key={name}><FormRow label={label} htmlFor={fieldId(name)} required={required}>
+    <FormRow key={name} label={label} htmlFor={fieldId(name)} required={required}>
       {control}
       {errorNote(name)}
-    </FormRow></div>;
+    </FormRow>;
   const inputField = (name: string, label: string, options: InputHTMLAttributes<HTMLInputElement> = {}): EditField => ({
     name, label, required: options.required, control: <input className="t-input" defaultValue={value(name)} {...controlProps(name)} {...options} />,
   });
@@ -255,18 +255,15 @@ export function PersonnelTabEditor({ tab, selection, personnel, details, today, 
       {renderSummary && <>
         {renderSummary((name, label) => {
           const field = summaryFields.find(option => option.name === name);
-          return field && <div className="t-personnel-inline-control">
-            {cloneElement(field.control, { 'aria-label': label })}{errorNote(name)}
-          </div>;
+          return field && row({ ...field, label });
         })}
         {tab === 'basic' && <details className="t-personnel-form-period">
           <summary>추가 관리 항목</summary>
-          {basic.filter(field => additionalBasics.has(field.name)).map(row)}
-          {photoInput}
+          <FormTable>{basic.filter(field => additionalBasics.has(field.name)).map(row)}{photoInput}</FormTable>
         </details>}
       </>}
       {!renderSummary && tab === 'basic' && <>
-        {basic.map(row)}{photoInput}
+        <FormTable>{basic.map(row)}{photoInput}</FormTable>
       </>}
       {tab === 'family' && <>
         <FormGroup label="가족 정보">
@@ -289,7 +286,7 @@ export function PersonnelTabEditor({ tab, selection, personnel, details, today, 
         {select('educationStatus', '학적 상태', [['', '선택'], ...educationStatuses])}
         {historyStart('입학일')}
         {date('effectiveTo', '졸업일')}
-        {legacyDetail && <div className="t-personnel-field-row"><FormRow label="기존 상세"><span>{legacyDetail}</span></FormRow></div>}
+        {legacyDetail && <FormRow label="기존 상세"><span>{legacyDetail}</span></FormRow>}
       </FormGroup>}
       {(tab === 'qualification' || tab === 'language') && (() => {
         const [group, title, detail] = entryLabels[tab];

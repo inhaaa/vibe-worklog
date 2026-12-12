@@ -5,6 +5,7 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.time.DateTimeException;
 import java.time.LocalDate;
+import java.time.YearMonth;
 import java.util.List;
 import java.util.Set;
 import java.util.StringJoiner;
@@ -50,9 +51,11 @@ public class EmployeeOnboardingController {
     private static final JsonMapper BATCH_JSON = JsonMapper.builder().build();
 
     private final EmployeeOnboardingService onboarding;
+    private final OrgCommands dates;
 
-    public EmployeeOnboardingController(EmployeeOnboardingService onboarding) {
+    public EmployeeOnboardingController(EmployeeOnboardingService onboarding, OrgCommands dates) {
         this.onboarding = onboarding;
+        this.dates = dates;
     }
 
     @GetMapping({PATH, PATH + "/{id}", HIRING, HIRING + "/{id}", APPOINTMENTS, APPOINTMENTS + "/{id}"})
@@ -62,6 +65,11 @@ public class EmployeeOnboardingController {
                       @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
                       @RequestParam(defaultValue = "0") int page, HttpServletRequest request) {
         Workspace workspace = workspace(request);
+        if (request.getParameter("from") == null && request.getParameter("to") == null) {
+            var month = YearMonth.from(dates.today());
+            from = month.atDay(1);
+            to = month.plusMonths(1).atEndOfMonth();
+        }
         return page(onboarding.view(actor, q, state, from, to, page, id, null, null, false, workspace), workspace);
     }
 
@@ -183,7 +191,7 @@ public class EmployeeOnboardingController {
         }
     }
 
-    private record ListContext(String q, State state, LocalDate from, LocalDate to, int page) {
+    private record ListContext(String q, State state, LocalDate from, LocalDate to, int page, boolean allDates) {
         static ListContext from(HttpServletRequest request) {
             String query = request.getParameter("q");
             String state = request.getParameter("state");
@@ -195,7 +203,8 @@ public class EmployeeOnboardingController {
                 int number = page == null || page.isBlank() ? 0 : Integer.parseInt(page);
                 OrgCommands.offset(number);
                 return new ListContext(query == null || query.isBlank() ? "" : OrgCommands.requiredText(query, 120, "이름 검색어"),
-                        state == null || state.isBlank() ? null : State.valueOf(state), from, to, number);
+                        state == null || state.isBlank() ? null : State.valueOf(state), from, to, number,
+                        from == null && to == null && (request.getParameter("from") != null || request.getParameter("to") != null));
             } catch (IllegalArgumentException | DateTimeException invalid) {
                 throw new OrgException(400, "조회 날짜·상태·페이지를 확인해 주세요.");
             }
@@ -212,6 +221,7 @@ public class EmployeeOnboardingController {
             var query = new StringJoiner("&", "?", "").setEmptyValue("");
             if (!q.isEmpty()) query.add("q=" + URLEncoder.encode(q, StandardCharsets.UTF_8));
             if (state != null) query.add("state=" + state.name());
+            if (allDates) query.add("from=").add("to=");
             if (from != null) query.add("from=" + from);
             if (to != null) query.add("to=" + to);
             if (page > 0) query.add("page=" + page);
