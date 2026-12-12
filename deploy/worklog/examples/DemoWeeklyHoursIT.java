@@ -43,6 +43,7 @@ public final class DemoWeeklyHoursIT {
             }
             if (requests != 2) throw new AssertionError("두 달의 재택 승인 " + requests);
             tx.execute(TENANT_ID, () -> {
+                new JdbcTemplate(app.getBean("dataSource", javax.sql.DataSource.class)).execute("SET LOCAL statement_timeout = '15s'");
                 importer.verify(staff);
                 return null;
             });

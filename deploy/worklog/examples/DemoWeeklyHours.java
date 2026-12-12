@@ -351,26 +351,36 @@ public final class DemoWeeklyHours {
     private void verifyMonth(LocalDate month, int expected) {
         record Work(int people, int days, long minutes) {}
         var work = jdbc.queryForObject("""
-                WITH latest AS (
+                WITH marked AS MATERIALIZED (
+                    SELECT DISTINCT tenant_id,target_id FROM tna.org_audit_event
+                    WHERE tenant_id=? AND action='DEMO_WEEKLY_HOURS' AND actor_account_id=?
+                ), latest AS MATERIALIZED (
                     SELECT DISTINCT ON (r.employee_id,r.work_date) r.tenant_id,r.employee_id,r.work_date,
                            r.input_revision,r.review_revision,r.actual_work_millis,r.rule_version
-                    FROM tna.day_result r JOIN tna.org_audit_event a
-                      ON a.tenant_id=r.tenant_id AND a.target_id=r.employee_id
-                      AND a.action='DEMO_WEEKLY_HOURS' AND a.actor_account_id=?
+                    FROM tna.day_result r
                     WHERE r.tenant_id=? AND r.work_date>=? AND r.work_date<?
                     ORDER BY r.employee_id,r.work_date,r.result_revision DESC
+                ), shifts AS MATERIALIZED (
+                    SELECT a.tenant_id,a.employee_id,a.valid_from,a.valid_to,d.weekday
+                    FROM tna.effective_schedule_assignment a
+                    JOIN tna.schedule_day d ON d.tenant_id=a.tenant_id AND d.version_id=a.schedule_version_id
+                    WHERE a.tenant_id=? AND d.workday
+                ), days AS MATERIALIZED (
+                    SELECT tenant_id,work_date FROM tna.calendar_effective_day
+                    WHERE tenant_id=? AND work_date>=? AND work_date<? AND kind='WORKDAY'
                 )
                 SELECT count(DISTINCT r.employee_id), count(*), coalesce(sum(r.actual_work_millis),0)/60000
                 FROM latest r
                 JOIN tna.day_input_revision v USING (tenant_id,employee_id,work_date,input_revision,review_revision)
-                JOIN tna.calendar_effective_day c ON c.tenant_id=r.tenant_id AND c.work_date=r.work_date
-                JOIN tna.effective_schedule_assignment a ON a.tenant_id=r.tenant_id AND a.employee_id=r.employee_id
+                JOIN marked m ON m.tenant_id=r.tenant_id AND m.target_id=r.employee_id
+                JOIN days c ON c.tenant_id=r.tenant_id AND c.work_date=r.work_date
+                JOIN shifts a ON a.tenant_id=r.tenant_id AND a.employee_id=r.employee_id
                     AND a.valid_from<=r.work_date AND (a.valid_to IS NULL OR a.valid_to>r.work_date)
-                JOIN tna.schedule_day d ON d.tenant_id=r.tenant_id AND d.version_id=a.schedule_version_id
-                    AND d.weekday=extract(isodow FROM r.work_date)
-                WHERE c.kind='WORKDAY' AND d.workday AND r.rule_version='CALC-4' AND r.actual_work_millis>0
+                    AND a.weekday=extract(isodow FROM r.work_date)
+                WHERE r.rule_version='CALC-4' AND r.actual_work_millis>0
                 """, (r, _) -> new Work(r.getInt(1), r.getInt(2), r.getLong(3)),
-                ACCOUNT_ID, TENANT_ID, month, month.plusMonths(1));
+                TENANT_ID, ACCOUNT_ID, TENANT_ID, month, month.plusMonths(1),
+                TENANT_ID, TENANT_ID, month, month.plusMonths(1));
         if (work == null || !hasMonthlyWork(work.people(), work.days(), expected))
             throw new IllegalStateException("월별 근무일 실근로 누락 " + month + " " + work);
         System.out.printf("MONTHLY_ACTUAL month=%s people=%d days=%d minutes=%d%n",
