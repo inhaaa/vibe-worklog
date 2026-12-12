@@ -381,8 +381,10 @@ describe('연도별 본인 현황과 모달 신청',()=>{
   fireEvent.change(view.getByLabelText('신청 사유'),{target:{value:'새 잔여 확인'}});
   fireEvent.click(view.getByRole('button',{name:'신청 제출'}));
   await view.findByText('연차 잔여를 확인해 주세요.');
-  expect(within(view.getByRole('navigation',{name:'신청 작성 단계'})).getByText('내용 작성').getAttribute('aria-current')).toBe('step');
-  const summary=within(view.getByRole('complementary',{name:'신청 요약'}));
+  const reopened=within(await view.findByRole('dialog',{name:'근태 신청'}));
+  expect(reopened.getByRole('alert').textContent).toContain('연차 잔여를 확인해 주세요.');
+  expect(within(reopened.getByRole('navigation',{name:'신청 작성 단계'})).getByText('내용 작성').getAttribute('aria-current')).toBe('step');
+  const summary=within(reopened.getByRole('complementary',{name:'신청 요약'}));
   expect(summary.getByText('7일')).toBeTruthy();
   expect(summary.queryByText('9일')).toBeNull();
  });
