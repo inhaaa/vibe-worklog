@@ -5,6 +5,42 @@ import { WorkflowPages } from './WorkflowPages';
 
 afterEach(cleanup);
 
+it.each([
+  { name: '퇴근 누락', checkoutOnly: true, exceptional: false, actualBreaks: '' },
+  { name: '일반 정정', checkoutOnly: false, exceptional: false, actualBreaks: '2026-11-04T12:00/2026-11-04T13:00' },
+  { name: '담당자 정정', checkoutOnly: false, exceptional: true, actualBreaks: '2026-11-04T12:00/2026-11-04T13:00' },
+])('$name 화면에서 휴게만 확인하면 실제 근로 확인을 안내하고 제출을 막는다', ({ checkoutOnly, exceptional, actualBreaks }) => {
+  const view = render(<WorkflowPages page="request/correction" csrf={csrf} reload={() => {}}
+    data={{...missingOut, checkoutOnly, exceptional, form:{...missingOut.form, actualBreaks}}} />);
+  const submit = view.getByRole('button', {name:'정정 심사 요청'}) as HTMLButtonElement;
+  const presence = view.getByLabelText('제안 구간의 실제 근로를 확인했습니다');
+  const breaks = view.getByLabelText(/실제 휴게를 확인했습니다/);
+  expect(submit.disabled).toBe(false);
+  fireEvent.click(breaks);
+  expect(view.getByRole('alert').textContent).toContain('실제 휴게를 확인하려면 실제 근로도 함께 확인해 주세요.');
+  expect(submit.disabled).toBe(true);
+  expect(fireEvent.submit(submit.form!)).toBe(false);
+  fireEvent.click(presence);
+  expect(view.queryByRole('alert')).toBeNull();
+  expect(submit.disabled).toBe(false);
+  const posted = new FormData(submit.form!);
+  expect(posted.get('actualBreaks')).toBe(actualBreaks);
+  expect(posted.get('presenceAsWork')).toBe('true');
+  expect(posted.get('breaksConfirmed')).toBe('true');
+  fireEvent.click(presence);
+  expect(submit.disabled).toBe(true);
+  fireEvent.click(breaks);
+  expect(submit.disabled).toBe(false);
+});
+
+it('마감 월에는 본인 퇴근 누락 신청과 일반 정정 전환을 모두 닫는다', () => {
+  const view = render(<WorkflowPages page="request/correction" csrf={csrf} reload={() => {}}
+    data={{...missingOut, monthClosed:true}} />);
+  expect(view.getByText(/마감된 월입니다/)).toBeTruthy();
+  expect(view.queryByRole('link', {name:'일반 정정 양식'})).toBeNull();
+  expect(view.container.querySelector('form')).toBeNull();
+});
+
 const csrf = { token:'csrf', parameterName:'_csrf', headerName:'X-CSRF-TOKEN' };
 const missingOut = {
   day: { workDate:'2026-11-04', events:[{ id:'event-1', kind:'IN', occurredAt:'2026-11-04T00:00:00Z' }] },
@@ -13,6 +49,35 @@ const missingOut = {
     inAction:'KEEP', requestedInAt:'', outAction:'SET', requestedOutAt:'', presenceAsWork:false,
     breaksConfirmed:false, actualBreaks:'', reason:'' },
 };
+
+it('담당자는 현재 유효한 시각과 실제 휴게를 확인하고 바꾼 시각만 정정한다', () => {
+  const data = {
+    ...missingOut, exceptional: true, checkoutOnly: false, editEmployee: '20260001 김직원',
+    day: { ...missingOut.day,
+      effectiveEvents: [{ id:'approved-in', kind:'IN', occurredAt:'2026-11-04T00:12:34.567Z' },
+        { id:'out', kind:'OUT', occurredAt:'2026-11-04T09:10:00Z' }] },
+    form: { ...missingOut.form, targetEmployeeId:'employee-1', outAction:'KEEP',
+      actualBreaks:'2026-11-04T12:00/2026-11-04T13:00' },
+  };
+  const view = render(<WorkflowPages page="request/correction" csrf={csrf} reload={() => {}} data={data} />);
+  expect(view.getByText(/20260001 김직원/).textContent).toContain('2026-11-04');
+  expect(view.getByText('2026-11-04 09:12:34')).toBeTruthy();
+  expect((view.getByLabelText('출근 시각') as HTMLInputElement).value).toContain('2026-11-04T09:12:34');
+  expect((view.getByLabelText('휴게 1 시작') as HTMLInputElement).value).toContain('2026-11-04T12:00');
+  fireEvent.change(view.getByLabelText('퇴근 시각'), {target:{value:'2026-11-04T18:30'}});
+  const form = view.container.querySelector('form')!;
+  const values = new FormData(form);
+  expect(form.getAttribute('action')).toBe('/admin/requests/exceptions');
+  expect(values.get('targetEmployeeId')).toBe('employee-1');
+  expect(values.get('workDate')).toBe('2026-11-04');
+  expect(values.get('inAction')).toBe('KEEP');
+  expect(values.get('requestedInAt')).toBe('');
+  expect(values.get('outAction')).toBe('SET');
+  expect(values.get('requestedOutAt')).toMatch(/^2026-11-04T18:30/);
+  expect(values.get('actualBreaks')).toBe(data.form.actualBreaks);
+  fireEvent.change(view.getByLabelText('퇴근 시각'), {target:{value:''}});
+  expect(new FormData(form).get('outAction')).toBe('CLEAR');
+});
 
 it('퇴근 누락일에는 기존 출근을 표시하고 퇴근 및 실제 근로·휴게만 입력한다', () => {
   const view = render(<WorkflowPages page="request/correction" csrf={csrf} reload={() => {}} data={missingOut} />);

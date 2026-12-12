@@ -27,5 +27,12 @@ class AuthStoreDemoAccountsTest {
                 .when(store).forLogin(LocalDemoLogin.COMPANY_CODE, persona.email());
         assertEquals("99999", store.demoAccounts().getFirst().employeeNo());
         assertFalse(store.demoAccounts().toString().contains(persona.password()));
+        var currentHash = encoder.encode(persona.password());
+        for (String number : java.util.List.of("20260004", "20260001", "20260005", "2026004", "202600040", "WL-OPS-001")) {
+            doReturn(Optional.of(new AuthStore.LoginIdentity(principal, currentHash, number, "담당자")))
+                    .when(store).forLogin(LocalDemoLogin.COMPANY_CODE, persona.email());
+            if ("20260004".equals(number)) assertEquals(number, store.demoAccounts().getFirst().employeeNo());
+            else assertTrue(store.demoAccounts().isEmpty());
+        }
     }
 }

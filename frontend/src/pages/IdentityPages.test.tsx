@@ -142,6 +142,44 @@ describe('내 정보·권한 목록·회사 현황', () => {
     expect(days.queryByRole('columnheader', { name: '퇴근시각' })).toBeNull();
   });
 
+  it.each(['사번 클릭', '시간 Enter', '순번 Space', '이름 링크'])('대상 사원의 %s으로 같은 조건에서 해당 사원의 일별 현황을 연다', async action => {
+    const second = { ...employee, id: 'e-2', employeeNo: 'E002', employeeName: '김동료' };
+    const model = { ...attendance, employees: [employee, second] };
+    const view = await show('company/attendance', { companyAttendance: model });
+    const grid = view.getByRole('grid', { name: '회사 현황 대상 사원' });
+    const cell = (col: string) => grid.querySelector<HTMLElement>(`[row-id="e-2"] [col-id="${col}"]`)!;
+    const original = location.href;
+    const fetch = vi.fn(async () => Response.json({ page: 'company/attendance', csrf: {}, data: {
+      workspacePrincipal: { roles: ['COMPANY_REPRESENTATIVE'] }, workspaceEmployee: profile,
+      companyAttendance: { ...model, employeeId: second.id, selectedEmployee: second,
+        days: [{ ...attendance.days[0], workDate: '2026-10-27', actualWorkMillis: 21600000 }] },
+    } }));
+    vi.stubGlobal('fetch', fetch);
+    try {
+      fireEvent.click(cell('employeeNo'), { ctrlKey: true });
+      expect(fetch).not.toHaveBeenCalled();
+      if (action === '사번 클릭') fireEvent.click(cell('employeeNo'));
+      if (action === '시간 Enter') fireEvent.keyDown(cell('confirmedWorkMillis'), { key: 'Enter' });
+      if (action === '순번 Space') fireEvent.keyDown(cell('__rowNumber'), { key: ' ' });
+      if (action === '이름 링크') fireEvent.click(within(grid).getByRole('link', { name: '김동료' }));
+      await view.findByRole('heading', { name: '김동료 · 2026-10 일별 현황' });
+      expect(fetch).toHaveBeenCalledTimes(1);
+      expect(Object.fromEntries(new URL(location.href).searchParams)).toEqual({
+        month: '2026-10', organizationId: 'o-1', employeeId: 'e-2', q: '김 & 개발', page: '1',
+      });
+      const days = await view.findByRole('grid', { name: '사원 일별 근무현황' });
+      expect(document.activeElement).toBe(view.getByRole('region', { name: '일별 현황' }));
+      expect(await within(days).findByText('6:00')).toBeTruthy();
+      expect(within(days).queryByText('2026-10-26')).toBeNull();
+      const selected = view.getByRole('link', { name: '김동료' });
+      expect(selected.getAttribute('aria-current')).toBe('true');
+      expect(selected.closest('[row-id]')?.getAttribute('aria-selected')).toBe('true');
+    } finally {
+      vi.unstubAllGlobals();
+      history.replaceState(null, '', original);
+    }
+  });
+
   it('확정 집계가 없어도 권한이 있는 담당자에게 유효 출퇴근 시각을 따로 표시한다', async () => {
     const view = await show('company/attendance', { canViewCheckout: true, companyAttendance: {
       ...attendance,
@@ -169,32 +207,40 @@ describe('내 정보·권한 목록·회사 현황', () => {
     expect(admin.getByRole('link', { name: '월말 확인 대상' }).getAttribute('href')).toBe('/company/attendance?view=month-end');
   });
 
+  function prepareCheckoutDialog() {
+    Object.defineProperty(HTMLDialogElement.prototype, 'showModal', { configurable: true, value(this: HTMLDialogElement) { this.open = true; } });
+    Object.defineProperty(HTMLDialogElement.prototype, 'close', { configurable: true, value(this: HTMLDialogElement) { this.open = false; } });
+  }
+
   it('정정이 반영된 날의 원천·유효 기록과 복귀 조건을 유지한다', async () => {
     const date = '2026-10-26';
     const view = await show('company/attendance', { canViewCheckout: true, checkoutOperations: {
-      date, latestDate: '2026-10-27', organizationId: 'o-1', options: [organization], q: '김 & 개발',
+      date, to: '2026-10-27', latestDate: '2026-10-27', organizationId: 'o-1', options: [organization], q: '김 & 개발',
       status: 'CORRECTED', page: 1, hasPrevious: true, hasNext: true, error: null,
       rows: [{ employeeId: 'e-1', employeeNo: 'E001', employeeName: '김직원', organizationName: '개발팀', workDate: date,
         scheduledEnd: '22:00', workMode: 'SELECTIVE', sourceIn: '2026-10-26T00:00:00Z', sourceOut: null, effectiveIn: '2026-10-26T00:00:00Z',
         effectiveOut: '2026-10-26T09:00:00Z', requestId: 'r-1', requestState: 'APPROVED', recordState: 'CORRECTED',
         resultState: 'RECALCULATION_REQUIRED', actualWorkMillis: null, calculatedAt: null, resultReason: null }],
     } });
-    expect(view.getByLabelText('근무일').getAttribute('max')).toBe('2026-10-27');
+    expect(view.getByLabelText('근무일 시작일').getAttribute('max')).toBe('2026-10-27');
+    expect(view.getByLabelText('근무일 종료일').getAttribute('max')).toBe('2026-10-27');
+    const form = view.getByLabelText('소속').closest('form')!;
+    expect(Object.fromEntries(new FormData(form))).toMatchObject({ from: date, to: '2026-10-27', organizationId: 'o-1' });
+    expect(new FormData(form).has('page')).toBe(false);
     expect((view.getByLabelText('정정 상태') as HTMLSelectElement).value).toBe('CORRECTED');
     const grid = await view.findByRole('grid', { name: '퇴근 누락 현황' });
     expect(within(grid).getAllByRole('columnheader').map(column => column.textContent?.trim())).toEqual([
-      'No', '사번', '이름', '당시 소속', '원천 출근', '원천 퇴근', '유효 퇴근', '정정 상태', '집계 상태', '상세',
+      'No', '근무일', '사번', '이름', '소속', '원천 출근', '원천 퇴근', '유효 퇴근', '정정 상태', '집계 상태', '상세',
     ]);
     for (const name of ['51', 'E001', '김직원']) expect(within(grid).getByRole('gridcell', { name })).toBeTruthy();
     expect(within(grid).getByText('재집계 필요')).toBeTruthy();
     expect(within(grid).getByText('미기록')).toBeTruthy();
     expect(within(grid).getByText('18:00')).toBeTruthy();
-    const trigger = within(grid).getByRole('button', { name: 'E001 · 김직원 퇴근 누락 상세' });
-    Object.defineProperty(HTMLDialogElement.prototype, 'showModal', { configurable: true, value(this: HTMLDialogElement) { this.open = true; } });
-    Object.defineProperty(HTMLDialogElement.prototype, 'close', { configurable: true, value(this: HTMLDialogElement) { this.open = false; } });
+    const trigger = within(grid).getByRole('button', { name: 'E001 · 김직원 2026-10-26 퇴근 누락 상세' });
+    prepareCheckoutDialog();
     trigger.focus();
     fireEvent.click(trigger);
-    const dialog = await view.findByRole('dialog', { name: 'E001 · 김직원 퇴근 누락 상세' });
+    const dialog = await view.findByRole('dialog', { name: 'E001 · 김직원 2026-10-26 퇴근 누락 상세' });
     expect(dialog.textContent).toContain('최근 정정완료');
     expect(dialog.textContent).toContain('선택 가능 종료22:00');
     expect(dialog.textContent).not.toContain('예정 퇴근');
@@ -207,7 +253,7 @@ describe('내 정보·권한 목록·회사 현황', () => {
     const back = new URL(calculationLink.searchParams.get('returnTo')!, location.origin);
     expect(back.pathname).toBe('/company/attendance');
     expect(Object.fromEntries(back.searchParams)).toEqual({
-      view: 'checkout', date, organizationId: 'o-1', q: '김 & 개발', status: 'CORRECTED', page: '1',
+      view: 'checkout', from: date, to: '2026-10-27', organizationId: 'o-1', q: '김 & 개발', status: 'CORRECTED', page: '1',
     });
     expect(requestLink.searchParams.get('returnTo')).toBe(calculationLink.searchParams.get('returnTo'));
     fireEvent.click(within(dialog).getAllByRole('button', { name: '닫기' })[0]);
@@ -216,6 +262,8 @@ describe('내 정보·권한 목록·회사 현황', () => {
     const next = new URL(view.getByRole('link', { name: '다음' }).getAttribute('href')!, location.origin);
     expect(next.searchParams.get('page')).toBe('2');
     expect(next.searchParams.get('status')).toBe('CORRECTED');
+    expect(next.searchParams.get('from')).toBe(date);
+    expect(next.searchParams.get('to')).toBe('2026-10-27');
 
     const originalUrl = location.href;
     const fetchDetail = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({
@@ -230,7 +278,7 @@ describe('내 정보·권한 목록·회사 현황', () => {
     }), { headers: { 'Content-Type': 'application/vnd.worklog.page+json' } }));
     try {
       fireEvent.click(trigger);
-      const checkout = view.getByRole('dialog', { name: 'E001 · 김직원 퇴근 누락 상세' });
+      const checkout = view.getByRole('dialog', { name: 'E001 · 김직원 2026-10-26 퇴근 누락 상세' });
       const correction = within(checkout).getByRole('link', { name: '정정 상세' });
       correction.focus();
       fireEvent.click(correction);
@@ -244,23 +292,40 @@ describe('내 정보·권한 목록·회사 현황', () => {
     }
   });
 
-  it('사외 출근 기록에는 사외 근무 종류를 붙인다', async () => {
+  it('같은 사원의 날짜별 누락은 사외 출근과 상세를 각 날짜에 맞게 표시한다', async () => {
     const base = { employeeId: 'e-1', employeeNo: 'E001', employeeName: '김직원', organizationName: '개발팀', workDate: '2026-10-26',
       scheduledEnd: '18:00', sourceIn: '2026-10-26T00:00:00Z', sourceOut: null, effectiveIn: '2026-10-26T00:00:00Z', effectiveOut: null,
       requestId: null, requestState: null, recordState: 'MISSING', resultState: 'WORK_CONFIRMATION_REQUIRED', actualWorkMillis: null,
       calculatedAt: null, resultReason: null };
     const view = await show('company/attendance', { canViewCheckout: true, checkoutOperations: {
-      date: '2026-10-26', latestDate: '2026-10-27', organizationId: null, options: [], q: '', status: 'ALL', page: 0,
+      date: '2026-10-26', to: '2026-10-27', latestDate: '2026-10-27', organizationId: null, options: [], q: '', status: 'ALL', page: 0,
       hasPrevious: false, hasNext: false, error: null,
-      rows: [{ ...base, outsideKind: 'FIELD' }, { ...base, employeeId: 'e-2', employeeNo: 'E002', employeeName: '박직원', outsideKind: null }],
+      rows: [{ ...base, outsideKind: 'FIELD' }, { ...base, workDate: '2026-10-27', outsideKind: null, organizationName: '기획팀' }],
     } });
     const grid = await view.findByRole('grid', { name: '퇴근 누락 현황' });
-    const external = grid.querySelector('[row-id="e-1"] [col-id="sourceIn"]');
-    const internal = grid.querySelector('[row-id="e-2"] [col-id="sourceIn"]');
-    expect(external?.textContent).toBe('09:00');
-    expect(grid.querySelector('[row-id="e-1"] [col-id="outsideKind"]')?.textContent).toBe('사외(외근)');
-    expect(grid.querySelector('[row-id="e-2"] [col-id="outsideKind"]')?.textContent).toBe('—');
-    expect(internal?.textContent).toBe('09:00');
+    const cell = (date: string, column: string) => grid.querySelector(`[row-id="e-1:${date}"] [col-id="${column}"]`)?.textContent;
+    expect(within(grid).getByRole('columnheader', { name: '사외 근무' })).toBeTruthy();
+    expect(cell('2026-10-26', 'outsideKind')).toBe('사외(외근)');
+    expect(cell('2026-10-27', 'outsideKind')).toBe('—');
+    expect(cell('2026-10-26', 'sourceIn')).toBe('09:00');
+    expect(cell('2026-10-27', 'sourceIn')).toBe('09:00');
+    prepareCheckoutDialog();
+    fireEvent.click(within(grid).getByRole('button', { name: /2026-10-27 퇴근 누락 상세/ }));
+    const dialog = await view.findByRole('dialog');
+    expect(within(dialog).getByText('기획팀')).toBeTruthy();
+    const link = within(dialog).getByRole('link', { name: '근태 집계·Excel' }) as HTMLAnchorElement;
+    expect(new URL(link.href).searchParams.get('workDate')).toBe('2026-10-27');
+  });
+
+  it('퇴근 누락 복귀는 기존 단일일과 유효한 조회 기간만 허용한다', () => {
+    const path = '/company/attendance?view=checkout&';
+    for (const query of ['date=2026-11-30', 'from=2026-11-30&to=2026-12-01', 'from=2026-11-30&to=2026-11-30']) {
+      expect(attendanceListReturn(path + query)).toBe(path + query);
+    }
+    for (const query of ['from=2026-11-30', 'to=2026-12-01', 'from=2026-12-01&to=2026-11-30',
+      'date=2026-11-30&from=2026-11-30&to=2026-12-01', 'from=2026-11-31&to=2026-12-01']) {
+      expect(attendanceListReturn(path + query)).toBeNull();
+    }
   });
 
   it('선택한 사원의 월만 변경하면 해당 사원으로 조회한다', async () => {

@@ -110,7 +110,8 @@ async function screen(page, name) {
     document.documentElement.clientWidth, navigator.maxTouchPoints]);
   assert.equal(box[0], page.viewport().width, name);
   assert.ok(box[1] <= box[2] + 1, name + ' 가로 넘침 ' + box);
-  assert.equal(box[3] > 0, page.viewport().hasTouch, name);
+  // 터치 지원 PC에서도 실제 클릭에는 마우스를 사용한다.
+  if (page.viewport().hasTouch) assert.ok(box[3] > 0, name + ' 터치 입력');
   await page.screenshot({ path: path.join(output, device + '-' + name + '.png') });
 }
 async function login(browser, user, viewport = device) {
@@ -119,7 +120,21 @@ async function login(browser, user, viewport = device) {
   page.setDefaultTimeout(timeout);
   await page.setViewport(views[viewport]);
   page.on('pageerror', error => runtimeErrors.push(error.message));
+  page.on('dialog', async dialog => {
+    // 신청 저장을 확인하고 상세에서 다음 단계로 이동할 때만 이탈 확인을 허용한다.
+    const saved = /^\/requests\/[a-f0-9-]{36}$/.test(new URL(page.url()).pathname);
+    if (saved && dialog.type() === 'beforeunload') return dialog.accept();
+    runtimeErrors.push(stage + ' / unexpected dialog ' + dialog.type() + ' / ' + new URL(page.url()).pathname);
+    await dialog.dismiss();
+  });
   await open(page, '/login');
+  await page.evaluate(() => {
+    document.addEventListener('pointerdown', event => {
+      if (event.isTrusted) document.body.dataset.testPointer = event.pointerType;
+    }, { once: true });
+  });
+  await click(page, 'input[name=companyCode]');
+  assert.equal(await page.$eval('body', body => body.dataset.testPointer), views[viewport].hasTouch ? 'touch' : 'mouse');
   await fill(page, 'input[name=companyCode]', cfg.companyCode);
   await fill(page, 'input[name=email]', user.email);
   await fill(page, 'input[name=password]', cfg.password);
@@ -128,7 +143,7 @@ async function login(browser, user, viewport = device) {
   return page;
 }
 function rowSelector(user, date) {
-  return '.month-review-list li[aria-label="' + date + ' ' + user.employeeNo + ' ' + user.name + '"]';
+  return '[aria-label="월말 확인 사원과 근무일"] [aria-label="' + date + ' ' + user.employeeNo + ' ' + user.name + '"]';
 }
 async function inspect(page, label) {
   await open(page, closeRoute);
@@ -150,18 +165,24 @@ async function requestCorrection(admin, worker) {
   await posted(admin, '/admin/attendance/follow-ups', form + ' button', '요청 보내기', [200, 201]);
   await contains(admin, row, '직원 확인 대기');
   await open(worker, '/me/attendance/follow-ups');
-  await contains(worker, '.checkout-follow-up-list li', reason);
-  await click(worker, '.checkout-follow-up-list a', '정정 신청');
+  const inbox = '[aria-label="근무일별 보완 요청"]';
+  await contains(worker, inbox, reason);
+  await click(worker, inbox + ' a', '정정 신청');
   await contains(worker, '.t-correction-source', '미기록');
   await contains(worker, '.t-correction-source', '09:00');
   const edit = '.t-correction-form';
   await fill(worker, edit + ' input[type=datetime-local]', cfg.correctionDate + 'T17:30:00');
   await fill(worker, edit + ' [name=reason]', '퇴근 17시 30분, 실제 휴게 12시부터 13시까지 확인');
-  for (const name of ['presenceAsWork', 'breaksConfirmed']) {
+  for (const name of ['breaksConfirmed', 'presenceAsWork']) {
     const field = edit + ' input[name="' + name + '"][type=checkbox]';
     if (!await worker.$eval(field, element => element.checked)) await click(worker, field);
     await worker.waitForFunction(s => document.querySelector(s).checked, {}, field);
+    if (name === 'breaksConfirmed') {
+      await contains(worker, edit + ' [role="alert"]', '실제 근로도 함께 확인');
+      assert.equal(await worker.$eval(edit + ' .wl-form-actions button', button => button.disabled), true);
+    }
   }
+  assert.equal(await worker.$eval(edit + ' .wl-form-actions button', button => button.disabled), false);
   if (!await worker.$('[aria-label="휴게 1 시작"]')) await click(worker, edit + ' button', '휴게 추가');
   await fill(worker, '[aria-label="휴게 1 시작"]', cfg.correctionDate + 'T12:00:00');
   await fill(worker, '[aria-label="휴게 1 종료"]', cfg.correctionDate + 'T13:00:00');
@@ -169,7 +190,7 @@ async function requestCorrection(admin, worker) {
   const id = to.pathname.split('/').pop();
   await worker.waitForSelector('.t-request-detail-status[data-status=PENDING]', { visible: true });
   assert.equal(await worker.$('form[action$="/approve"]'), null, '직원의 자기 승인 차단');
-  const records = await worker.$$eval('.t-correction-comparison tbody tr', rows => Object.fromEntries(
+  const records = await worker.$$eval('[aria-label="출퇴근 시각 비교"] tbody tr', rows => Object.fromEntries(
     rows.map(row => [row.cells[0].innerText, Array.from(row.cells).slice(1).map(cell => cell.innerText)])));
   assert.deepEqual(records['원천 기록'], [cfg.correctionDate + ' 09:00:00', '미기록']);
   assert.deepEqual(records['제안 기록'], [cfg.correctionDate + ' 09:00:00', cfg.correctionDate + ' 17:30:00']);
@@ -230,12 +251,14 @@ async function readEmployee(page, employee) {
     };
     const leave = await value('approvedLeaveDays');
     assert.match(leave, /^(?:-|\d+(?:\.\d+)?)$/);
-    days.push({ date: expected.date, actualMinutes: clockMinutes(await value('actualWorkMillis')),
+    const actual = await value('actualWorkMillis');
+    days.push({ date: expected.date, actualMinutes: actual === '-' || actual === '확인 전' ? null : clockMinutes(actual),
       paidLeaveMinutes: clockMinutes(await value('paidLeaveMillis')), leaveDays: leave === '-' ? 0 : Number(leave) });
   }
   const result = { employeeNo: employee.employeeNo, actualMinutes: clockMinutes(summary['실근로 합계']),
     paidLeaveMinutes: clockMinutes(summary['유급휴가 인정시간']), leaveDays: dayCount(summary['휴가']),
-    pendingDays: dayCount(summary['확인 전']), days };
+    pendingDays: days.filter(day => day.actualMinutes == null).length, days };
+  if (summary['확인 전'] !== undefined) assert.equal(result.pendingDays, dayCount(summary['확인 전']));
   assert.equal(result.pendingDays, 0);
   for (const field of ['actualMinutes', 'paidLeaveMinutes', 'leaveDays']) {
     assert.equal(result[field], days.reduce((sum, day) => sum + day[field], 0), employee.employeeNo + ' ' + field);
@@ -247,18 +270,23 @@ async function readEmployee(page, employee) {
 }
 async function recalculate(page) {
   await open(page, closeRoute);
-  const row = rowSelector(cfg.correctionEmployee, cfg.correctionDate);
-  await contains(page, row, '재집계');
-  await click(page, '.month-review-selection label');
+  const date = cfg.leaveDate;
+  const row = rowSelector(cfg.comparisonEmployee, date);
+  await contains(page, row, '미산정');
+  await click(page, row + ' input[type=checkbox]');
   await click(page, '.month-review-selection button', '선택 재집계');
-  await contains(page, '[aria-label="재집계 미리보기"]', cfg.correctionDate);
-  await fill(page, '#month-end-calculation-reason', '승인된 정정·휴가와 대조 사원 근로 재집계');
+  await contains(page, '[aria-label="재집계 미리보기"]', cfg.comparisonEmployee.employeeNo);
+  await contains(page, '[aria-label="재집계 미리보기"]', date);
+  await fill(page, '#month-end-calculation-reason', '대조 사원의 미산정 근무일 재집계');
   await click(page, '[aria-label="재집계 미리보기"] button', '재집계 실행');
   const receipt = '[aria-label="근무일별 재집계 결과"]';
-  await contains(page, receipt, cfg.correctionDate);
+  await contains(page, receipt, date);
   const summary = await page.$eval('[aria-label="재집계 결과"] > p', el => el.innerText);
-  assert.match(summary, /해소 [1-9]\d*건 · 확인 필요 0건/);
-  observations.recalculation = { summary, days: await page.$$eval(receipt + ' li', rows => rows.map(el => el.innerText)) };
+  assert.equal(summary, '사원별 주간 집계 1건 · 해소 1건 · 확인 필요 0건');
+  const days = await page.$$eval(receipt + ' li, ' + receipt + ' tbody tr', rows => rows.map(el => el.innerText));
+  assert.equal(days.length, 1);
+  assert.ok(days[0].includes(cfg.comparisonEmployee.employeeNo) && days[0].includes('4:00:00'));
+  observations.recalculation = { summary, days };
   await screen(page, 'recalculation');
   await click(page, '[aria-label="재집계 결과"] button', '결과 확인');
   await contains(page, '.month-review', '월말 확인 대상이 없습니다');
@@ -304,7 +332,8 @@ async function run(browser) {
   await check('같은 직원의 회사 유급휴가 신청', async () => {
     leave = await requestLeave(worker);
     assert.notEqual(leave, correction);
-    await open(worker, '/requests/' + leave);
+    await contains(worker, '.t-request-success', '신청을 접수했습니다');
+    await click(worker, '.t-request-success a[href="/requests/' + leave + '"]');
     await worker.waitForSelector('.t-request-detail-status[data-status=PENDING]', { visible: true });
     assert.equal(await worker.$('form[action$="/approve"]'), null);
     await screen(worker, 'pending-leave');
@@ -323,31 +352,37 @@ async function run(browser) {
     await screen(admin, 'blocked');
     await click(admin, 'a[aria-label="결재 대기 신청 2건 목록 보기"]');
     await contains(admin, '.month-review', '현재 2건');
-    const entries = await admin.$$eval('.month-review-list li a', links => links.map(link => new URL(link.href).pathname));
+    const entries = await admin.$$eval('[aria-label="결재 대기 신청"] a[href^="/requests/"]', links => links.map(link => new URL(link.href).pathname));
     assert.deepEqual(entries.sort(), ['/requests/' + correction, '/requests/' + leave].sort());
   });
-  await check('결재함의 정정·회사 휴가 승인과 재집계 전 효력', async () => {
+  await check('정정·회사 휴가 승인 직후 자동 재집계와 보완 해소', async () => {
     await approve(admin, worker, correction, '정정');
     const partial = await inspect(admin, 'correctionApproved');
     assert.equal(partial['결재 대기 신청'], 1);
     assert.equal(partial['정정 결재 대기'], 0);
-    assert.equal(partial['진행 중 보완 요청'], 1);
+    assert.equal(partial['진행 중 보완 요청'], 0);
+    await open(worker, '/me/attendance/follow-ups');
+    await contains(worker, 'main', '처리할 근태 보완 요청이 없습니다');
+    await open(worker, '/me/worktime?month=' + cfg.month);
+    const row = daily + ' [row-id="' + cfg.correctionDate + '"]';
+    await contains(worker, row + ' [col-id=actualWorkMillis]', '7:30:00');
+    await contains(worker, row + ' [col-id=confirmedBreakMillis]', '1:00:00');
     await approve(admin, worker, leave, cfg.leaveName);
     await contains(worker, '.t-request-detail-summary', '연차 차감 없음');
     const approved = await inspect(admin, 'approved');
     assert.equal(approved['결재 대기 신청'], 0);
-    assert.equal(approved['진행 중 보완 요청'], 1);
-    assert.ok(approved['확인할 근무일'] > 0);
-    assert.equal(await admin.$('#month-close-reason'), null);
-    await open(worker, '/me/attendance/follow-ups');
-    await contains(worker, '.checkout-follow-up-state', '재집계 대기');
+    assert.equal(approved['진행 중 보완 요청'], 0);
+    assert.equal(approved['확인할 근무일'], 1);
+    assert.equal(approved['미산정'], 1);
+    for (const key of ['재집계 필요', '근무 확인 필요', '정정 결재 대기']) assert.equal(approved[key], 0, key);
+    assert.equal(await admin.$('#month-close-reason'), null, '미산정 1건이 남은 상태의 마감 차단');
     await open(worker, '/me/worktime?month=' + cfg.month);
     const live = await worker.$$eval('dl[aria-label="월 요약"] dt', terms =>
       Object.fromEntries(terms.map(term => [term.innerText, term.nextElementSibling.innerText])));
     assert.equal(live['유급휴가 인정시간'], '8:00:00');
     assert.equal(live['휴가'], '1일');
   });
-  await check('선택 재집계와 보완 해소', async () => {
+  await check('대조 사원의 미산정 1건 선택 재집계', async () => {
     await recalculate(admin);
     const cleared = await inspect(admin, 'cleared');
     for (const [label, count] of Object.entries(cleared)) if (label !== '점검 사원') assert.equal(count, 0, label);
@@ -363,6 +398,14 @@ async function run(browser) {
     await click(admin, closePanel + ' button', '월 마감 확정');
     await contains(admin, '.month-close-status.closed', '마감 완료');
     await screen(admin, 'closed');
+    for (const route of [
+      '/me/requests/correction?date=' + cfg.correctionDate,
+      '/me/requests/new?kind=ATTENDANCE_CORRECTION&mode=PAGE&year=' + cfg.month.slice(0, 4) + '&date=' + cfg.correctionDate,
+    ]) {
+      await open(worker, route);
+      await contains(worker, '[role="status"]', '마감된 월입니다');
+      assert.equal(await worker.$('.t-correction-form, .t-annual-compose-form'), null);
+    }
   });
   await check('마감 후 각 직원의 본인 월 요약과 일별 근로시간', async () => {
     const people = [cfg.correctionEmployee, cfg.comparisonEmployee, cfg.admin];

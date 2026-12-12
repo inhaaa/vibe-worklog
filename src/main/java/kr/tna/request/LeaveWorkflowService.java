@@ -265,6 +265,7 @@ public final class LeaveWorkflowService {
             if(form.exceptional()||form.targetEmployeeId()!=null&&!form.targetEmployeeId().equals(actor.employeeId()))throw OrgException.forbidden();
             var employee=currentEmployee(actor.tenantId(),actor.employeeId(),false);employmentDate(employee,form.workDate());
             mapper.requireOpen(actor.tenantId(),form.workDate(),form.workDate());
+            requireWorkConfirmation(form.presenceAsWork(), form.breaksConfirmed());
             predecessor(actor.tenantId(),form.predecessorRequestId(),actor.employeeId(),"ATTENDANCE_CORRECTION");
             var before=clocks.snapshot(actor.tenantId(),actor.employeeId(),form.workDate());checkVersion(form.baseInputRevision(),before.inputRevision());
             if(!before.sourceFingerprint().equals(form.sourceFingerprint()))throw OrgException.conflict("원천·일정이 변경되었습니다. 최신 내용을 확인해 주세요.");
@@ -324,16 +325,30 @@ public final class LeaveWorkflowService {
     public UUID currentCorrectionRequestId(TnaPrincipal actor,UUID employeeId,LocalDate date) {
         return targetRead(actor,employeeId,()->{var effect=mapper.currentCorrection(actor.tenantId(),employeeId,date);return effect==null?null:effect.requestId();});
     }
-    record CorrectionPageEvidence(ClockData.DaySnapshot day, UUID currentCorrectionId, UUID pendingCorrectionId) { }
+    record CorrectionPageEvidence(ClockData.DaySnapshot day, UUID currentCorrectionId, UUID pendingCorrectionId,
+                                  String editEmployee, boolean monthClosed) {
+        CorrectionPageEvidence(ClockData.DaySnapshot day, UUID current, UUID pending) {
+            this(day, current, pending, null, false);
+        }
+    }
 
     CorrectionPageEvidence correctionPageEvidence(TnaPrincipal actor, LocalDate date) {
-        return commands.read(actor, () -> {
-            UUID tenantId = actor.tenantId(), employeeId = actor.employeeId();
-            var day = clocks.snapshot(tenantId, employeeId, date);
-            var current = mapper.currentCorrection(tenantId, employeeId, date);
-            return new CorrectionPageEvidence(day, current == null ? null : current.requestId(),
-                    mapper.pendingCorrectionId(tenantId, employeeId, date));
+        return commands.read(actor, () -> correctionEvidence(actor.tenantId(), actor.employeeId(), date, null));
+    }
+
+    CorrectionPageEvidence adminCorrectionPage(TnaPrincipal actor, UUID employeeId, LocalDate date) {
+        return administration.readShared(actor, () -> {
+            var person = employee(actor.tenantId(), employeeId);
+            return correctionEvidence(actor.tenantId(), employeeId, date, person.employeeNo() + " " + person.displayName());
         });
+    }
+
+    private CorrectionPageEvidence correctionEvidence(UUID tenant, UUID employee, LocalDate date, String editEmployee) {
+        var day = clocks.snapshot(tenant, employee, date);
+        var current = mapper.currentCorrection(tenant, employee, date);
+        return new CorrectionPageEvidence(day, current == null ? null : current.requestId(),
+                mapper.pendingCorrectionId(tenant, employee, date), editEmployee,
+                !mapper.closedMonths(tenant, date, date).isEmpty());
     }
     public UUID submitCorrection(TnaPrincipal actor,CorrectionForm form) {
         return submitCorrection(actor,form,null);
@@ -352,6 +367,7 @@ public final class LeaveWorkflowService {
             if(!form.exceptional()&&!target.equals(actor.employeeId()))throw OrgException.forbidden();
             var employee=currentEmployee(actor.tenantId(),target,form.exceptional());employmentDate(employee,form.workDate());
             mapper.requireOpen(actor.tenantId(),form.workDate(),form.workDate());
+            requireWorkConfirmation(form.presenceAsWork(), form.breaksConfirmed());
             predecessor(actor.tenantId(),form.predecessorRequestId(),target,"ATTENDANCE_CORRECTION");
             var before=clocks.snapshot(actor.tenantId(),target,form.workDate());
             checkVersion(form.baseInputRevision(),before.inputRevision());
@@ -410,6 +426,11 @@ public final class LeaveWorkflowService {
             if(status.equals("APPROVED"))currentEmployee(actor.tenantId(),before.targetEmployeeId(),before.exceptional());
             if(!approvers.eligible(actor.tenantId(),actor.employeeId(),today()))throw OrgException.forbidden();
             mapper.requireOpen(actor.tenantId(),before.fromDate(),before.toDate());
+            CorrectionDetail correction = null;
+            if ("APPROVED".equals(status) && "ATTENDANCE_CORRECTION".equals(before.kind())) {
+                correction = mapper.correction(actor.tenantId(), requestId);
+                requireWorkConfirmation(correction.presenceAsWork(), correction.breaksConfirmed());
+            }
             if(!before.legacyForm())changed(mapper.decideStep(actor.tenantId(),requestId,before.currentStep(),actor.employeeId(),status,reason));
             if("APPROVED".equals(status)&&before.currentStep()<before.totalSteps()) {
                 changed(mapper.activateStep(actor.tenantId(),requestId,before.currentStep()+1));
@@ -427,7 +448,7 @@ public final class LeaveWorkflowService {
                     case "CANCEL_OUTSIDE_WORK" -> approveOutsideWorkCancellation(actor,before);
                     case "LEAVE_DAY" -> approveLeave(actor,before,policy,reason);
                     case "CANCEL_LEAVE" -> approveCancellation(actor,before,policy,reason);
-                    case "ATTENDANCE_CORRECTION" -> approveCorrection(actor,before);
+                    case "ATTENDANCE_CORRECTION" -> approveCorrection(actor,before,correction);
                     default -> throw OrgException.invalid("지원하지 않는 신청 종류입니다.");
                 }
             } else if(before.kind().equals("ATTENDANCE_CORRECTION"))changed(mapper.reviseDay(actor.tenantId(),before.targetEmployeeId(),before.fromDate(),0));
@@ -586,8 +607,13 @@ public final class LeaveWorkflowService {
             changed(mapper.advanceBucket(actor.tenantId(),b.id(),b.version()));
         }
     }
-    private void approveCorrection(TnaPrincipal actor,RequestView request) {
-        var d=mapper.correction(actor.tenantId(),request.id());var before=clocks.snapshot(actor.tenantId(),request.targetEmployeeId(),d.workDate());
+    private static void requireWorkConfirmation(boolean presenceAsWork, boolean breaksConfirmed) {
+        if (breaksConfirmed && !presenceAsWork) {
+            throw OrgException.invalid("실제 휴게를 확인하려면 실제 근로도 함께 확인해 주세요.");
+        }
+    }
+    private void approveCorrection(TnaPrincipal actor,RequestView request,CorrectionDetail d) {
+        var before=clocks.snapshot(actor.tenantId(),request.targetEmployeeId(),d.workDate());
         checkVersion(d.baseInputRevision(),before.inputRevision());if(!d.sourceFingerprint().equals(before.sourceFingerprint()))throw OrgException.conflict("정정 대상 사실·일정이 변경되었습니다. 재검토해 주세요.");
         var previous=mapper.currentCorrection(actor.tenantId(),request.targetEmployeeId(),d.workDate());
         if(!Objects.equals(previous==null?null:previous.requestId(),d.replacesRequestId()))throw OrgException.conflict("현재 유효 정정이 변경되었습니다.");

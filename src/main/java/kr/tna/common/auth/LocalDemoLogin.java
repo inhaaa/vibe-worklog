@@ -70,6 +70,18 @@ public final class LocalDemoLogin {
 
     public static List<Persona> personas() { return PERSONAS; }
 
+    /** Only the five renumbered synthetic identities are eligible for eight-digit demo login. */
+    static Optional<Persona> numberedPersona(String number) {
+        return switch (number) {
+            case "20260001" -> Optional.of(APPROVER);
+            case "20260002" -> persona("employee");
+            case "20260003" -> persona("representative");
+            case "20260004" -> Optional.of(APPLICANT);
+            case "20250001" -> persona("dual");
+            default -> Optional.empty();
+        };
+    }
+
     public static boolean matches(Persona persona, TnaPrincipal principal) {
         return TENANT_ID.equals(principal.tenantId()) && persona.accountId().equals(principal.accountId())
                 && persona.employeeId().equals(principal.employeeId()) && persona.roles().equals(principal.roles());

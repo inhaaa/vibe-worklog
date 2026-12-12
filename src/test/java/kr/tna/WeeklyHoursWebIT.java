@@ -107,6 +107,7 @@ class WeeklyHoursWebIT {
         mvc.perform(weekly(admin))
                 .andExpect(status().isOk()).andExpect(view().name("company/attendance"))
                 .andExpect(ReactPageAssertions.data("/weeklyHours/month", MONTH))
+                .andExpect(ReactPageAssertions.data("/weeklyHours/status", "ALL"))
                 .andExpect(ReactPageAssertions.data("/weeklyHours/truncated", false))
                 .andExpect(jsonPath("$.data.weeklyHours.rows.length()").value(4))
                 .andExpect(ReactPageAssertions.data("/weeklyHours/rows/0/employeeNo", "E01"))
@@ -128,6 +129,24 @@ class WeeklyHoursWebIT {
                 .andExpect(ReactPageAssertions.data("/weeklyHours/rows/3/weekStart", "2026-09-28"))
                 .andExpect(ReactPageAssertions.data("/weeklyHours/rows/3/status", "NEAR"))
                 .andExpect(jsonPath("$.data.weeklyHours.error").doesNotExist());
+    }
+
+    @Test
+    void filtersConfirmedWeeklyTotalsByStatusWithExactly52HoursInNear() throws Exception {
+        week(member(tenant, "E08", null), "2026-10-12", 4, 13 * H, 0L);
+        mvc.perform(weekly(admin).param("status", "NEAR")).andExpect(status().isOk())
+                .andExpect(ReactPageAssertions.data("/weeklyHours/status", "NEAR"))
+                .andExpect(jsonPath("$.data.weeklyHours.rows.length()").value(4))
+                .andExpect(ReactPageAssertions.data("/weeklyHours/rows/0/employeeNo", "E08"))
+                .andExpect(ReactPageAssertions.data("/weeklyHours/rows/0/status", "NEAR"))
+                .andExpect(ReactPageAssertions.data("/weeklyHours/rows/3/weekStart", "2026-09-28"));
+        mvc.perform(weekly(admin).param("status", "OVER")).andExpect(status().isOk())
+                .andExpect(ReactPageAssertions.data("/weeklyHours/status", "OVER"))
+                .andExpect(jsonPath("$.data.weeklyHours.rows.length()").value(1))
+                .andExpect(ReactPageAssertions.data("/weeklyHours/rows/0/employeeId", worker.employeeId()));
+        mvc.perform(weekly(admin).param("status", "UNKNOWN")).andExpect(status().isUnprocessableContent())
+                .andExpect(ReactPageAssertions.dataPresent("/weeklyHours/error"))
+                .andExpect(jsonPath("$.data.weeklyHours.rows").isEmpty());
     }
 
     @Test

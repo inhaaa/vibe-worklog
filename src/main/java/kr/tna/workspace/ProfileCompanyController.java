@@ -55,10 +55,11 @@ public final class ProfileCompanyController {
 
     @GetMapping(value = "/company/attendance", params = "view=checkout")
     ModelAndView checkout(@AuthenticationPrincipal TnaPrincipal actor,
-            @RequestParam(required = false) String date, @RequestParam(required = false) UUID organizationId,
+            @RequestParam(required = false) String date, @RequestParam(required = false) String from,
+            @RequestParam(required = false) String to, @RequestParam(required = false) UUID organizationId,
             @RequestParam(defaultValue = "") String q, @RequestParam(defaultValue = "ALL") String status,
             @RequestParam(defaultValue = "0") int page) {
-        var result = checkout.read(actor, date, organizationId, q, status, page);
+        var result = checkout.read(actor, date, from, to, organizationId, q, status, page);
         var view = new ModelAndView("company/attendance")
                 .addObject("canViewCheckout", true).addObject("checkoutOperations", result);
         if (result.error() != null) view.setStatus(HttpStatus.UNPROCESSABLE_CONTENT);
@@ -94,8 +95,9 @@ public final class ProfileCompanyController {
     }
 
     @GetMapping(value = "/company/attendance", params = "view=weekly-hours")
-    ModelAndView weeklyHours(@AuthenticationPrincipal TnaPrincipal actor, @RequestParam(required = false) String month) {
-        var result = weeklyHours.read(actor, month);
+    ModelAndView weeklyHours(@AuthenticationPrincipal TnaPrincipal actor, @RequestParam(required = false) String month,
+            @RequestParam(defaultValue = "ALL") String status) {
+        var result = weeklyHours.read(actor, month, status);
         var view = new ModelAndView("company/attendance").addObject("canViewCheckout", true).addObject("weeklyHours", result);
         if (result.error() != null) view.setStatus(HttpStatus.UNPROCESSABLE_CONTENT);
         return view;

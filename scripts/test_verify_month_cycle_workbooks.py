@@ -15,15 +15,19 @@ SCRIPT = Path(__file__).with_name("verify_month_cycle_workbooks.py")
 MONTH = "2026-09"
 DEPARTMENTS = {"A01": "연구팀", "B02": "고객팀"}
 SUMMARY_HEADER = ["집계 범위", "부서코드", "사원 수(명)", "재직일수(일)", "실근로 발생 일수(일)",
-                  "실근로시간(시간)", "사용 휴가(일)", "유급휴가 인정시간(시간)"]
+                  "실근로시간(시간)", "사용 휴가(일)", "유급휴가 인정시간(시간)",
+                  "인정 연장(시간)", "승인 없는 초과(시간)", "야간근로(시간)", "휴일근로(시간)",
+                  "지각(회)", "지각(분)", "조퇴(회)", "조퇴(분)", "결근(일)"]
 DETAIL_HEADER = ["사번", "성명", "부서코드", "부서명", *SUMMARY_HEADER[3:]]
-COMPANY = [3, 4, 2, 11.5, 1.5, 8]
-SUBTOTALS = {"A01": [2, 2, 1, 7.5, 0, 0], "B02": [2, 2, 1, 4, 1.5, 8]}
+EARLY = [0, 0, 0, 0, 0, 0, 1, 30, 0]
+NORMAL = [0] * 9
+COMPANY = [3, 4, 2, 11.5, 1.5, 8, *EARLY]
+SUBTOTALS = {"A01": [2, 2, 1, 7.5, 0, 0, *EARLY], "B02": [2, 2, 1, 4, 1.5, 8, *NORMAL]}
 DETAILS = [
-    ["001", "합성이동", "A01", "연구팀", 1, 1, 7.5, 0, 0],
-    ["003", "합성휴무", "A01", "연구팀", 1, 0, 0, 0, 0],
-    ["001", "합성이동", "B02", "고객팀", 1, 0, 0, 1, 8],
-    ["002", "합성대조", "B02", "고객팀", 1, 1, 4, 0.5, 0],
+    ["001", "합성이동", "A01", "연구팀", 1, 1, 7.5, 0, 0, *EARLY],
+    ["003", "합성휴무", "A01", "연구팀", 1, 0, 0, 0, 0, *NORMAL],
+    ["001", "합성이동", "B02", "고객팀", 1, 0, 0, 1, 8, *NORMAL],
+    ["002", "합성대조", "B02", "고객팀", 1, 1, 4, 0.5, 0, *NORMAL],
 ]
 
 
@@ -100,7 +104,8 @@ class MonthCycleWorkbookTest(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         self.directory = Path(temp.name)
         self.fixture = self.directory / "fixture.json"
-        self.fixture.write_text(json.dumps({"expected": EXPECTED}), encoding="utf-8")
+        self.fixture.write_text(json.dumps({"expected": EXPECTED, "correctionEmployee": {"employeeNo": "001"},
+                                            "correctionDate": MONTH + "-29"}), encoding="utf-8")
         self.screens = {"month": MONTH, "pc": copy.deepcopy(SCREEN), "mobile": copy.deepcopy(SCREEN)}
         for device in ("pc", "mobile"):
             companion = "mobile" if device == "pc" else "pc"
@@ -128,6 +133,17 @@ class MonthCycleWorkbookTest(unittest.TestCase):
         self.assertEqual(12, len(report["workbooks"]))
         self.assertEqual(3, report["workbooks"]["pc-company.xlsx"]["employeeCount"])
         self.assertEqual(8, report["workbooks"]["pc-B02.xlsx"]["paidLeaveHours"])
+        self.assertEqual(1, report["workbooks"]["mobile-company.xlsx"]["earlyLeaveCount"])
+        self.assertEqual(30, report["workbooks"]["pc-A01.xlsx"]["earlyLeaveMinutes"])
+        self.assertEqual(0, report["workbooks"]["pc-B02.xlsx"]["earlyLeaveMinutes"])
+
+    def test_payroll_numbers_are_checked_in_totals_departments_and_each_employee(self):
+        for row, col, wrong in [(4, -3, 0), (5, -2, 29), (-4, -2, "30"), (-2, -2, 30), (-1, -1, 0.5)]:
+            with self.subTest(row=row, col=col):
+                rows = rows_for("company")
+                rows[row][col] = wrong
+                write_book(self.directory / "pc-company.xlsx", rows)
+                self.assert_rejected("pc-company.xlsx")
 
     def test_employee_daily_values_are_checked_even_if_month_is_correct(self):
         self.screens["mobile"][0]["days"].reverse()
@@ -151,7 +167,7 @@ class MonthCycleWorkbookTest(unittest.TestCase):
 
     def test_worked_hours_and_paid_hours_cannot_be_merged_in_both_downloads(self):
         rows = rows_for("B02")
-        rows[-2][-3:] = [8, 1, 0]
+        rows[-2][6:9] = [8, 1, 0]
         for device in ("pc", "mobile"):
             write_book(self.directory / f"{device}-B02.xlsx", rows)
         self.assert_rejected("B02.xlsx")
@@ -163,9 +179,9 @@ class MonthCycleWorkbookTest(unittest.TestCase):
                 if change == "legacy":
                     for row in rows[3:]:
                         if row:
-                            row.pop()
+                            row.pop(7 if len(row) == len(SUMMARY_HEADER) else 8)
                 else:
-                    rows[4][-1] = "8" if change == "text" else ("4*2", 8)
+                    rows[4][7] = "8" if change == "text" else ("4*2", 8)
                 write_book(self.directory / "mobile-company.xlsx", rows)
                 self.assert_rejected("mobile-company.xlsx")
 
@@ -178,7 +194,7 @@ class MonthCycleWorkbookTest(unittest.TestCase):
                 self.assert_rejected("pc-A01.xlsx")
 
     def test_company_headcount_and_department_subtotals_are_checked_individually(self):
-        for row, col, wrong in [(4, 2, 4), (6, -1, 0), (5, 0, "고객팀")]:
+        for row, col, wrong in [(4, 2, 4), (6, 7, 0), (5, 0, "고객팀")]:
             with self.subTest(row=row, col=col):
                 rows = rows_for("company")
                 rows[row][col] = wrong

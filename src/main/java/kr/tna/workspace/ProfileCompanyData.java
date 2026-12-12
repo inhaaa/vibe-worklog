@@ -27,7 +27,7 @@ public final class ProfileCompanyData {
 
     public record OrganizationItem(UUID id, String code, String name) { }
 
-    record EmployeeRow(UUID id, String employeeNo, String employeeName, String organizationName, String employmentStatus) { }
+    public record EmployeeRow(UUID id, String employeeNo, String employeeName, String organizationName, String employmentStatus) { }
 
     public record EmployeeItem(UUID id, String employeeNo, String employeeName, String organizationName,
             String employmentStatus, Long scheduledMillis, Long confirmedWorkMillis, Long remainingMillis) { }
@@ -44,9 +44,9 @@ public final class ProfileCompanyData {
     record CompanyAttendancePage(CompanyAttendance attendance, boolean canViewCheckout) { }
 
     record CheckoutCandidate(UUID employeeId, String employeeNo, String employeeName, String organizationName,
-            UUID recentRequestId, String recentRequestState, UUID effectiveRequestId) { }
+            UUID recentRequestId, String recentRequestState, UUID effectiveRequestId, LocalDate workDate) { }
 
-    public record CheckoutOperations(LocalDate date, LocalDate latestDate, UUID organizationId,
+    public record CheckoutOperations(LocalDate date, LocalDate to, LocalDate latestDate, UUID organizationId,
             List<OrganizationItem> options, String q, String status, int page, boolean hasPrevious, boolean hasNext,
             List<CheckoutRow> rows, String error) { }
 

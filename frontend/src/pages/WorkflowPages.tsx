@@ -19,6 +19,7 @@ import { DailyWorkManagementPage, type DailyWorkManagementModel } from './DailyW
 import { SettlementBackLink } from './SettlementBackLink';
 import { selectiveHours, selectiveReasonLabels } from './selectiveSchedule';
 import { RequestBreakEditor } from '../components/RequestBreakEditor';
+import { closedCorrectionMessage, correctionConfirmationError } from './correctionValidation';
 import { RequestBreakTable } from './RequestBreakTable';
 import { RequestDateTimeInput } from '../components/RequestDateTimeInput';
 import type { CsrfToken, PageProps } from '../types';
@@ -431,26 +432,50 @@ function RequestDetailPage({ model: m }: { model: RequestDetailModel }) {
     </div>
   );
 }
+function DailyClockInput({ kind, model, id }: { kind: 'IN' | 'OUT'; model: CorrectionModel; id: string }) {
+  const arrival = kind === 'IN';
+  const { form, day } = model;
+  const initialAction = arrival ? form.inAction : form.outAction;
+  const requested = arrival ? form.requestedInAt : form.requestedOutAt;
+  const events = (day.effectiveEvents ?? day.events).filter(event => event.kind === kind);
+  const original = events.length === 1 ? fmtDateTime(events[0].occurredAt).replace(' ', 'T') : '';
+  const [value, setValue] = useState(initialAction === 'KEEP' ? original : requested ?? '');
+  const action = (value.length === 16 ? value + ':00' : value) === original ? 'KEEP' : value ? 'SET' : 'CLEAR';
+  return <FormRow label={arrival ? '출근 시각' : '퇴근 시각'} htmlFor={id}>
+    <input id={id} className="t-input" type="datetime-local" step="1" value={value.split('.')[0]}
+      onChange={event => setValue(event.target.value)} />
+    {hidden(arrival ? 'inAction' : 'outAction', action)}
+    {hidden(arrival ? 'requestedInAt' : 'requestedOutAt', action === 'SET' ? value : '')}
+    {action === 'CLEAR' && <span className="hint" role="status">미기록으로 변경</span>}
+  </FormRow>;
+}
+
 function Correction({ model: m }: { model: CorrectionModel }) {
   const f = m.form;
   const timeFieldId = useId();
   const [requestedInAt, setRequestedInAt] = useState(f.requestedInAt);
   const [requestedOutAt, setRequestedOutAt] = useState(f.requestedOutAt);
   const [breaks, setBreaks] = useState(f.actualBreaks ?? '');
+  const [presenceAsWork, setPresenceAsWork] = useState(f.presenceAsWork);
+  const [breaksConfirmed, setBreaksConfirmed] = useState(f.breaksConfirmed);
+  const confirmationError = correctionConfirmationError(presenceAsWork, breaksConfirmed);
+  const confirmationErrorId = useId();
   const [dirty, setDirty] = useState(Boolean(f.reason));
   const checkout = m.checkoutOnly === true;
-  const events = checkout ? m.day.effectiveEvents ?? m.day.events : m.day.events;
+  const events = checkout || m.exceptional ? m.day.effectiveEvents ?? m.day.events : m.day.events;
+  const dailyEdit = m.editEmployee && ['IN', 'OUT'].every(kind => events.filter(e => e.kind === kind).length <= 1);
   const actionName = (action: string) => ({ KEEP: '유지', SET: '시각 수정', CLEAR: '누락으로 정정' }[action] ?? action);
   return (
     <div className="t-correction-workspace">
-      <PageHeader title={checkout ? '퇴근 누락 정정 신청' : '출퇴근·실제 휴게 정정 신청'}
-        help="확인한 기록과 실제 근로 내용을 입력해 주세요."
+      <PageHeader title={m.editEmployee ? '일근무 수정' : checkout ? '퇴근 누락 정정 신청' : '출퇴근·실제 휴게 정정 신청'}
+        help={m.monthClosed ? undefined : '확인한 기록과 실제 근로 내용을 입력해 주세요.'}
         actions={<><SettlementBackLink href={m.settlementReturn} />
-          {checkout && !m.pendingCorrectionId && <a className="t-btn" href={`/me/requests/correction?${new URLSearchParams({
+          {checkout && !m.monthClosed && !m.pendingCorrectionId && <a className="t-btn" href={`/me/requests/correction?${new URLSearchParams({
             date: f.workDate, mode: 'full', ...(m.settlementReturn && { settlementReturn: m.settlementReturn }),
           })}`}>일반 정정 양식</a>}</>} />
       {m.exceptional && (
         <p className="notice">
+          {m.editEmployee && <strong>{m.editEmployee} · {fmtDate(f.workDate)} </strong>}
           담당자 예외 신청입니다. 작성자·대상자와 다른 적격 승인자의 독립 승인이 필요합니다.
         </p>
       )}
@@ -467,7 +492,8 @@ function Correction({ model: m }: { model: CorrectionModel }) {
           {checkout && <li><span>퇴근</span><strong>미기록</strong></li>}
         </ul>
       </section>
-      {m.pendingCorrectionId ? <section className="wl-section">
+      {m.monthClosed ? <p className="notice" role="status">{closedCorrectionMessage}</p>
+      : m.pendingCorrectionId ? <section className="wl-section">
         <h2>결재 대기</h2>
         <a className="t-btn" href={`/requests/${m.pendingCorrectionId}${m.settlementReturn
           ? '?' + new URLSearchParams({ settlementReturn: m.settlementReturn }) : ''}`}>대기 중인 정정 보기</a>
@@ -475,6 +501,7 @@ function Correction({ model: m }: { model: CorrectionModel }) {
         action={m.exceptional ? '/admin/requests/exceptions' : checkout ? '/me/requests/correction?mode=checkout' : '/me/requests/correction'}
         method="post"
         className="wl-form t-correction-form"
+        onSubmit={event => { if (confirmationError) event.preventDefault(); }}
         onChange={() => setDirty(true)}
         data-unsaved-changes={String(dirty)}
       >
@@ -500,6 +527,12 @@ function Correction({ model: m }: { model: CorrectionModel }) {
               </FormRow>
               <Reason label="정정 사유와 사실 근거" value={f.reason} />
             </FormTable>
+          </> : dailyEdit ? <>
+            <h2>출퇴근 변경</h2>
+            <FormTable columns={2}>
+              <DailyClockInput kind="IN" model={m} id={timeFieldId + '-in'} />
+              <DailyClockInput kind="OUT" model={m} id={timeFieldId + '-out'} />
+            </FormTable>
           </> : <>
             <h2>출퇴근 변경</h2>
             <FormTable columns={2}>
@@ -522,8 +555,12 @@ function Correction({ model: m }: { model: CorrectionModel }) {
           <h2>{checkout ? '실제 근로·휴게' : '실제 근로·휴게와 사유'}</h2>
           <FormTable>
             <FormRow label="실제 확인">
-              <Check name="presenceAsWork" label="제안 구간의 실제 근로를 확인했습니다" checked={f.presenceAsWork} />
-              <Check name="breaksConfirmed" label="실제 휴게를 확인했습니다 (없으면 아래 비움)" checked={f.breaksConfirmed} />
+              <Check name="presenceAsWork" label="제안 구간의 실제 근로를 확인했습니다" checked={f.presenceAsWork}
+                onChange={event => setPresenceAsWork(event.target.checked)} aria-invalid={Boolean(confirmationError)}
+                aria-describedby={confirmationError ? confirmationErrorId : undefined} />
+              <Check name="breaksConfirmed" label="실제 휴게를 확인했습니다 (없으면 아래 비움)" checked={f.breaksConfirmed}
+                onChange={event => setBreaksConfirmed(event.target.checked)} />
+              {confirmationError && <p id={confirmationErrorId} className="notice error" role="alert">{confirmationError}</p>}
             </FormRow>
             <FormRow label="휴게 구간">
               <RequestBreakEditor value={breaks} onChange={value => { setBreaks(value); setDirty(true); }} />
@@ -534,7 +571,7 @@ function Correction({ model: m }: { model: CorrectionModel }) {
           </FormTable>}
         </section>
         <InlineRequestApproval approval={m.approval}/>
-        <div className="wl-form-actions"><button className="t-btn primary" disabled={m.approval?.eligible === false}>정정 심사 요청</button></div>
+        <div className="wl-form-actions"><button className="t-btn primary" disabled={Boolean(confirmationError) || m.approval?.eligible === false}>정정 심사 요청</button></div>
       </Form>}
     </div>
   );

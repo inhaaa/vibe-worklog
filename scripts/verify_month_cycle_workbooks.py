@@ -14,9 +14,13 @@ from zipfile import BadZipFile, ZipFile
 DEVICES = ("pc", "mobile")
 MEASURES = ("actualMinutes", "paidLeaveMinutes", "leaveDays")
 SUMMARY_HEADER = ["집계 범위", "부서코드", "사원 수(명)", "재직일수(일)", "실근로 발생 일수(일)",
-                  "실근로시간(시간)", "사용 휴가(일)", "유급휴가 인정시간(시간)"]
+                  "실근로시간(시간)", "사용 휴가(일)", "유급휴가 인정시간(시간)",
+                  "인정 연장(시간)", "승인 없는 초과(시간)", "야간근로(시간)", "휴일근로(시간)",
+                  "지각(회)", "지각(분)", "조퇴(회)", "조퇴(분)", "결근(일)"]
 DETAIL_HEADER = ["사번", "성명", "부서코드", "부서명", *SUMMARY_HEADER[3:]]
-REPORT_FIELDS = ("employeeCount", "employedDays", "workedDays", "actualHours", "leaveDays", "paidLeaveHours")
+REPORT_FIELDS = ("employeeCount", "employedDays", "workedDays", "actualHours", "leaveDays", "paidLeaveHours",
+                 "approvedOvertimeHours", "unapprovedExtraHours", "nightWorkHours", "holidayWorkHours",
+                 "lateCount", "lateMinutes", "earlyLeaveCount", "earlyLeaveMinutes", "absenceDays")
 NS = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
 REL = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}"
 
@@ -108,8 +112,9 @@ def worksheet(path):
 def metrics(records):
     days = [day for _, day in records]
     actual, paid, leave = daily_totals(days)
+    early = sum(day["earlyLeaveMinutes"] for day in days)
     return [len({no for no, _ in records}), len(days), sum(day["actualMinutes"] > 0 for day in days),
-            actual / 60, leave, paid / 60]
+            actual / 60, leave, paid / 60, 0, 0, 0, 0, 0, 0, int(early > 0), early, 0]
 
 
 def check_rows(rows, expected, key, label):
@@ -150,13 +155,18 @@ def check_workbook(path, scope, records, expected, people, departments, closed_a
 
 
 def verify(fixture, evidence):
-    expected = json.loads(fixture.read_text(encoding="utf-8-sig"))["expected"]
+    data = json.loads(fixture.read_text(encoding="utf-8-sig"))
+    expected = data["expected"]
     screens = json.loads((evidence / "employee-screen.json").read_text(encoding="utf-8-sig"))
     people = check_screens(expected, screens)
     departments = {code: row["name"] for code, row in
                    unique(expected["departments"], itemgetter("code"), "기대 부서코드").items()}
     departments.setdefault("", "소속 미등록")
-    records = [(no, day) for no, person in people.items() for day in person["days"]]
+    # 합성 일정은 09:00~18:00이고 정정일만 17:30 퇴근, 실제 휴게 60분이다.
+    correction = (data["correctionEmployee"]["employeeNo"], data["correctionDate"])
+    records = [(no, dict(day, earlyLeaveMinutes=30 if (no, day["date"]) == correction else 0))
+               for no, person in people.items() for day in person["days"]]
+    same([day["actualMinutes"] for _, day in records if day["earlyLeaveMinutes"]], [450], "정정일 실근로(분)")
     scopes = [("company", "회사 전체", records)]
     for code in sorted({day["departmentCode"] for _, day in records}):
         subset = [(no, day) for no, day in records if day["departmentCode"] == code]

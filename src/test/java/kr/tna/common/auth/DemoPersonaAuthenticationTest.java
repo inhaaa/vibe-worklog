@@ -46,6 +46,27 @@ class DemoPersonaAuthenticationTest {
     }
 
     @Test
+    void eightDigitDemoNumbersAreLimitedToTheFiveAssignedPersonasAndCredentials() {
+        for (String number : java.util.List.of("20260005", "20260102", "20250002", "20260004", "20260002")) {
+            assertThrows(BadCredentialsException.class, () -> provider.authenticate(credentials(number, "approver")));
+        }
+        assertThrows(BadCredentialsException.class, () -> provider.authenticate(credentials("20260001", "wrong")));
+        verifyNoInteractions(store);
+    }
+
+    @Test
+    void eightDigitNumberStillRequiresThePreparedEmployeeAndAccount() {
+        var valid = principal(LocalDemoLogin.TENANT_ID, APPROVER_ACCOUNT, APPROVER_EMPLOYEE, Set.of("EMPLOYEE", "APPROVER"));
+        var wrong = principal(LocalDemoLogin.TENANT_ID, APPROVER_ACCOUNT, UUID.randomUUID(), valid.roles());
+        when(store.forLogin(LocalDemoLogin.COMPANY_CODE, "20260001"))
+                .thenReturn(Optional.of(new AuthStore.LoginIdentity(valid, APPROVER_HASH)))
+                .thenReturn(Optional.of(new AuthStore.LoginIdentity(wrong, APPROVER_HASH)));
+        assertSame(valid, provider.authenticate(credentials("20260001", "approver")).getPrincipal());
+        assertThrows(BadCredentialsException.class, () -> provider.authenticate(credentials("20260001", "approver")));
+        assertThrows(BadCredentialsException.class, () -> provider.authenticate(credentials("26001", "approver")));
+    }
+
+    @Test
     void approverUsesItsOwnStoredHashAndPrincipalWithinTheFixedTenant() {
         var principal = principal(LocalDemoLogin.TENANT_ID, APPROVER_ACCOUNT, APPROVER_EMPLOYEE, Set.of("EMPLOYEE", "APPROVER"));
         stored(principal, APPROVER_HASH);

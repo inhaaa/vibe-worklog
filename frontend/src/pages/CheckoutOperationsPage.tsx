@@ -43,6 +43,7 @@ interface CheckoutRow {
 
 export interface CheckoutOperations {
   date: string;
+  to: string;
   latestDate: string;
   organizationId: string | null;
   options: { id: string; code: string; name: string }[];
@@ -57,7 +58,7 @@ export interface CheckoutOperations {
 
 function checkoutHref(model: CheckoutOperations, page = model.page) {
   const query = new URLSearchParams({
-    view: 'checkout', date: model.date, q: model.q, status: model.status, page: String(page),
+    view: 'checkout', from: model.date, to: model.to, q: model.q, status: model.status, page: String(page),
   });
   if (model.organizationId) query.set('organizationId', model.organizationId);
   return `${path}?${query}`;
@@ -67,12 +68,12 @@ function clock(value: string | null) {
   return value ? fmtTime(fmtDateTime(value).slice(11)) : '미기록';
 }
 
-function employeeLabel(row: CheckoutRow) {
-  return `${row.employeeNo} · ${row.employeeName}`;
+function checkoutKey(row: CheckoutRow) {
+  return `${row.employeeId}:${row.workDate}`;
 }
 
 function checkoutDetailLabel(row: CheckoutRow) {
-  return `${employeeLabel(row)} 퇴근 누락 상세`;
+  return `${row.employeeNo} · ${row.employeeName} ${row.workDate} 퇴근 누락 상세`;
 }
 
 function CheckoutDetails({ row, returnTo, onClose }: { row: CheckoutRow; returnTo: string; onClose: () => void }) {
@@ -83,7 +84,7 @@ function CheckoutDetails({ row, returnTo, onClose }: { row: CheckoutRow; returnT
   return <Modal title={checkoutDetailLabel(row)} size="m" className="checkout-details" onClose={onClose}>
     <dl className="checkout-facts">
       <div><dt>근무일</dt><dd>{row.workDate}</dd></div>
-      <div><dt>당시 소속</dt><dd>{row.organizationName ?? '소속 미등록'}</dd></div>
+      <div><dt>소속</dt><dd>{row.organizationName ?? '소속 미등록'}</dd></div>
       <div><dt>{row.workMode === 'SELECTIVE' ? '선택 가능 종료' : '예정 퇴근'}</dt><dd>{fmtTime(row.scheduledEnd)}</dd></div>
       <div><dt>원천 출근</dt><dd>{clock(row.sourceIn)}</dd></div>
       {row.outsideKind && <div><dt>사외 근무</dt><dd>{outsideRecordLabel(row.outsideKind)}</dd></div>}
@@ -107,14 +108,16 @@ function CheckoutDetails({ row, returnTo, onClose }: { row: CheckoutRow; returnT
 }
 
 export function CheckoutOperationsPage({ model: m }: { model: CheckoutOperations }) {
-  const [employeeId, setEmployeeId] = useState<string | null>(null);
-  const selected = m.rows.find(row => row.employeeId === employeeId);
+  const [selectedKey, setSelectedKey] = useState<string | null>(null);
+  const selected = m.rows.find(row => checkoutKey(row) === selectedKey);
   const returnTo = checkoutHref(m);
+  const period = m.date === m.to ? m.date : `${m.date} ~ ${m.to}`;
   const hasOutside = m.rows.some(row => outsideRecordLabel(row.outsideKind));
   const columns = useMemo<ColDef<CheckoutRow>[]>(() => [
+    { field: 'workDate', headerName: '근무일', minWidth: 120, cellClass: 'w-sheet-center' },
     { colId: 'employeeNo', headerName: '사번', valueGetter: ({ data }) => data?.employeeNo, minWidth: 96 },
     { colId: 'employeeName', headerName: '이름', valueGetter: ({ data }) => data?.employeeName, minWidth: 104 },
-    { colId: 'organization', headerName: '당시 소속', valueGetter: ({ data }) => data?.organizationName ?? '소속 미등록', minWidth: 110 },
+    { colId: 'organization', headerName: '소속', valueGetter: ({ data }) => data?.organizationName ?? '소속 미등록', minWidth: 110 },
     { colId: 'sourceIn', headerName: '원천 출근', valueGetter: ({ data }) => clock(data?.sourceIn ?? null), minWidth: 100 },
     { field: 'outsideKind', headerName: '사외 근무', hide: !hasOutside, valueGetter: ({ data }) => outsideRecordLabel(data?.outsideKind) ?? '—', minWidth: 114 },
     { colId: 'sourceOut', headerName: '원천 퇴근', valueGetter: ({ data }) => clock(data?.sourceOut ?? null), cellClass: 'w-sheet-center', minWidth: 100 },
@@ -124,15 +127,16 @@ export function CheckoutOperationsPage({ model: m }: { model: CheckoutOperations
     sheetColumn<CheckoutRow>({ colId: 'detail', headerName: '상세', width: 72, minWidth: 72, maxWidth: 72,
       cellClass: 'w-sheet-center', sortable: false, filter: false, resizable: false }, row =>
       <button type="button" className="t-btn checkout-detail-trigger" aria-haspopup="dialog" aria-label={checkoutDetailLabel(row)}
-        onClick={() => setEmployeeId(row.employeeId)}>보기</button>),
+        onClick={() => setSelectedKey(checkoutKey(row))}>보기</button>),
   ], [hasOutside]);
   return <>
     <PageHeader title="회사 근무현황" />
     <CompanyAttendanceViews active="checkout" />
     <Form action={path} method="get" className="wl-querybar checkout-filters">
       <input type="hidden" name="view" value="checkout" />
-      <div><Field label="근무일" name="date" type="date" value={m.date} max={m.latestDate} required /></div>
-      <div><SelectField label="근무일 당시 소속" name="organizationId" value={m.organizationId}>
+      <div><Field label="근무일 시작일" name="from" type="date" value={m.date} max={m.latestDate} required /></div>
+      <div><Field label="근무일 종료일" name="to" type="date" value={m.to} max={m.latestDate} required /></div>
+      <div><SelectField label="소속" name="organizationId" value={m.organizationId}>
         <option value="">전체 조직</option>
         {m.options.map(org => <option key={org.id} value={org.id}>{org.code} · {org.name}</option>)}
       </SelectField></div>
@@ -147,13 +151,13 @@ export function CheckoutOperationsPage({ model: m }: { model: CheckoutOperations
     {!m.error && <section className="wl-section checkout-list">
       <WorklogSheet label="퇴근 누락 현황" title="퇴근 누락 현황" rows={m.rows} columns={columns}
         rowNumberOffset={m.page * 50}
-        getRowId={row => row.employeeId} emptyMessage={`${m.date}에 선택한 조건으로 조회된 퇴근 누락이 없습니다.`}
+        getRowId={checkoutKey} emptyMessage={`${period}에 선택한 조건으로 조회된 퇴근 누락이 없습니다.`}
         pagination={(m.hasPrevious || m.hasNext) && <nav className="actions pagination" aria-label="목록 페이지">
           {m.hasPrevious && <a href={checkoutHref(m, m.page - 1)}>이전</a>}
           <span>{m.page + 1}페이지</span>
           {m.hasNext && <a href={checkoutHref(m, m.page + 1)}>다음</a>}
         </nav>} />
-      {selected && <CheckoutDetails row={selected} returnTo={returnTo} onClose={() => setEmployeeId(null)} />}
+      {selected && <CheckoutDetails row={selected} returnTo={returnTo} onClose={() => setSelectedKey(null)} />}
     </section>}
   </>;
 }

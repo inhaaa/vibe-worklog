@@ -187,22 +187,29 @@ public class RequestController {
             boolean full, CorrectionForm submitted) {
         if (employee == null || date == null) throw OrgException.invalid("대상 사원과 날짜가 필요합니다.");
         var evidence = exceptional
-                ? new LeaveWorkflowService.CorrectionPageEvidence(
-                        commands.read(actor, () -> clocks.snapshot(actor.tenantId(), employee, date)),
-                        flow.currentCorrectionRequestId(actor, employee, date), null)
+                ? flow.adminCorrectionPage(actor, employee, date)
                 : flow.correctionPageEvidence(actor, date);
         var day = evidence.day();
         boolean checkout = !exceptional && !full && date.isBefore(commands.today())
                 && onlyArrival(day.events()) && onlyArrival(day.effectiveEvents());
         var form = submitted != null ? submitted : new CorrectionForm(exceptional ? employee : null, date,
                 day.inputRevision(), day.sourceFingerprint(), "KEEP", "", checkout ? "SET" : "KEEP", "",
-                false, false, "", evidence.currentCorrectionId(), null, exceptional, "", UUID.randomUUID());
+                false, false, exceptional ? confirmedBreaks(day) : "", evidence.currentCorrectionId(), null, exceptional, "", UUID.randomUUID());
         return new ModelAndView("request/correction").addObject("actions", List.of("KEEP", "SET", "CLEAR"))
                 .addObject("day", day).addObject("exceptional", exceptional)
+                .addObject("editEmployee", evidence.editEmployee()).addObject("monthClosed", evidence.monthClosed())
                 .addObject("approval",flow.formPreview(actor,employee,"ATTENDANCE_CORRECTION"))
                 .addObject("eventTimes", AttendanceController.times(day)).addObject("form", form)
                 .addObject("checkoutOnly", checkout).addObject("pendingCorrectionId", evidence.pendingCorrectionId());
     }
+    private static String confirmedBreaks(ClockData.DaySnapshot day) {
+        if (day.confirmation() == null) return "";
+        var seoul = ZoneId.of("Asia/Seoul");
+        return day.confirmation().breaks().stream()
+                .map(pause -> LocalDateTime.ofInstant(pause.startAt(), seoul) + "/" + LocalDateTime.ofInstant(pause.endAt(), seoul))
+                .collect(java.util.stream.Collectors.joining(","));
+    }
+
     private static boolean onlyArrival(List<ClockData.Event> events) {
         return events.size() == 1 && "IN".equals(events.getFirst().kind());
     }

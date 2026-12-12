@@ -38,9 +38,10 @@ public class CompanyAuthenticationProvider implements AuthenticationProvider {
             throw rejected();
         }
         boolean demo = localDemo.enabled();
-        var persona = demo ? LocalDemoLogin.persona(authentication.getName()).orElse(null) : null;
+        var alias = demo ? LocalDemoLogin.persona(authentication.getName()).orElse(null) : null;
+        var persona = demo && alias == null ? LocalDemoLogin.numberedPersona(authentication.getName()).orElse(null) : alias;
         String company = demo ? LocalDemoLogin.COMPANY_CODE : details.companyCode().toUpperCase(Locale.ROOT);
-        String login = demo ? (persona == null ? authentication.getName() : persona.email()) : authentication.getName().length() <= 254
+        String login = demo ? (alias == null ? authentication.getName() : alias.email()) : authentication.getName().length() <= 254
                 ? authentication.getName().trim() : "";
         if (!demo && login.contains("@")) login = login.toLowerCase(Locale.ROOT);
         if (!limiter.tryAcquire(details.getRemoteAddress(), company, demo ? LocalDemoLogin.EMAIL : login)) {

@@ -5,6 +5,7 @@ import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.YearMonth;
+import java.time.format.DateTimeParseException;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
@@ -15,7 +16,7 @@ public final class MonthCloseReviewReturn {
     private static final String PATH = "/company/attendance";
     private static final Set<String> REVIEW = Set.of("view", "month", "organizationId", "q", "reason", "page");
     private static final Set<String> BLOCKERS = Set.of("view", "month", "kind", "page", "source");
-    private static final Set<String> CHECKOUT = Set.of("view", "date", "organizationId", "q", "status", "page");
+    private static final Set<String> CHECKOUT = Set.of("view", "date", "from", "to", "organizationId", "q", "status", "page");
 
     private MonthCloseReviewReturn() { }
 
@@ -33,7 +34,15 @@ public final class MonthCloseReviewReturn {
             var query = parameters(value);
             String view = query.get("view");
             if (!request && "checkout".equals(view)) {
-                return CHECKOUT.containsAll(query.keySet()) && from.toString().equals(query.get("date")) ? value : null;
+                if (!CHECKOUT.containsAll(query.keySet()) || !page(query)) return null;
+                if (query.containsKey("date")) {
+                    return !query.containsKey("from") && !query.containsKey("to")
+                            && from.toString().equals(query.get("date")) ? value : null;
+                }
+                LocalDate first = LocalDate.parse(query.getOrDefault("from", ""));
+                LocalDate last = LocalDate.parse(query.getOrDefault("to", ""));
+                return first.getYear() >= 1 && last.getYear() <= 9999
+                        && !from.isBefore(first) && !from.isAfter(last) ? value : null;
             }
             String month = query.get("month");
             if (month == null || !month.matches("[0-9]{4}-(0[1-9]|1[0-2])") || month.startsWith("0000")) return null;
@@ -45,7 +54,7 @@ public final class MonthCloseReviewReturn {
             String kind = request ? "PENDING_REQUEST" : "OPEN_FOLLOW_UP";
             return "close-blockers".equals(view) && kind.equals(query.get("kind"))
                     && BLOCKERS.containsAll(query.keySet()) && page(query) ? value : null;
-        } catch (IllegalArgumentException invalid) {
+        } catch (IllegalArgumentException | DateTimeParseException invalid) {
             return null;
         }
     }

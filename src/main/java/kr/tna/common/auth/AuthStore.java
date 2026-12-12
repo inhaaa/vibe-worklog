@@ -61,7 +61,8 @@ public class AuthStore {
     public List<DemoAccount> demoAccounts() {
         return LocalDemoLogin.personas().stream().flatMap(persona -> forLogin(LocalDemoLogin.COMPANY_CODE, persona.email()).stream()
                 .filter(identity -> LocalDemoLogin.matches(persona, identity.principal()))
-                .filter(identity -> identity.employeeNo().matches("[0-9]{5}"))
+                .filter(identity -> identity.employeeNo().matches("[0-9]{5}")
+                        || LocalDemoLogin.numberedPersona(identity.employeeNo()).filter(persona::equals).isPresent())
                 .filter(identity -> matchesDemoPassword(persona, identity))
                 .map(identity -> new DemoAccount(identity.employeeNo(), identity.employeeName(), persona.roles(), persona.password())))
                 .toList();

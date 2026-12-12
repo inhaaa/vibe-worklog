@@ -159,6 +159,8 @@ interface Props<T> {
   find?: boolean;
   /** 클릭·키보드로 칸에 초점이 오면 그 행을 알린다. */
   onFocusRow?: (row: T) => void;
+  /** 행 클릭 또는 Enter·Space로 열 링크를 실행한다. */
+  rowLinkColumn?: string;
   ref?: Ref<WorklogSheetHandle>;
 }
 const defaults = {
@@ -183,7 +185,7 @@ const localeText = {
 
 export function WorklogSheet<T>({ label, title, count, actions, pagination, rows, columns, getRowId, rowHeight, compact = false, rowNumberOffset,
   selectedIds, onSelectionChange, selectionLabel, isRowSelectable, changedIds, errors = [],
-  emptyMessage = '조회된 항목이 없습니다.', scope = 'page', find = true, onFocusRow, ref,
+  emptyMessage = '조회된 항목이 없습니다.', scope = 'page', find = true, onFocusRow, rowLinkColumn, ref,
 }: Props<T>) {
   const element = useRef<HTMLDivElement>(null);
   const filterId = useId();
@@ -325,12 +327,32 @@ export function WorklogSheet<T>({ label, title, count, actions, pagination, rows
   const hiddenSelected = rows.filter(row => selectedIds?.has(getRowId(row)) && !visible.has(getRowId(row))).length;
   const hiddenChanged = rows.filter(row => changedIds?.has(getRowId(row)) && !visible.has(getRowId(row))).length;
 
-  return <section className="w-sheet" aria-label={label} role="region" ref={element}
+  function rowLink(target: Element) {
+    const id = target.closest('.ag-row[row-id]')?.getAttribute('row-id');
+    return id && rowLinkColumn ? renderedCell(id, rowLinkColumn)?.querySelector<HTMLAnchorElement>('a[href]') : null;
+  }
+
+  return <section className="w-sheet" aria-label={label} role="region" ref={element} data-row-link={rowLinkColumn}
+    onClick={rowLinkColumn ? event => {
+      if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey ||
+          !(event.target instanceof Element) || event.target.closest('a,button,input,label,select,textarea')) return;
+      rowLink(event.target)?.click();
+    } : undefined}
     onKeyDownCapture={event => {
       if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
       const input = event.target as HTMLElement;
       const cell = input.closest<HTMLElement>('.ag-cell');
       if (cell?.classList.contains('ag-cell-inline-editing')) return;
+      if (rowLinkColumn && (event.key === 'Enter' || event.key === ' ') && (cell === input || event.key === ' ' && input.matches('a')) &&
+          !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
+        const link = rowLink(input);
+        if (link) {
+          event.preventDefault();
+          event.stopPropagation();
+          if (!event.repeat) link.click();
+          return;
+        }
+      }
       if (event.key === 'Enter' && input.matches('input') && (cell || input.id === filterId)) {
         event.preventDefault();
       }

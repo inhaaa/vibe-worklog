@@ -226,6 +226,8 @@ function CompanyAttendancePage({ model: m, canViewCheckout }: { model: CompanyAt
           title="대상 사원"
           rows={m.employees}
           getRowId={(employee) => employee.id}
+          rowLinkColumn="employeeName"
+          selectedIds={new Set(m.selectedEmployee ? [m.selectedEmployee.id] : [])}
           rowNumberOffset={m.page * 50}
           scope="page"
           emptyMessage="조회할 사원이 없습니다."
@@ -235,7 +237,7 @@ function CompanyAttendancePage({ model: m, canViewCheckout }: { model: CompanyAt
             sheetColumn<Employee>(
               { field: 'employeeName', headerName: '이름', minWidth: 132 },
               (employee) => <a
-                href={queryHref('/company/attendance', { ...values, employeeId: employee.id, page: m.page })}
+                href={queryHref('/company/attendance', { ...values, employeeId: employee.id, page: m.page }) + '#attendance-days'}
                 aria-current={m.selectedEmployee?.id === employee.id ? 'true' : undefined}
               >{employee.employeeName}</a>,
             ),
@@ -247,7 +249,7 @@ function CompanyAttendancePage({ model: m, canViewCheckout }: { model: CompanyAt
           ]}
         />
       </section>
-      <section className="wl-section">
+      <section className="wl-section" id="attendance-days" tabIndex={-1} aria-label="일별 현황">
         {!m.selectedEmployee ? <>
           <SectionHeader title="일별 현황" />
           <p>사원을 선택하면 해당 월의 일별 현황을 볼 수 있습니다.</p>
@@ -360,7 +362,7 @@ export function IdentityPages({ page, data, csrf, reload }: PageProps): React.Re
       const exceptions = data.attendanceExceptions as AttendanceExceptions | undefined;
       if (exceptions) return <AttendanceExceptionsPage key={JSON.stringify([exceptions.month, exceptions.kind])} model={exceptions} />;
       const weekly = data.weeklyHours as WeeklyHours | undefined;
-      if (weekly) return <WeeklyHoursPage key={weekly.month} model={weekly} />;
+      if (weekly) return <WeeklyHoursPage key={JSON.stringify([weekly.month, weekly.status])} model={weekly} />;
       const monthEnd = data.monthEndReview as MonthEndReview | undefined;
       if (monthEnd) {
         const canRequest = canManageMonthEnd(data);
@@ -369,7 +371,7 @@ export function IdentityPages({ page, data, csrf, reload }: PageProps): React.Re
       }
       const checkout = data.checkoutOperations as CheckoutOperations | undefined;
       return checkout
-        ? <CheckoutOperationsPage key={JSON.stringify([checkout.date, checkout.organizationId, checkout.q, checkout.status, checkout.page, checkout.error])} model={checkout} />
+        ? <CheckoutOperationsPage key={JSON.stringify([checkout.date, checkout.to, checkout.organizationId, checkout.q, checkout.status, checkout.page, checkout.error])} model={checkout} />
         : <CompanyAttendancePage model={data.companyAttendance as CompanyAttendance} canViewCheckout={data.canViewCheckout === true} />;
     }
     case 'company/requests':

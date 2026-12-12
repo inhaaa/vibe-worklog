@@ -2,6 +2,8 @@ package kr.tna;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -86,6 +88,73 @@ class LocalDemoIdentitySetupIT {
         assertEquals(before, jdbc.queryForList("SELECT id,joined_on,active FROM tna.employee WHERE tenant_id=? AND id<>? ORDER BY id", TENANT, employee(4)));
         assertEquals(personnel, jdbc.queryForObject("SELECT jsonb_agg(to_jsonb(p))::text FROM tna.employee_personnel p WHERE tenant_id=?", String.class, TENANT));
         assertEquals(5, jdbc.queryForObject("SELECT count(*) FROM tna.tenant_account WHERE tenant_id=?", Integer.class, TENANT));
+    }
+
+    @Test
+    void publicDemoRenumberingPreservesIdentitiesAndIsIdempotent() throws Exception {
+        var script = publicRoster();
+        var before = immutableRoster();
+        var writer = new JdbcTemplate(migration);
+        writer.execute(script);
+        assertEquals(before, immutableRoster());
+        assertEquals("20260004", number(LocalDemoLogin.EMPLOYEE_ID));
+        for (int i = 1; i <= 3; i++) assertEquals("2026000" + i, number(employee(i)));
+        assertEquals("20250001", number(employee(4)));
+        assertEquals(105, jdbc.queryForObject("""
+                SELECT count(DISTINCT employee_no) FROM tna.employee WHERE tenant_id=?
+                AND employee_no ~ '^[0-9]{8}$' AND left(employee_no,4)=to_char(joined_on,'YYYY')
+                """, Integer.class, TENANT));
+        assertEquals(33, jdbc.queryForObject("""
+                SELECT count(*) FROM tna.employee WHERE tenant_id=? AND right(employee_no,4)::int>100
+                """, Integer.class, TENANT));
+        String after = snapshot();
+        writer.execute(script);
+        assertEquals(after, snapshot());
+        jdbc.update("UPDATE tna.employee SET employee_no='20260099' WHERE tenant_id=? AND id=?", TENANT, employee(1));
+        String drifted = snapshot();
+        assertThrows(org.springframework.dao.DataAccessException.class, () -> writer.execute(script));
+        assertEquals(drifted, snapshot());
+    }
+
+    @Test
+    void publicDemoRenumberingRejectsWrongRoleAndCollisions() throws Exception {
+        var script = publicRoster();
+        assertThrows(org.springframework.dao.DataAccessException.class, () -> jdbc.execute(script));
+        jdbc.update("INSERT INTO tna.employee(tenant_id,id,employee_no,display_name,joined_on) VALUES (?,?,'20260001','충돌',DATE '2026-01-01')",
+                TENANT, UUID.randomUUID());
+        String before = snapshot();
+        assertThrows(org.springframework.dao.DataAccessException.class, () -> new JdbcTemplate(migration).execute(script));
+        assertEquals(before, snapshot());
+    }
+
+    private String publicRoster() throws Exception {
+        assertTrue(LocalDemoIdentitySetup.setup(migration, TODAY, CLOCK));
+        jdbc.update("""
+                INSERT INTO tna.employee(tenant_id,id,employee_no,display_name,joined_on,created_by)
+                SELECT ?,md5('worklog-demo-2026:employee:'||n)::uuid,
+                    CASE n%3 WHEN 0 THEN to_char(d,'YY') || lpad((15+n/3)::text,3,'0')
+                             WHEN 1 THEN 'WL-DEV-' || lpad(n::text,3,'0')
+                             ELSE to_char(d,'YYYY') || lpad((100+n)::text,4,'0') END,
+                    '합성 '||n,d,?
+                FROM (SELECT n,CASE WHEN n%8=0 THEN DATE '2026-01-01'
+                      ELSE DATE '2025-03-01'+(n*17%306) END d FROM generate_series(1,100) n) s
+                """, TENANT, ADMIN);
+        jdbc.update("""
+                INSERT INTO tna.org_audit_event(tenant_id,id,command_id,actor_account_id,action,target_kind,target_id,
+                    input_hash,reason,before_state,after_state,request_trace_id)
+                VALUES (?,gen_random_uuid(),md5('worklog-demo-2026:import')::uuid,?,'PUBLIC_DEMO_2026_IMPORT',
+                    'TENANT',?,repeat('a',64),'합성','{}','{"synthetic":true,"employees":100}',gen_random_uuid())
+                """, TENANT, ADMIN, TENANT);
+        return Files.readString(Path.of("deploy/worklog/examples/2026-employee-numbers.sql"));
+    }
+
+    private String immutableRoster() {
+        return jdbc.queryForObject("""
+                SELECT jsonb_agg(to_jsonb(e)-'employee_no'-'updated_at'-'updated_by'-'version' ORDER BY e.id)::text
+                    || (SELECT jsonb_agg(to_jsonb(a) ORDER BY a.id)::text FROM tna.tenant_account a WHERE tenant_id=?)
+                    || (SELECT jsonb_agg(to_jsonb(g) ORDER BY g.account_id,g.role)::text FROM tna.role_grant g WHERE tenant_id=?)
+                FROM tna.employee e WHERE tenant_id=?
+                """, String.class, TENANT, TENANT, TENANT);
     }
 
     @Test

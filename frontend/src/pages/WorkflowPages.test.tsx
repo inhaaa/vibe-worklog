@@ -139,6 +139,17 @@ describe('WorkflowPages', () => {
     expect(view.container.textContent).toContain(request.targetEmployeeName);
     expect(view.container.querySelector('script')).toBeNull();
   });
+  it('출퇴근 정정 현황은 승인 상태만 표시하고 효력을 표시하지 않는다', async () => {
+    const view = await render('request/list', { title: '출퇴근 정정 현황', requestScope: 'CORRECTION', requests: [
+      { ...request, kind: 'ATTENDANCE_CORRECTION', status: 'APPROVED', effectStatus: 'EFFECTIVE' },
+      { ...request, id: 'waiting', kind: 'ATTENDANCE_CORRECTION' },
+    ] });
+    const grid = within(view.getByRole('grid', { name: '근태 신청 목록' }));
+    expect(grid.getByRole('columnheader', { name: '상태' })).toBeTruthy();
+    expect(grid.getByText('완료')).toBeTruthy();
+    expect(grid.getByText('결재처리중')).toBeTruthy();
+    expect(grid.queryByText(/효력|대체|미반영/)).toBeNull();
+  });
   it('관리 신청 목록은 날짜를 분리하고 취소·대체를 상태 한 칸에 표시한다', async () => {
     const view = await render('request/rows', { requests: [
       { ...request, status: 'APPROVED', effectStatus: 'CANCELED' },
