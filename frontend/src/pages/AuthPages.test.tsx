@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { render, cleanup } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { act, cleanup, fireEvent, render } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AuthPages } from './AuthPages';
 import { CsrfContext } from '../ui';
 
@@ -15,6 +15,95 @@ const html = (name: string, data: Record<string, unknown>) =>
 afterEach(cleanup);
 
 describe('AuthPages', () => {
+  it('데모는 서버 시각을 서울 시계와 이번 주 평일에 반영하고 하단 소개를 유지한다', () => {
+    const serverTime = Date.parse('2026-12-31T14:35:00Z');
+    const view = render(page('demo', { serverTime }));
+    expect(view.getByRole('heading', { level: 2 }).textContent).toContain('일하는 시간도');
+    expect(view.container.querySelector('.t-landscape')).toBeNull();
+    const dates = Array.from(view.container.querySelectorAll<HTMLTimeElement>('.t-calendar-day time'));
+    expect(dates.map(day => day.dateTime)).toEqual([
+      '2026-12-28', '2026-12-29', '2026-12-30', '2026-12-31', '2027-01-01',
+    ]);
+    expect(dates.map(day => day.textContent)).toEqual(['12.28', '12.29', '12.30', '12.31', '01.01']);
+    expect(dates[3].getAttribute('aria-current')).toBe('date');
+    expect(view.container.querySelector('.t-calendar-bottom time')?.textContent).toBe('2026.12.31 23:35');
+    const hand = (name: string) => view.container.querySelector<HTMLElement>('.t-clock-' + name)!.style.transform;
+    expect(hand('hour')).toBe('rotate(347.5deg)');
+    expect(hand('minute')).toBe('rotate(210deg)');
+  });
+
+  it('달력 효과를 반복 재생해도 입장 폼과 이번 주 날짜, 키보드 초점을 유지한다', () => {
+    const view = render(page('demo', {
+      serverTime: Date.parse('2026-12-31T15:30:00Z'),
+      demoAccounts: [{ employeeNo: '99999', roles: ['ATTENDANCE_ADMIN'], password: 'synthetic-admin' }],
+    }));
+    const play = view.getByRole('button', { name: '이번 주 달력 효과 재생' }) as HTMLButtonElement;
+    const start = view.getByRole('button', { name: 'WorkLog 시작하기' }) as HTMLButtonElement;
+    const week = view.getByRole('group', { name: /서울 시각 2027-01-01 00:30/ });
+    expect(start.form?.id).toBe('demo-login-form');
+    expect(play.form).toBeNull();
+    expect(play.type).toBe('button');
+    expect(week.querySelector('[data-replay]')).toBeNull();
+    const content = week.textContent;
+    play.focus();
+    for (const count of [1, 2]) {
+      fireEvent.click(play);
+      expect(week.querySelector('.t-calendar-face')?.getAttribute('data-replay')).toBe(String(count));
+      expect(week.textContent).toBe(content);
+      expect(document.activeElement).toBe(play);
+    }
+  });
+
+  it('일요일에는 같은 주를 유지하고 서울 월요일 자정에 달력과 시계를 함께 넘긴다', () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date('2025-01-01T10:05:00Z'));
+      const view = render(page('demo', { serverTime: Date.parse('2027-01-03T14:59:59.800Z') }));
+      const first = () => view.container.querySelector<HTMLTimeElement>('.t-calendar-day time')?.dateTime;
+      const stamp = () => view.container.querySelector('.t-calendar-bottom time')?.textContent;
+      expect(first()).toBe('2026-12-28');
+      expect(stamp()).toBe('2027.01.03 23:59');
+      expect(view.container.querySelector('[aria-current="date"]')).toBeNull();
+      act(() => vi.advanceTimersByTime(200));
+      expect(first()).toBe('2027-01-04');
+      expect(stamp()).toBe('2027.01.04 00:00');
+      expect(view.container.querySelector('[aria-current="date"]')?.textContent).toBe('01.04');
+      for (const hand of view.container.querySelectorAll<HTMLElement>('.t-clock-hand')) {
+        expect(hand.style.transform).toBe('rotate(0deg)');
+      }
+      view.unmount();
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('서버 시각 없는 미리보기는 시스템 시각을 따르고 숨겨진 탭에서 복귀하면 윤일을 반영한다', () => {
+    vi.useFakeTimers();
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
+    try {
+      vi.setSystemTime(new Date('2028-02-28T23:58:00+09:00'));
+      const view = render(page('demo', {}));
+      const changeVisibility = (value: boolean) => {
+        hidden.mockReturnValue(value);
+        act(() => { document.dispatchEvent(new Event('visibilitychange')); });
+      };
+      changeVisibility(true);
+      expect(vi.getTimerCount()).toBe(0);
+      vi.setSystemTime(new Date('2028-02-29T12:00:00+09:00'));
+      changeVisibility(false);
+      expect(view.container.querySelector('.t-calendar-bottom time')?.textContent).toBe('2028.02.29 12:00');
+      expect(view.container.querySelector('[aria-current="date"]')?.textContent).toBe('02.29');
+      expect(vi.getTimerCount()).toBe(1);
+      view.unmount();
+      changeVisibility(false);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      hidden.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
   it('공개 데모는 공유 가상 자료와 개인정보 입력 금지를 안내한다', () => {
     const result = html('demo', { publicDemo: true, demoLogin: 'admin', demoPassword: 'admin' });
     expect(result).toContain('모든 방문자가 함께 사용하는 가상 데이터');

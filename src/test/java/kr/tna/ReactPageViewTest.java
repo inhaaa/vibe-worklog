@@ -36,6 +36,18 @@ class ReactPageViewTest {
     }
 
     @Test
+    void serverTimeIsANumericEpochInMillisecondsOnlyOnTheDemoPage() throws Exception {
+        long now = Instant.parse("2026-12-31T15:00:00.123Z").toEpochMilli();
+        var model = Map.<String, Object>of("serverTime", now);
+        var demo = render("demo", model, request(true));
+        var time = json.readTree(demo.getContentAsString()).at("/data/serverTime");
+        assertTrue(time.isIntegralNumber());
+        assertEquals(now, time.asLong());
+        var login = render("login", model, request(true));
+        assertTrue(json.readTree(login.getContentAsString()).at("/data/serverTime").isMissingNode());
+    }
+
+    @Test
     void demoExposesOnlyTheTwoPublicSyntheticLoginPairs() throws Exception {
         var response = render("demo", Map.of("demoLogin", "admin", "demoPassword", "admin",
                 "demoApproverLogin", "approver", "demoApproverPassword", "approver",
