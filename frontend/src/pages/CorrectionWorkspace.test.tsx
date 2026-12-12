@@ -14,6 +14,35 @@ const missingOut = {
     breaksConfirmed:false, actualBreaks:'', reason:'' },
 };
 
+it('담당자는 현재 유효한 시각과 실제 휴게를 확인하고 바꾼 시각만 정정한다', () => {
+  const data = {
+    ...missingOut, exceptional: true, checkoutOnly: false, editEmployee: '20260001 김직원',
+    day: { ...missingOut.day,
+      effectiveEvents: [{ id:'approved-in', kind:'IN', occurredAt:'2026-11-04T00:12:34.567Z' },
+        { id:'out', kind:'OUT', occurredAt:'2026-11-04T09:10:00Z' }] },
+    form: { ...missingOut.form, targetEmployeeId:'employee-1', outAction:'KEEP',
+      actualBreaks:'2026-11-04T12:00/2026-11-04T13:00' },
+  };
+  const view = render(<WorkflowPages page="request/correction" csrf={csrf} reload={() => {}} data={data} />);
+  expect(view.getByText(/20260001 김직원/).textContent).toContain('2026-11-04');
+  expect(view.getByText('2026-11-04 09:12:34')).toBeTruthy();
+  expect((view.getByLabelText('출근 시각') as HTMLInputElement).value).toContain('2026-11-04T09:12:34');
+  expect((view.getByLabelText('휴게 1 시작') as HTMLInputElement).value).toContain('2026-11-04T12:00');
+  fireEvent.change(view.getByLabelText('퇴근 시각'), {target:{value:'2026-11-04T18:30'}});
+  const form = view.container.querySelector('form')!;
+  const values = new FormData(form);
+  expect(form.getAttribute('action')).toBe('/admin/requests/exceptions');
+  expect(values.get('targetEmployeeId')).toBe('employee-1');
+  expect(values.get('workDate')).toBe('2026-11-04');
+  expect(values.get('inAction')).toBe('KEEP');
+  expect(values.get('requestedInAt')).toBe('');
+  expect(values.get('outAction')).toBe('SET');
+  expect(values.get('requestedOutAt')).toMatch(/^2026-11-04T18:30/);
+  expect(values.get('actualBreaks')).toBe(data.form.actualBreaks);
+  fireEvent.change(view.getByLabelText('퇴근 시각'), {target:{value:''}});
+  expect(new FormData(form).get('outAction')).toBe('CLEAR');
+});
+
 it('퇴근 누락일에는 기존 출근을 표시하고 퇴근 및 실제 근로·휴게만 입력한다', () => {
   const view = render(<WorkflowPages page="request/correction" csrf={csrf} reload={() => {}} data={missingOut} />);
   expect(view.getByRole('heading', { name:'퇴근 누락 정정 신청' })).toBeTruthy();

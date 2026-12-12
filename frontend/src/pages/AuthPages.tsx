@@ -59,7 +59,7 @@ const hidden = (name: string, value: string | number | boolean | undefined) => (
 
 function Demo({ model: m }: { model: AuthModel }) {
   const administrator = m.demoAccounts?.find(account =>
-    account.employeeNo === '99999' && account.roles.includes('ATTENDANCE_ADMIN') && account.password,
+    ['20260004', '99999'].includes(account.employeeNo) && account.roles.includes('ATTENDANCE_ADMIN') && account.password,
   );
   const start = <button className="t-landing-start" type="submit" disabled={!administrator}>WorkLog 시작하기</button>;
   return (

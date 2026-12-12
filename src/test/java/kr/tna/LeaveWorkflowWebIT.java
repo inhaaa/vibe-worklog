@@ -32,6 +32,48 @@ class LeaveWorkflowWebIT {
     @Test void employeeCannotManageBalancesOrOpenApprovalInbox() throws Exception {var s=login(DatabaseFixture.COMPANY_B,DatabaseFixture.EMAIL);for(String p:List.of("/admin/leave-balances","/approvals"))mvc.perform(get(p).session(s)).andExpect(status().isForbidden());}
     @Test void workflowWritesRequireCsrfAndForeignIdsStayHidden() throws Exception {var s=login(DatabaseFixture.COMPANY_B,DatabaseFixture.EMAIL);mvc.perform(post("/me/requests/leave").session(s)).andExpect(status().isForbidden());mvc.perform(get("/requests/{id}",UUID.randomUUID()).session(s)).andExpect(status().isNotFound());}
     @Test void administratorGetsGroundedOpeningAndExceptionalCorrectionForms() throws Exception {var s=login(DatabaseFixture.COMPANY_A,DatabaseFixture.EMAIL);mvc.perform(get("/admin/leave-balances").session(s)).andExpect(status().isOk()).andExpect(ReactPageAssertions.page());mvc.perform(get("/admin/requests/exceptions/new").session(s).param("employeeId",DatabaseFixture.EMPLOYEE_A.toString())).andExpect(status().isOk()).andExpect(ReactPageAssertions.page());}
+    @Test void dailyEditRequiresAnAdministratorAndIndependentApprovalThenReopensWithConfirmedBreaks() throws Exception {
+        LocalDate today = LocalDate.now(ZoneId.of("Asia/Seoul")), date = today.minusDays(1);
+        UUID tenant = UUID.randomUUID();
+        String company = "EDIT-" + tenant.toString().toUpperCase(Locale.ROOT);
+        db.update("INSERT INTO platform.tenant_registry(id,company_code,display_name) VALUES (?,?,'합성 일근무')", tenant, company);
+        var admin = member(tenant, Set.of("EMPLOYEE","ATTENDANCE_ADMIN"));
+        var reviewer = member(tenant, Set.of("EMPLOYEE","APPROVER"));
+        var worker = member(tenant, Set.of("EMPLOYEE"));
+        var manager = login(company, admin.accountId() + "@example.test");
+        var employee = login(company, worker.accountId() + "@example.test");
+        String path = "/admin/requests/exceptions";
+        String edit = path + "/new?employeeId=" + worker.employeeId() + "&date=" + date;
+        approvers.set(admin, new AccountData.ApproverForm(worker.employeeId(),reviewer.employeeId(),today,0L,"검증",UUID.randomUUID()));
+        mvc.perform(get(edit).session(employee)).andExpect(status().isForbidden());
+        mvc.perform(post(path).session(employee).with(csrf())).andExpect(status().isForbidden());
+        mvc.perform(post(path).session(manager)).andExpect(status().isForbidden());
+        mvc.perform(get(path + "/new").session(manager).param("employeeId", DatabaseFixture.EMPLOYEE_A.toString()))
+                .andExpect(status().isNotFound());
+        var page = mvc.perform(get(edit).session(manager)).andExpect(status().isOk())
+                .andExpect(ReactPageAssertions.data("/editEmployee", worker.employeeId() + " 합성 웹 사원"))
+                .andExpect(ReactPageAssertions.data("/form/workDate", date.toString())).andReturn();
+        var form = (CorrectionForm) page.getModelAndView().getModel().get("form");
+        var breaks = date + "T12:00/" + date + "T13:00";
+        var submitted = mvc.perform(post(path).session(manager).with(csrf())
+                .param("exceptional", Boolean.toString(form.exceptional()))
+                .param("targetEmployeeId", worker.employeeId().toString()).param("workDate", date.toString())
+                .param("commandId", form.commandId().toString()).param("sourceFingerprint", form.sourceFingerprint())
+                .param("baseInputRevision", form.baseInputRevision().toString())
+                .param("inAction","SET").param("requestedInAt",date + "T09:00")
+                .param("outAction","SET").param("requestedOutAt",date + "T18:05")
+                .param("presenceAsWork","true").param("breaksConfirmed","true").param("actualBreaks",breaks)
+                .param("reason","합성 출퇴근 확인")).andExpect(status().isSeeOther()).andReturn();
+        var url = submitted.getResponse().getRedirectedUrl();
+        mvc.perform(get(edit).session(manager)).andExpect(ReactPageAssertions.data("/pendingCorrectionId", url.substring("/requests/".length())));
+        mvc.perform(post(url + "/approve").session(login(company, reviewer.accountId() + "@example.test")).with(csrf())
+                .param("expectedVersion","0").param("reason","합성 독립 승인").param("commandId", UUID.randomUUID().toString()))
+                .andExpect(status().isSeeOther());
+        mvc.perform(get(edit).session(manager)).andExpect(ReactPageAssertions.data("/form/actualBreaks", breaks))
+                .andExpect(ReactPageAssertions.data("/form/replacesRequestId", url.substring("/requests/".length())))
+                .andExpect(ReactPageAssertions.data("/day/effectiveEvents/1/occurredAt", date + "T09:05:00Z"));
+    }
+
     @org.junit.jupiter.params.ParameterizedTest
     @org.junit.jupiter.params.provider.CsvSource({"2,FULL,1", "7.5,AM,7"})
     void leaveApprovalAndCancellationWorkThroughServerRenderedForms(String opening, String part, double afterApproval) throws Exception {

@@ -137,12 +137,13 @@ const requestEffectName = (effect: string) => requestName(effect, { EFFECTIVE: '
 const requestStateAndEffect = ({ status, effectStatus }: RequestView) =>
   `${requestStatus({ status }).label} / ${requestEffectName(effectStatus)}`;
 
-function RequestRows({ requests, pagination }: { requests: RequestView[]; pagination?: React.ReactNode }) {
+function RequestRows({ requests, pagination, correction = false }: { requests: RequestView[]; pagination?: React.ReactNode; correction?: boolean }) {
+  const stateLabel = correction ? ({ status }: RequestView) => requestStatus({ status }).label : requestStateAndEffect;
   const columns = [
     sheetColumn<RequestView>({ field: 'targetEmployeeName', headerName: '대상', minWidth: 170, pinned: 'left' }, request => request.targetEmployeeName),
     sheetColumn<RequestView>({ field: 'kind', headerName: '종류', minWidth: 170, valueGetter: ({ data }) => data && requestKindName(data.kind,data.leavePart,data.companyLeaveName,data.outsideWorkKind) }, request => <a href={`/requests/${request.id}`}>{requestKindName(request.kind,request.leavePart,request.companyLeaveName,request.outsideWorkKind)}</a>),
     sheetColumn<RequestView>({ field: 'fromDate', headerName: '기간', minWidth: 230, valueGetter: ({ data }) => data ? `${fmtDate(data.fromDate)} ~ ${fmtDate(data.toDate)}` : '' }, request => `${fmtDate(request.fromDate)} ~ ${fmtDate(request.toDate)}`),
-    sheetColumn<RequestView>({ colId: 'state', headerName: '상태·효력', minWidth: 190, valueGetter: ({ data }) => data ? requestStateAndEffect(data) : '' }, requestStateAndEffect),
+    sheetColumn<RequestView>({ colId: 'state', headerName: correction ? '상태' : '상태·효력', minWidth: correction ? 120 : 190, valueGetter: ({ data }) => data ? stateLabel(data) : '' }, stateLabel),
     sheetColumn<RequestView>({ field: 'approverName', headerName: '승인자', minWidth: 150, flex: 1 }, request => request.status === 'PENDING' && request.totalSteps ? `${request.approverName} · ${request.currentStep}/${request.totalSteps}단계` : request.approverName),
   ];
   return <WorklogSheet label="근태 신청 목록" rows={requests} columns={columns} getRowId={request => request.id} emptyMessage="신청이 없습니다." pagination={pagination} />;
@@ -436,6 +437,24 @@ function RequestDetailPage({ model: m }: { model: RequestDetailModel }) {
     </div>
   );
 }
+function DailyClockInput({ kind, model, id }: { kind: 'IN' | 'OUT'; model: CorrectionModel; id: string }) {
+  const arrival = kind === 'IN';
+  const { form, day } = model;
+  const initialAction = arrival ? form.inAction : form.outAction;
+  const requested = arrival ? form.requestedInAt : form.requestedOutAt;
+  const events = (day.effectiveEvents ?? day.events).filter(event => event.kind === kind);
+  const original = events.length === 1 ? fmtDateTime(events[0].occurredAt).replace(' ', 'T') : '';
+  const [value, setValue] = useState(initialAction === 'KEEP' ? original : requested ?? '');
+  const action = (value.length === 16 ? value + ':00' : value) === original ? 'KEEP' : value ? 'SET' : 'CLEAR';
+  return <FormRow label={arrival ? '출근 시각' : '퇴근 시각'} htmlFor={id}>
+    <input id={id} className="t-input" type="datetime-local" step="1" value={value.split('.')[0]}
+      onChange={event => setValue(event.target.value)} />
+    {hidden(arrival ? 'inAction' : 'outAction', action)}
+    {hidden(arrival ? 'requestedInAt' : 'requestedOutAt', action === 'SET' ? value : '')}
+    {action === 'CLEAR' && <span className="hint" role="status">미기록으로 변경</span>}
+  </FormRow>;
+}
+
 function Correction({ model: m }: { model: CorrectionModel }) {
   const f = m.form;
   const timeFieldId = useId();
@@ -444,11 +463,12 @@ function Correction({ model: m }: { model: CorrectionModel }) {
   const [breaks, setBreaks] = useState(f.actualBreaks ?? '');
   const [dirty, setDirty] = useState(Boolean(f.reason));
   const checkout = m.checkoutOnly === true;
-  const events = checkout ? m.day.effectiveEvents ?? m.day.events : m.day.events;
+  const events = checkout || m.exceptional ? m.day.effectiveEvents ?? m.day.events : m.day.events;
+  const dailyEdit = m.editEmployee && ['IN', 'OUT'].every(kind => events.filter(e => e.kind === kind).length <= 1);
   const actionName = (action: string) => ({ KEEP: '유지', SET: '시각 수정', CLEAR: '누락으로 정정' }[action] ?? action);
   return (
     <div className="t-correction-workspace">
-      <PageHeader title={checkout ? '퇴근 누락 정정 신청' : '출퇴근·실제 휴게 정정 신청'}
+      <PageHeader title={m.editEmployee ? '일근무 수정' : checkout ? '퇴근 누락 정정 신청' : '출퇴근·실제 휴게 정정 신청'}
         help="확인한 기록과 실제 근로 내용을 입력해 주세요."
         actions={<><SettlementBackLink href={m.settlementReturn} />
           {checkout && !m.pendingCorrectionId && <a className="t-btn" href={`/me/requests/correction?${new URLSearchParams({
@@ -456,6 +476,7 @@ function Correction({ model: m }: { model: CorrectionModel }) {
           })}`}>일반 정정 양식</a>}</>} />
       {m.exceptional && (
         <p className="notice">
+          {m.editEmployee && <strong>{m.editEmployee} · {fmtDate(f.workDate)} </strong>}
           담당자 예외 신청입니다. 작성자·대상자와 다른 적격 승인자의 독립 승인이 필요합니다.
         </p>
       )}
@@ -472,7 +493,8 @@ function Correction({ model: m }: { model: CorrectionModel }) {
           {checkout && <li><span>퇴근</span><strong>미기록</strong></li>}
         </ul>
       </section>
-      {m.pendingCorrectionId ? <section className="wl-section">
+      {m.monthClosed ? <p className="notice">마감된 월입니다. 마감을 재개한 후 수정해 주세요.</p>
+      : m.pendingCorrectionId ? <section className="wl-section">
         <h2>결재 대기</h2>
         <a className="t-btn" href={`/requests/${m.pendingCorrectionId}${m.settlementReturn
           ? '?' + new URLSearchParams({ settlementReturn: m.settlementReturn }) : ''}`}>대기 중인 정정 보기</a>
@@ -504,6 +526,12 @@ function Correction({ model: m }: { model: CorrectionModel }) {
                 <RequestDateTimeInput id={`${timeFieldId}-out`} name="requestedOutAt" value={requestedOutAt} onChange={setRequestedOutAt} required />
               </FormRow>
               <Reason label="정정 사유와 사실 근거" value={f.reason} />
+            </FormTable>
+          </> : dailyEdit ? <>
+            <h2>출퇴근 변경</h2>
+            <FormTable columns={2}>
+              <DailyClockInput kind="IN" model={m} id={timeFieldId + '-in'} />
+              <DailyClockInput kind="OUT" model={m} id={timeFieldId + '-out'} />
             </FormTable>
           </> : <>
             <h2>출퇴근 변경</h2>
@@ -1308,7 +1336,7 @@ export function WorkflowPages(props: PageProps): React.ReactNode | null {
         <>
           <PageHeader title={m.title} />
           <section className="wl-section">
-            <RequestRows requests={m.requests} pagination={m.page !== undefined && <nav className="actions pagination" aria-label="결재 페이지"><span>{m.page + 1}페이지</span>{m.page > 0 && <a href={`${m.completed ? '/approvals/completed' : '/approvals'}?page=${m.page - 1}`}>이전</a>}{m.hasNext && <a href={`${m.completed ? '/approvals/completed' : '/approvals'}?page=${m.page + 1}`}>다음</a>}</nav>} />
+            <RequestRows requests={m.requests} correction={data.requestScope === 'CORRECTION'} pagination={m.page !== undefined && <nav className="actions pagination" aria-label="결재 페이지"><span>{m.page + 1}페이지</span>{m.page > 0 && <a href={`${m.completed ? '/approvals/completed' : '/approvals'}?page=${m.page - 1}`}>이전</a>}{m.hasNext && <a href={`${m.completed ? '/approvals/completed' : '/approvals'}?page=${m.page + 1}`}>다음</a>}</nav>} />
           </section>
         </>
       );

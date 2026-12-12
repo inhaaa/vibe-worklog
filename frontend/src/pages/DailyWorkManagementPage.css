@@ -1,2 +1,7 @@
 .wl-querybar.daily-work-filters > div:not(.wl-querybar-actions) { flex-wrap: nowrap; }
 .daily-work-filters :is(.t-input, .t-select):not(:disabled, :focus, [aria-invalid="true"]) { border: 1px solid var(--g400); }
+.daily-work-filters ~ * .daily-time-link { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 30px; }
+.daily-work-filters ~ * .daily-edit { min-width: 44px; min-height: 30px; height: 30px; }
+@media (max-width: 600px), (pointer: coarse) {
+  .daily-work-filters ~ * :is(.daily-time-link, .daily-edit) { min-height: 44px; }
+}

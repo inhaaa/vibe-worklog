@@ -98,10 +98,10 @@ public final class DemoWeeklyHours {
 
     static int extraMinutes(String number, LocalDate date) {
         return switch (number) {
-            case "99999" -> 120;
-            case "26001" -> date.getDayOfWeek().getValue() <= 2 ? 180 : 120;
-            case "26002" -> 180;
-            case "25001" -> date.getDayOfWeek().getValue() <= 4 ? 120 : 0;
+            case "99999", "20260004" -> 120;
+            case "26001", "20260001" -> date.getDayOfWeek().getValue() <= 2 ? 180 : 120;
+            case "26002", "20260002" -> 180;
+            case "25001", "20250001" -> date.getDayOfWeek().getValue() <= 4 ? 120 : 0;
             default -> 0;
         };
     }
@@ -171,7 +171,8 @@ public final class DemoWeeklyHours {
                 FROM tna.employee e LEFT JOIN synthetic s ON s.id=e.id
                 WHERE e.tenant_id=? AND e.active AND NOT e.appointment_cancelled
                   AND e.joined_on<=? AND (e.left_on IS NULL OR e.left_on>=?)
-                  AND (s.n IS NOT NULL OR e.employee_no IN ('99999','26001','26002','26003','25001'))
+                  AND (s.n IS NOT NULL OR e.employee_no IN ('99999','26001','26002','26003','25001',
+                        '20260004','20260001','20260002','20260003','20250001'))
                 ORDER BY position,e.employee_no
                 """, (r, _) -> new Employee(r.getObject(1, UUID.class), r.getString(2), r.getInt(3)),
                 TENANT_ID, FROM, UNTIL.minusDays(1));
@@ -402,7 +403,8 @@ public final class DemoWeeklyHours {
         for (var month : List.of(FROM, FROM.plusMonths(1))) {
             verifyMonth(month, staff.size());
             var rows = company.weeklyHours(TENANT_ID, month.with(java.time.DayOfWeek.MONDAY),
-                    month.plusMonths(1).minusDays(1).with(java.time.DayOfWeek.SUNDAY).plusDays(1), LocalDate.now(SEOUL));
+                    month.plusMonths(1).minusDays(1).with(java.time.DayOfWeek.SUNDAY).plusDays(1), LocalDate.now(SEOUL),
+                    48L * 3_600_000, Long.MAX_VALUE);
             long limit = 52 * 3_600_000L;
             var measured = rows.stream().filter(r -> r.weekStart().getMonth() == month.getMonth()
                     && fullWeek(r.weekStart(), r.unknownDays())

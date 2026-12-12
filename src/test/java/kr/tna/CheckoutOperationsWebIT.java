@@ -135,6 +135,51 @@ class CheckoutOperationsWebIT {
     }
 
     @Test
+    void checkoutRangeIncludesBothEndsWithTheOrganizationAndRequestOnEachWorkDate() throws Exception {
+        LocalDate start = date.minusDays(2);
+        UUID old = organization(tenant, admin.accountId(), "OLD"), current = organization(tenant, admin.accountId(), "NEW");
+        assignment(worker, old, start.minusDays(1), date);
+        assignment(worker, current, date, null);
+        for (LocalDate day = start.minusDays(1); !day.isAfter(date); day = day.plusDays(1)) {
+            clock(worker, day, day, "IN", 9);
+        }
+        clock(worker, date.minusDays(1), date.minusDays(1), "OUT", 18);
+        UUID pending = correction("18:00", null, false);
+        mvc.perform(checkout(admin).param("from", start.toString()).param("to", date.toString()))
+                .andExpect(status().isOk())
+                .andExpect(ReactPageAssertions.data("/checkoutOperations/date", start.toString()))
+                .andExpect(ReactPageAssertions.data("/checkoutOperations/to", date.toString()))
+                .andExpect(jsonPath("$.data.checkoutOperations.rows.length()").value(2))
+                .andExpect(ReactPageAssertions.data("/checkoutOperations/rows/0/workDate", start.toString()))
+                .andExpect(ReactPageAssertions.data("/checkoutOperations/rows/0/organizationName", "합성 OLD"))
+                .andExpect(ReactPageAssertions.data("/checkoutOperations/rows/0/recordState", "MISSING"))
+                .andExpect(ReactPageAssertions.data("/checkoutOperations/rows/1/workDate", date.toString()))
+                .andExpect(ReactPageAssertions.data("/checkoutOperations/rows/1/organizationName", "합성 NEW"))
+                .andExpect(ReactPageAssertions.data("/checkoutOperations/rows/1/requestId", pending));
+        mvc.perform(checkout(admin).param("from", start.toString()).param("to", date.toString())
+                        .param("organizationId", old.toString()).param("status", "MISSING"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.checkoutOperations.rows.length()").value(1))
+                .andExpect(ReactPageAssertions.data("/checkoutOperations/rows/0/workDate", start.toString()));
+        mvc.perform(checkout(admin).param("date", start.toString())).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.checkoutOperations.rows.length()").value(1))
+                .andExpect(ReactPageAssertions.data("/checkoutOperations/to", start.toString()));
+    }
+
+    @Test
+    void checkoutRangeRejectsMissingMixedReversedOrFutureDates() throws Exception {
+        for (var invalid : List.of(
+                checkout(admin).param("from", date.toString()),
+                checkout(admin).param("to", date.toString()),
+                checkout(admin).param("from", date.toString()).param("to", date.toString()).param("date", date.toString()),
+                checkout(admin).param("from", date.toString()).param("to", date.minusDays(1).toString()),
+                checkout(admin).param("from", date.toString()).param("to", today.toString()))) {
+            mvc.perform(invalid).andExpect(status().isUnprocessableContent())
+                    .andExpect(ReactPageAssertions.dataPresent("/checkoutOperations/error"))
+                    .andExpect(jsonPath("$.data.checkoutOperations.rows").isEmpty());
+        }
+    }
+
+    @Test
     void findsOnlyWorkdaySourceInWithoutOutAndUsesTheOrganizationOnThatDate() throws Exception {
         UUID old = organization(tenant, admin.accountId(), "OLD"), current = organization(tenant, admin.accountId(), "NEW");
         assignment(worker, old, date.minusDays(1), today);

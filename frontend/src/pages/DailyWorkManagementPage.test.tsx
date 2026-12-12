@@ -22,7 +22,7 @@ it('일근무 시트의 열과 유효 서울 시각, 확정 근무시간, 서버
   const grid = await screen.findByRole('grid', { name: '일근무현황' });
   await waitFor(() => expect(within(grid).getByRole('gridcell', { name: '51' })).toBeTruthy());
   expect(within(grid).getAllByRole('columnheader').map(cell => cell.textContent?.trim())).toEqual([
-    'No', '사번', '이름', '소속', '근태', '근무시간', '출근시간', '퇴근시간', '정상여부',
+    'No', '사번', '이름', '소속', '근태', '근무시간', '출근시간', '퇴근시간', '정상여부', '수정',
   ]);
   const cell = (id: string, column: string) => grid.querySelector(`[row-id="${id}"] [col-id="${column}"]`)?.textContent;
   expect(cell('e-1', 'actualWorkMillis')).toBe('8:00');
@@ -33,6 +33,11 @@ it('일근무 시트의 열과 유효 서울 시각, 확정 근무시간, 서버
   expect(cell('e-2', 'effectiveOut')).toBe('-');
   expect(cell('e-2', 'attendanceLabel')).toBe('');
   expect(cell('e-2', 'workStatus')).toBe('정상');
+  for (const employee of model.rows) {
+    const edit = within(grid).getByRole('link', { name: employee.employeeName + ' 일근무 수정' });
+    expect(edit.getAttribute('href')).toBe('/admin/requests/exceptions/new?employeeId=' + employee.employeeId + '&date=' + model.date);
+    expect(edit.getAttribute('aria-haspopup')).toBe('dialog');
+  }
   expect(screen.getByLabelText('근무일').getAttribute('max')).toBe(model.latestDate);
   expect((screen.getByLabelText('근무일 당시 소속') as HTMLSelectElement).value).toBe('org-1');
   const next = new URL(screen.getByRole('link', { name: '다음' }).getAttribute('href')!, 'http://localhost');

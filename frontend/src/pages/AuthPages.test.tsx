@@ -21,11 +21,12 @@ describe('AuthPages', () => {
     expect(result).toContain('실제 개인정보를 입력하지 마세요');
     expect(result).not.toContain('로컬 데모 계정');
   });
-  it('메인 화면에서 입력 없이 서버가 제공한 기본 담당자로 로그인한다', () => {
+  it.each(['99999', '20260004'])('메인 화면에서 입력 없이 서버가 제공한 기본 담당자 %s로 로그인한다', employeeNo => {
     const view = render(<CsrfContext.Provider value={csrf}>{page('demo', {
       demoAccounts: [
         { employeeNo: '26001', employeeName: '가상 승인자', roles: ['EMPLOYEE', 'APPROVER'], password: 'approver' },
-        { employeeNo: '99999', employeeName: '담당자', roles: ['EMPLOYEE', 'ATTENDANCE_ADMIN'], password: 'synthetic-admin' },
+        { employeeNo: '20250001', employeeName: '겸임자', roles: ['EMPLOYEE', 'ATTENDANCE_ADMIN', 'APPROVER'], password: 'other' },
+        { employeeNo, employeeName: '담당자', roles: ['EMPLOYEE', 'ATTENDANCE_ADMIN'], password: 'synthetic-admin' },
       ],
     })}</CsrfContext.Provider>);
     const start = view.getByRole('button', { name: 'WorkLog 시작하기' }) as HTMLButtonElement;
@@ -34,7 +35,7 @@ describe('AuthPages', () => {
     expect(start.disabled).toBe(false);
     expect(form.getAttribute('action')).toBe('/login');
     expect(form.method).toBe('post');
-    expect(Object.fromEntries(new FormData(form))).toEqual({ _csrf: 'csrf-value', email: '99999', password: 'synthetic-admin' });
+    expect(Object.fromEntries(new FormData(form))).toEqual({ _csrf: 'csrf-value', email: employeeNo, password: 'synthetic-admin' });
     expect(view.container.querySelector('input:not([type="hidden"]), select')).toBeNull();
   });
   it('기본 담당자가 없으면 다른 사번이나 레거시 자격으로 로그인하지 않는다', () => {

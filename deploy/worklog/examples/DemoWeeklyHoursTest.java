@@ -7,7 +7,8 @@ import java.util.stream.IntStream;
 public final class DemoWeeklyHoursTest {
     public static void main(String[] args) {
         for (var monday : new String[]{"2026-11-02", "2026-11-30", "2026-12-07"}) {
-            for (var example : Map.of("99999", 50, "26001", 52, "26002", 55, "26003", 40, "25001", 48).entrySet()) {
+            for (var example : Map.of("99999", 50, "26001", 52, "26002", 55, "26003", 40, "25001", 48,
+                    "20260004", 50, "20260001", 52, "20260002", 55, "20260003", 40, "20250001", 48).entrySet()) {
                 int minutes = IntStream.range(0, 5).map(i -> 480 + DemoWeeklyHours.extraMinutes(
                         example.getKey(), LocalDate.parse(monday).plusDays(i))).sum();
                 check(minutes == example.getValue() * 60, monday + " " + example.getKey());

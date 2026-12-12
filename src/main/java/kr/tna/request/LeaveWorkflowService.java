@@ -324,16 +324,30 @@ public final class LeaveWorkflowService {
     public UUID currentCorrectionRequestId(TnaPrincipal actor,UUID employeeId,LocalDate date) {
         return targetRead(actor,employeeId,()->{var effect=mapper.currentCorrection(actor.tenantId(),employeeId,date);return effect==null?null:effect.requestId();});
     }
-    record CorrectionPageEvidence(ClockData.DaySnapshot day, UUID currentCorrectionId, UUID pendingCorrectionId) { }
+    record CorrectionPageEvidence(ClockData.DaySnapshot day, UUID currentCorrectionId, UUID pendingCorrectionId,
+                                  String editEmployee, boolean monthClosed) {
+        CorrectionPageEvidence(ClockData.DaySnapshot day, UUID current, UUID pending) {
+            this(day, current, pending, null, false);
+        }
+    }
 
     CorrectionPageEvidence correctionPageEvidence(TnaPrincipal actor, LocalDate date) {
-        return commands.read(actor, () -> {
-            UUID tenantId = actor.tenantId(), employeeId = actor.employeeId();
-            var day = clocks.snapshot(tenantId, employeeId, date);
-            var current = mapper.currentCorrection(tenantId, employeeId, date);
-            return new CorrectionPageEvidence(day, current == null ? null : current.requestId(),
-                    mapper.pendingCorrectionId(tenantId, employeeId, date));
+        return commands.read(actor, () -> correctionEvidence(actor.tenantId(), actor.employeeId(), date, null));
+    }
+
+    CorrectionPageEvidence adminCorrectionPage(TnaPrincipal actor, UUID employeeId, LocalDate date) {
+        return administration.readShared(actor, () -> {
+            var person = employee(actor.tenantId(), employeeId);
+            return correctionEvidence(actor.tenantId(), employeeId, date, person.employeeNo() + " " + person.displayName());
         });
+    }
+
+    private CorrectionPageEvidence correctionEvidence(UUID tenant, UUID employee, LocalDate date, String editEmployee) {
+        var day = clocks.snapshot(tenant, employee, date);
+        var current = mapper.currentCorrection(tenant, employee, date);
+        return new CorrectionPageEvidence(day, current == null ? null : current.requestId(),
+                mapper.pendingCorrectionId(tenant, employee, date), editEmployee,
+                editEmployee != null && !mapper.closedMonths(tenant, date, date).isEmpty());
     }
     public UUID submitCorrection(TnaPrincipal actor,CorrectionForm form) {
         return submitCorrection(actor,form,null);

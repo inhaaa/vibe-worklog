@@ -1,4 +1,3 @@
-import type { ColDef } from 'ag-grid-community';
 import { PageHeader } from '../components/PageHeader';
 import { WorklogSheet, sheetColumn } from '../components/WorklogSheet';
 import { ErrorNotice, Field, Form, SelectField, duration, fmtDateTime, fmtTime } from '../ui';
@@ -41,18 +40,23 @@ function pageHref(model: DailyWorkManagementModel, page: number) {
   return path + '?' + query;
 }
 
-function clockColumn(field: 'effectiveIn' | 'effectiveOut', headerName: string, date: string): ColDef<DailyWorkRow> {
+function editHref(employeeId: string, date: string) {
+  return '/admin/requests/exceptions/new?' + new URLSearchParams({ employeeId, date });
+}
+
+function clockColumn(field: 'effectiveIn' | 'effectiveOut', headerName: string, date: string) {
   function shown(value?: string | null) {
     const [day, time] = fmtDateTime(value).split(' ');
     if (!time?.includes(':')) return '-';
     return day === date ? fmtTime(time) : day.slice(5) + ' ' + fmtTime(time);
   }
-  return {
+  return sheetColumn<DailyWorkRow>({
     field, headerName, minWidth: 108, cellClass: 'w-sheet-center',
     valueFormatter: ({ value }) => shown(value),
     filterValueGetter: ({ data }) => shown(data?.[field]),
     getQuickFilterText: ({ value }) => shown(value),
-  };
+  }, row => <a className="daily-time-link" href={editHref(row.employeeId, date)} aria-haspopup="dialog"
+    aria-label={row.employeeName + ' ' + headerName + ' ' + shown(row[field]) + ' 수정'}>{shown(row[field])}</a>);
 }
 
 function shownDuration(value?: number | null) {
@@ -108,6 +112,10 @@ export function DailyWorkManagementPage({ model: m }: { model: DailyWorkManageme
             const exception = data?.workStatus === 'EXCEPTION' ? completedAttendance(data) : null;
             return exception?.replace(/(지각|조퇴) \d+분/g, '$1') ?? '정상';
           } },
+        sheetColumn<DailyWorkRow>({ colId: 'edit', headerName: '수정', width: 78, minWidth: 72, flex: 0,
+          cellClass: 'w-sheet-center', sortable: false, filter: false }, row =>
+          <a className="t-btn daily-edit" href={editHref(row.employeeId, m.date)} aria-haspopup="dialog"
+            title="출퇴근·휴게 수정" aria-label={row.employeeName + ' 일근무 수정'}>수정</a>),
       ]}
     />}
   </>;
