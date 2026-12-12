@@ -16,6 +16,8 @@ import kr.tna.common.config.WorkspaceWebConfiguration;
 import kr.tna.common.web.DemoController;
 import kr.tna.common.web.ReactPageViewResolver;
 import kr.tna.org.EmployeeOverview;
+import kr.tna.workspace.DailyWorkManagementController;
+import kr.tna.workspace.DailyWorkManagementQueries;
 import kr.tna.workspace.WorkspaceController;
 import kr.tna.workspace.WorkspaceAnniversaries;
 import kr.tna.workspace.WorkspaceData.DayView;
@@ -43,7 +45,7 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-@WebMvcTest({DemoController.class, WorkspaceController.class})
+@WebMvcTest({DemoController.class, WorkspaceController.class, DailyWorkManagementController.class})
 @Import({SecurityConfiguration.class, ReactPageViewResolver.class, ReactSecurityTest.Time.class})
 class ReactSecurityTest {
     @Autowired MockMvc mvc;
@@ -55,6 +57,30 @@ class ReactSecurityTest {
     @MockitoBean WorkspaceTeamAttendance teamAttendance;
     @MockitoBean WorkspaceAnniversaries anniversaries;
     @MockitoBean CheckoutFollowUpService followUps;
+    @MockitoBean DailyWorkManagementQueries daily;
+
+    @Test
+    void dailyWorkManagementRequiresTheAttendanceAdministratorRole() throws Exception {
+        for (String role : List.of("EMPLOYEE", "COMPANY_REPRESENTATIVE", "ATTENDANCE_ADMIN")) {
+            var principal = new TnaPrincipal(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), 1,
+                    Set.of(role), Instant.now());
+            when(auth.isCurrent(principal)).thenReturn(true);
+            var token = UsernamePasswordAuthenticationToken.authenticated(principal, null, List.of(
+                    new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_" + role)));
+            var request = get("/admin/attendance/daily").param("date", "2026-12-12").param("q", "E02")
+                    .with(authentication(token)).accept(ReactPageViewResolver.MEDIA_TYPE);
+            if (!role.equals("ATTENDANCE_ADMIN")) {
+                mvc.perform(request).andExpect(status().isForbidden());
+                continue;
+            }
+            var date = LocalDate.of(2026, 12, 12);
+            when(daily.read(principal, "2026-12-12", null, "E02", 0)).thenReturn(new DailyWorkManagementQueries.View(
+                    date, date, null, List.of(), "E02", 0, false, List.of(), null));
+            mvc.perform(request).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.page").value("worktime/daily-management"))
+                    .andExpect(jsonPath("$.data.dailyWorkManagement.date").value("2026-12-12"));
+        }
+    }
 
     @Test
     void homeAllowsOnlyAuthenticatedGetAndUsesTheCurrentPrincipal() throws Exception {

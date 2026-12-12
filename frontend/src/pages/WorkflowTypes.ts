@@ -196,6 +196,8 @@ export interface CorrectionForm {
   reason: string;
 }
 export interface CorrectionModel {
+  editEmployee?: string;
+  monthClosed?: boolean;
   settlementReturn?: string;
   approval?: import('./AnnualRequestTypes').ApprovalPreview;
   day: DaySnapshot;

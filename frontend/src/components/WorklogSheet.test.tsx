@@ -16,6 +16,21 @@ function resizeViewport(width: number) {
 afterEach(() => { cleanup(); resizeViewport(initialViewportWidth); });
 
 describe('WorklogSheet 공통 업무 그리드', () => {
+  it('순번을 켜면 페이지 시작 번호를 유지하고 정렬·필터를 화면 순서에 반영한다', async () => {
+    const view = render(<WorklogSheet label="순번 시트" rows={rows} columns={columns} getRowId={row => row.id} rowNumberOffset={50} />);
+    const grid = await view.findByRole('grid', { name: '순번 시트' });
+    const number = (id: string) => grid.querySelector(`[row-id="${id}"] [col-id="__rowNumber"]`)?.textContent;
+    expect(within(grid).getByRole('columnheader', { name: 'No' })).toBeTruthy();
+    await waitFor(() => expect(number('b')).toBe('51'));
+    expect(number('a')).toBe('52');
+    fireEvent.click(within(grid).getByRole('columnheader', { name: '이름' }).querySelector('.ag-header-cell-label')!);
+    await waitFor(() => expect(number('a')).toBe('51'));
+    expect(number('b')).toBe('52');
+    fireEvent.change(view.getByLabelText('순번 시트 현재 페이지 필터'), { target: { value: '나무' } });
+    await waitFor(() => expect(number('b')).toBe('51'));
+    expect(number('a')).toBeUndefined();
+  });
+
   it('글자는 왼쪽, 숫자는 오른쪽, 날짜·시각·체크는 가운데로 두고 머리도 같은 정렬을 쓴다', async () => {
     const data = [{ id: 'a', count: 0, code: '001', name: '인사 운영 팀', note: '확인이 필요합니다.', date: '2026-10-01', time: '09:00', period: '2026-11-01 ~ 2026-11-03', active: true }];
     const view = render(<WorklogSheet label="정렬 기준" rows={data} getRowId={row => row.id} columns={[

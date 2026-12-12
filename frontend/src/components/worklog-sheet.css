@@ -83,6 +83,8 @@
 .w-sheet-editable { cursor: text; }
 
 /* Row and cell state. */
+.w-sheet[data-row-link] .ag-row { cursor: pointer; }
+.w-sheet[data-row-link] .ag-row-selected a[aria-current] { font-weight: 700; }
 .w-sheet-grid .ag-row-selected .ag-cell { background: var(--ag-selected-row-background-color); }
 .w-sheet-grid .w-sheet-row-new .ag-cell.ag-column-first { box-shadow: inset 3px 0 0 var(--ok); }
 .w-sheet-grid .w-sheet-row-inactive .ag-cell.ag-column-first { box-shadow: inset 3px 0 0 var(--danger); }

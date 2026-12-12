@@ -60,6 +60,7 @@ const navigation: NavigationGroup[] = [
   { id: 'operations', label: '근태 운영', children: [
     { id: 'company-status', label: '회사 현황', children: [
       item('company-attendance', '회사 근무현황', '/company/attendance', company, 'company/attendance'),
+      item('daily-work-management', '일근무관리', '/admin/attendance/daily', admin, 'worktime/daily-management'),
       item('admin-correction', '출퇴근 정정 현황', '/admin/requests?scope=CORRECTION', admin),
       item('company-correction', '회사 정정 현황', '/company/requests?scope=CORRECTION', ['COMPANY_REPRESENTATIVE']),
       item('overtime-status', '연장근무 신청현황', '/admin/overtime', admin, 'overtime/admin'),

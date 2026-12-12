@@ -61,11 +61,19 @@ public interface ProfileCompanyMapper {
     boolean organizationExists(@Param("tenantId") UUID tenantId, @Param("id") UUID id);
 
     String EMPLOYEE_SELECT = """
-            SELECT e.id,e.employee_no,e.display_name AS employee_name,o.name AS organization_name
+            SELECT e.id,e.employee_no,e.display_name AS employee_name,o.name AS organization_name,
+                CASE WHEN e.left_on<#{today} THEN 'LEFT' WHEN NOT e.active THEN 'INACTIVE'
+                     WHEN e.joined_on>#{today} THEN 'PRE_JOINING'
+                     ELSE coalesce(s.employment_status,'UNKNOWN') END AS employment_status
             FROM tna.employee e
             LEFT JOIN tna.employee_assignment ea ON ea.tenant_id=e.tenant_id AND ea.employee_id=e.id
               AND ea.valid_from<=#{today} AND (ea.valid_to IS NULL OR ea.valid_to>#{today})
             LEFT JOIN tna.organization o ON o.tenant_id=ea.tenant_id AND o.id=ea.organization_id
+            LEFT JOIN LATERAL (
+                SELECT h.employment_status FROM tna.employee_employment_status h
+                WHERE h.tenant_id=e.tenant_id AND h.employee_id=e.id AND h.effective_from<=#{today}
+                ORDER BY h.effective_from DESC,h.revision DESC LIMIT 1
+            ) s ON true
             WHERE e.tenant_id=#{tenantId}
               AND (#{organizationId}::uuid IS NULL OR ea.organization_id=#{organizationId})
             """;
@@ -75,41 +83,52 @@ public interface ProfileCompanyMapper {
                    OR strpos(lower(e.display_name),lower(#{query}))>0)
             ORDER BY e.employee_no,e.id LIMIT 51 OFFSET #{offset}
             """)
-    List<EmployeeItem> employees(@Param("tenantId") UUID tenantId, @Param("today") LocalDate today,
+    List<EmployeeRow> employees(@Param("tenantId") UUID tenantId, @Param("today") LocalDate today,
+            @Param("organizationId") UUID organizationId, @Param("query") String query, @Param("offset") int offset);
+
+    @Select(EMPLOYEE_SELECT + """
+              AND e.joined_on<=#{today} AND (e.left_on IS NULL OR e.left_on>=#{today})
+              AND (#{query}='' OR strpos(lower(e.employee_no),lower(#{query}))>0
+                   OR strpos(lower(e.display_name),lower(#{query}))>0)
+            ORDER BY e.employee_no,e.id LIMIT 51 OFFSET #{offset}
+            """)
+    List<EmployeeRow> dailyEmployees(@Param("tenantId") UUID tenantId, @Param("today") LocalDate date,
             @Param("organizationId") UUID organizationId, @Param("query") String query, @Param("offset") int offset);
 
     @Select(EMPLOYEE_SELECT + " AND e.id=#{employeeId}")
-    EmployeeItem employee(@Param("tenantId") UUID tenantId, @Param("today") LocalDate today,
+    EmployeeRow employee(@Param("tenantId") UUID tenantId, @Param("today") LocalDate today,
             @Param("organizationId") UUID organizationId, @Param("employeeId") UUID employeeId);
 
     @Select("""
             SELECT e.id AS employee_id,e.employee_no,e.display_name AS employee_name,o.name AS organization_name,
-              recent.id AS recent_request_id,recent.status AS recent_request_state,eff.request_id AS effective_request_id
+              recent.id AS recent_request_id,recent.status AS recent_request_state,eff.request_id AS effective_request_id,
+              source.work_date
             FROM (
-              SELECT employee_id
+              SELECT employee_id,assigned_work_date AS work_date
               FROM tna.attendance_event
-              WHERE tenant_id=#{tenantId} AND assigned_work_date=#{date}
-              GROUP BY employee_id HAVING COUNT(*)=1 AND bool_and(event_kind='IN')
+              WHERE tenant_id=#{tenantId} AND assigned_work_date BETWEEN #{from} AND #{to}
+              GROUP BY employee_id,assigned_work_date HAVING COUNT(*)=1 AND bool_and(event_kind='IN')
             ) source
             JOIN tna.employee e ON e.tenant_id=#{tenantId} AND e.id=source.employee_id
-              AND e.joined_on<=#{date} AND (e.left_on IS NULL OR e.left_on>=#{date})
+              AND e.joined_on<=source.work_date AND (e.left_on IS NULL OR e.left_on>=source.work_date)
             LEFT JOIN tna.employee_assignment ea ON ea.tenant_id=e.tenant_id AND ea.employee_id=e.id
-              AND ea.valid_from<=#{date} AND (ea.valid_to IS NULL OR ea.valid_to>#{date})
+              AND ea.valid_from<=source.work_date AND (ea.valid_to IS NULL OR ea.valid_to>source.work_date)
             LEFT JOIN tna.organization o ON o.tenant_id=ea.tenant_id AND o.id=ea.organization_id
             LEFT JOIN tna.request_effect eff ON eff.tenant_id=e.tenant_id AND eff.employee_id=e.id
-              AND eff.work_date=#{date} AND eff.effect_kind='CORRECTION' AND eff.effect_status='EFFECTIVE'
+              AND eff.work_date=source.work_date AND eff.effect_kind='CORRECTION' AND eff.effect_status='EFFECTIVE'
             LEFT JOIN LATERAL (
               SELECT r.id,r.status FROM tna.approval_request r
               WHERE r.tenant_id=e.tenant_id AND r.target_employee_id=e.id
-                AND r.kind='ATTENDANCE_CORRECTION' AND r.from_date=#{date}
+                AND r.kind='ATTENDANCE_CORRECTION' AND r.from_date=source.work_date
               ORDER BY (r.status='PENDING') DESC,r.submitted_at DESC,r.id LIMIT 1
             ) recent ON true
             WHERE (#{organizationId}::uuid IS NULL OR ea.organization_id=#{organizationId})
               AND (#{query}='' OR strpos(lower(e.employee_no),lower(#{query}))>0
                    OR strpos(lower(e.display_name),lower(#{query}))>0)
-            ORDER BY e.employee_no,e.id
+            ORDER BY source.work_date DESC,e.employee_no,e.id
             """)
-    List<CheckoutCandidate> checkoutCandidates(@Param("tenantId") UUID tenantId, @Param("date") LocalDate date,
+    List<CheckoutCandidate> checkoutCandidates(@Param("tenantId") UUID tenantId,
+            @Param("from") LocalDate from, @Param("to") LocalDate to,
             @Param("organizationId") UUID organizationId, @Param("query") String query);
 
     @Select("""
@@ -175,7 +194,7 @@ public interface ProfileCompanyMapper {
                 (count(*) FILTER (WHERE NOT l.is_current OR l.actual_work_millis IS NULL))::int AS unknown_days
               FROM latest l JOIN tna.employee e ON e.tenant_id=#{tenantId} AND e.id=l.employee_id
               GROUP BY l.employee_id, e.employee_no, e.display_name, e.joined_on, e.left_on, week_start
-              HAVING COALESCE(sum(l.actual_work_millis) FILTER (WHERE l.is_current),0) >= 172800000
+              HAVING COALESCE(sum(l.actual_work_millis) FILTER (WHERE l.is_current),0) BETWEEN #{minMillis} AND #{maxMillis}
               ORDER BY actual_millis DESC, e.employee_no, week_start
               LIMIT 1001
             )
@@ -227,7 +246,8 @@ public interface ProfileCompanyMapper {
             ORDER BY w.actual_millis DESC, w.employee_no, w.week_start
             """)
     List<WeeklyHoursQueries.Found> weeklyHours(@Param("tenantId") UUID tenantId, @Param("from") LocalDate from,
-            @Param("to") LocalDate to, @Param("today") LocalDate today);
+            @Param("to") LocalDate to, @Param("today") LocalDate today,
+            @Param("minMillis") long minMillis, @Param("maxMillis") long maxMillis);
 
     @Select(CURRENT_EXCEPTIONS + """
             SELECT count(*) FILTER (WHERE late_millis>0)::int AS late,

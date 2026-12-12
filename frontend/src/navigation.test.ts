@@ -17,13 +17,13 @@ describe('업무 메뉴 계약', () => {
       '/approvals', '/approvals/completed',
       '/admin/employees', '/admin/employees/bulk-edit', '/admin/employees/onboarding', '/admin/employees/import',
       '/admin/organizations', '/admin/organization-heads?chart=true', '/company/organizations',
-      '/company/attendance', '/admin/requests?scope=CORRECTION', '/company/requests?scope=CORRECTION', '/admin/overtime', '/admin/requests?scope=OUTSIDE_WORK', '/admin/attendance',
+      '/company/attendance', '/admin/attendance/daily', '/admin/requests?scope=CORRECTION', '/company/requests?scope=CORRECTION', '/admin/overtime', '/admin/requests?scope=OUTSIDE_WORK', '/admin/attendance',
       '/admin/schedules', '/admin/holidays', '/admin/attendance-types', '/admin/work-policies',
       '/admin/requests?scope=LEAVE', '/company/requests?scope=LEAVE', '/admin/leave-balances',
       '/admin/payroll/handoffs', '/payroll/handoffs',
       '/admin/access', '/admin/accounts', '/admin/common-codes', '/admin/request-forms', '/admin/approval-routes', '/admin/approval-route-assignments', '/admin/networks', '/admin/audit',
     ]);
-    expect(new Set(links(allRoles).map(item => item.id)).size).toBe(40);
+    expect(new Set(links(allRoles).map(item => item.id)).size).toBe(41);
     expect(getNavigationContext('org/request-forms', '/admin/request-forms')?.breadcrumbs.at(-1)?.label).toBe('신청서코드 관리');
     expect(getNavigationContext('org/personnel-home', '/admin/employees')?.href).toBe('/admin/employees');
     expect(getNavigationContext('org/employees', '/admin/employees/bulk-edit')?.href).toBe('/admin/employees/bulk-edit');
@@ -92,6 +92,7 @@ describe('업무 메뉴 계약', () => {
 
   it('같은 page ID도 본인/관리자와 대기/완료 목록을 구분한다', () => {
     expect(getNavigationContext('worktime/month', '/me/worktime', { admin: false })?.href).toBe('/me/worktime');
+    expect(getNavigationContext('worktime/daily-management', '/admin/attendance/daily', {})?.itemId).toBe('daily-work-management');
     expect(getNavigationContext('worktime/month', '/admin/attendance', { admin: true })?.href).toBe('/admin/attendance');
     expect(getNavigationContext('request/list', '/approvals/completed', { completed: true })?.href).toBe('/approvals/completed');
     expect(getNavigationContext('request/list', '/admin/requests')?.href).toBe('/admin/requests');

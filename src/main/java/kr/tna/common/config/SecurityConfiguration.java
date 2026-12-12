@@ -85,7 +85,7 @@ public class SecurityConfiguration {
                         .requestMatchers(HttpMethod.POST, "/admin/access/roles/*/members/bulk", "/admin/attendance/follow-ups",
                                 "/admin/calculations/month-end", "/admin/calculations/month-end/preview",
                                 "/admin/attendance/month-close", "/admin/attendance/month-close/check").hasRole("ATTENDANCE_ADMIN")
-                        .requestMatchers(HttpMethod.GET, "/admin/attendance/month-close", "/admin/attendance/month-close/blockers",
+                        .requestMatchers(HttpMethod.GET, "/admin/attendance/daily", "/admin/attendance/month-close", "/admin/attendance/month-close/blockers",
                                 "/admin/attendance/month-close/selective-settlements").hasRole("ATTENDANCE_ADMIN")
                         .requestMatchers(HttpMethod.GET, "/worktime/selective-settlements").hasRole("EMPLOYEE")
                         .requestMatchers(HttpMethod.GET, "/admin/attendance/month-close/export-options",

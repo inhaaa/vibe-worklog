@@ -1,6 +1,12 @@
 const path = '/company/attendance';
 const checkoutStatuses = ['ALL', 'MISSING', 'PENDING', 'CORRECTED'];
 
+function validWorkDate(value: string) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || value.startsWith('0000')) return false;
+  const instant = Date.parse(value + 'T00:00:00Z');
+  return Number.isFinite(instant) && new Date(instant).toISOString().slice(0, 10) === value;
+}
+
 export const monthEndReasons = {
   UNCALCULATED: '미산정',
   STALE: '재집계 필요',
@@ -32,8 +38,16 @@ export function attendanceListReturn(target: string | null = new URLSearchParams
   const view = query.get('view');
   const allowed = ['view', 'page'];
   if (view === 'checkout') {
-    allowed.push('date', 'status', 'organizationId', 'q');
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(query.get('date') ?? '') || !checkoutStatuses.includes(query.get('status') ?? 'ALL')) return null;
+    allowed.push('status', 'organizationId', 'q');
+    if (!checkoutStatuses.includes(query.get('status') ?? 'ALL')) return null;
+    if (query.has('date')) {
+      allowed.push('date');
+      if (!validWorkDate(query.get('date')!)) return null;
+    } else {
+      allowed.push('from', 'to');
+      const from = query.get('from') ?? '', to = query.get('to') ?? '';
+      if (!validWorkDate(from) || !validWorkDate(to) || from > to) return null;
+    }
   } else if (view === 'month-end' || view === 'close-blockers') {
     allowed.push('month', 'source');
     const month = query.get('month') ?? '';

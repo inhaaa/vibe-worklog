@@ -50,36 +50,44 @@ public final class CheckoutOperationsQueries {
         this.clock = clock;
     }
 
-    public CheckoutOperations read(TnaPrincipal actor, String requestedDate, UUID organizationId, String q,
-            String status, int page) {
+    public CheckoutOperations read(TnaPrincipal actor, String requestedDate, String from, String to,
+            UUID organizationId, String q, String status, int page) {
         if (actor == null || !actor.roles().contains("ATTENDANCE_ADMIN")) throw OrgException.forbidden();
         String query = q == null ? "" : q.strip();
         return company.read(actor, () -> administration.read(actor,
-                () -> checkout(actor, requestedDate, organizationId, query, status, page)));
+                () -> checkout(actor, requestedDate, from, to, organizationId, query, status, page)));
     }
 
-    private CheckoutOperations checkout(TnaPrincipal actor, String requestedDate, UUID organizationId, String q,
-            String status, int page) {
+    private CheckoutOperations checkout(TnaPrincipal actor, String requestedDate, String requestedFrom,
+            String requestedTo, UUID organizationId, String q, String status, int page) {
         UUID tenantId = actor.tenantId();
         if (organizationId != null && !mapper.organizationExists(tenantId, organizationId)) throw OrgException.notFound();
         var options = List.copyOf(mapper.organizations(tenantId));
         LocalDate latest = LocalDate.now(clock.withZone(SEOUL)).minusDays(1);
-        LocalDate date = latest;
+        LocalDate from = latest, to = latest;
         boolean validStatus = status != null && ("ALL".equals(status) || STATUSES.contains(status));
         boolean validPage = page >= 0 && page <= 100_000;
         try {
-            date = date(requestedDate, latest);
+            if (requestedFrom == null && requestedTo == null) {
+                from = to = date(requestedDate, latest);
+            } else {
+                if (requestedDate != null || requestedFrom == null || requestedTo == null) {
+                    throw OrgException.invalid("근무일 시작일과 종료일을 함께 선택해 주세요.");
+                }
+                from = date(requestedFrom, latest);
+                to = date(requestedTo, latest);
+                if (from.isAfter(to)) throw OrgException.invalid("종료일은 시작일과 같거나 그 이후여야 합니다.");
+            }
             if (!validStatus) throw OrgException.invalid("올바른 정정 상태를 선택해 주세요.");
             if (!validPage) throw OrgException.invalid("올바른 조회 페이지를 선택해 주세요.");
             if (q.length() > 100) throw OrgException.invalid("검색어는 100자 이내로 입력해 주세요.");
         } catch (OrgException invalid) {
-            return new CheckoutOperations(date, latest, organizationId, options, q, validStatus ? status : "ALL",
+            return new CheckoutOperations(from, to, latest, organizationId, options, q, validStatus ? status : "ALL",
                     validPage ? page : 0, false, false, List.of(), invalid.getMessage());
         }
 
-        LocalDate selected = date;
-        var visible = mapper.checkoutCandidates(tenantId, date, organizationId, q).stream()
-                .map(candidate -> checkoutCase(tenantId, selected, candidate))
+        var visible = mapper.checkoutCandidates(tenantId, from, to, organizationId, q).stream()
+                .map(candidate -> checkoutCase(tenantId, candidate))
                 .filter(Objects::nonNull)
                 .filter(row -> status.equals("ALL") || status.equals(row.recordState()))
                 .sorted(Comparator.comparingInt(row -> STATUSES.indexOf(row.recordState())))
@@ -87,11 +95,12 @@ public final class CheckoutOperationsQueries {
                 .limit(PAGE_SIZE + 1L)
                 .toList();
         var rows = visible.stream().limit(PAGE_SIZE).map(row -> row(actor, row)).toList();
-        return new CheckoutOperations(date, latest, organizationId, options, q, status, page, page > 0,
+        return new CheckoutOperations(from, to, latest, organizationId, options, q, status, page, page > 0,
                 visible.size() > PAGE_SIZE, rows, null);
     }
 
-    private CheckoutCase checkoutCase(UUID tenantId, LocalDate date, CheckoutCandidate employee) {
+    private CheckoutCase checkoutCase(UUID tenantId, CheckoutCandidate employee) {
+        LocalDate date = employee.workDate();
         var day = clocks.snapshot(tenantId, employee.employeeId(), date);
         if (!CheckoutOmission.hasSingleRecordedArrival(day)) return null;
         var source = day.events();

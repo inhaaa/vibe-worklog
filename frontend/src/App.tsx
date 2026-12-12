@@ -142,6 +142,7 @@ const titles: Record<string, string> = {
   'request/personal-ledger': '내 연차 내역',
   'request/list': '신청 목록',
   'notification/list': '알림',
+  'worktime/daily-management': '일근무관리',
   'worktime/month': '근로시간',
   'worktime/result': '계산 근거',
   'worktime/policies': '계산 정책',

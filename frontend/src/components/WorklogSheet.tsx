@@ -143,6 +143,10 @@ interface Props<T> {
   getRowId: (row: T) => string;
   /** 기본 38px, 600px 미만 44px. */
   rowHeight?: number;
+  /** 표시 순번의 페이지 시작 번호(0부터). 생략하면 순번 열을 표시하지 않는다. */
+  rowNumberOffset?: number;
+  /** 행 클릭 또는 Enter·Space로 열 링크를 실행한다. */
+  rowLinkColumn?: string;
   selectedIds?: ReadonlySet<string>;
   onSelectionChange?: (selected: Set<string>) => void;
   selectionLabel?: (row: T, index: number) => string;
@@ -173,7 +177,7 @@ const localeText = {
   ariaColumn: '열', ariaRow: '행', ariaFilterColumn: '열 필터', ariaColumnSelectAll: '전체 선택',
 };
 
-export function WorklogSheet<T>({ label, title, count, actions, pagination, rows, columns, getRowId, rowHeight,
+export function WorklogSheet<T>({ label, title, count, actions, pagination, rows, columns, getRowId, rowHeight, rowNumberOffset, rowLinkColumn,
   selectedIds, onSelectionChange, selectionLabel, isRowSelectable, changedIds, errors = [],
   emptyMessage = '조회된 항목이 없습니다.', scope = 'page', ref,
 }: Props<T>) {
@@ -194,7 +198,12 @@ export function WorklogSheet<T>({ label, title, count, actions, pagination, rows
   const height = rowHeight ?? (narrowViewport ? 44 : 38);
   // 머리 37 + 윗·아랫선 3 + 가로 스크롤 16. 이 안에 들어오면 내용 높이에 맞추고(스크롤 막대는 필요할 때만), 넘치면 480px에서 스크롤한다.
   const autoHeight = rows.length * height + 56 <= 480;
-  const viewportColumns = columns.map(column => ({ ...column, wrapText: false, autoHeight: false,
+  const rowNumber: ColDef<T>[] = rowNumberOffset === undefined ? [] : [{
+    colId: '__rowNumber', headerName: 'No', width: 66, minWidth: 66, maxWidth: 66, flex: 0, pinned: 'left',
+    cellClass: 'w-sheet-number', sortable: false, filter: false, resizable: false, getQuickFilterText: () => '',
+    valueGetter: ({ node }) => node?.rowIndex == null ? null : rowNumberOffset + node.rowIndex + 1,
+  }];
+  const viewportColumns = [...rowNumber, ...columns].map(column => ({ ...column, wrapText: false, autoHeight: false,
     ...(narrowViewport ? { pinned: null, wrapHeaderText: true, autoHeaderHeight: true } : {}),
   }));
   const [visible, setVisible] = useState(() => new Set(rows.map(getRowId)));
@@ -299,12 +308,32 @@ export function WorklogSheet<T>({ label, title, count, actions, pagination, rows
   const hiddenSelected = rows.filter(row => selectedIds?.has(getRowId(row)) && !visible.has(getRowId(row))).length;
   const hiddenChanged = rows.filter(row => changedIds?.has(getRowId(row)) && !visible.has(getRowId(row))).length;
 
-  return <section className="w-sheet" aria-label={label} role="region" ref={element}
+  function rowLink(target: Element) {
+    const id = target.closest('.ag-row[row-id]')?.getAttribute('row-id');
+    return id && rowLinkColumn ? renderedCell(id, rowLinkColumn)?.querySelector<HTMLAnchorElement>('a[href]') : null;
+  }
+
+  return <section className="w-sheet" aria-label={label} role="region" ref={element} data-row-link={rowLinkColumn}
+    onClick={rowLinkColumn ? event => {
+      if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey ||
+          !(event.target instanceof Element) || event.target.closest('a,button,input,label,select,textarea')) return;
+      rowLink(event.target)?.click();
+    } : undefined}
     onKeyDownCapture={event => {
       if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
       const input = event.target as HTMLElement;
       const cell = input.closest<HTMLElement>('.ag-cell');
       if (cell?.classList.contains('ag-cell-inline-editing')) return;
+      if (rowLinkColumn && (event.key === 'Enter' || event.key === ' ') && (cell === input || event.key === ' ' && input.matches('a')) &&
+          !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
+        const link = rowLink(input);
+        if (link) {
+          event.preventDefault();
+          event.stopPropagation();
+          if (!event.repeat) link.click();
+          return;
+        }
+      }
       if (event.key === 'Enter' && input.matches('input') && (cell || input.id === filterId)) {
         event.preventDefault();
       }
@@ -375,7 +404,10 @@ export function WorklogSheet<T>({ label, title, count, actions, pagination, rows
           const first = errors.find(error => context.index.has(error.clientRowId));
           if (first) focusCell(first.clientRowId, first.field);
         }}
-        onModelUpdated={updateVisible}
+        onModelUpdated={event => {
+          updateVisible();
+          if (rowNumberOffset !== undefined) event.api.refreshCells({ columns: ['__rowNumber'] });
+        }}
         getRowClass={({ data }) => {
           const operation = (data as { operation?: string } | undefined)?.operation;
           return operation === 'DEACTIVATE' ? 'w-sheet-row-inactive' : operation === 'CREATE' ? 'w-sheet-row-new' : data && changedIds?.has(getRowId(data)) ? 'w-sheet-row-changed' : '';

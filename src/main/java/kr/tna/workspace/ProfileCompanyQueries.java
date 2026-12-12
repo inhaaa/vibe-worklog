@@ -6,6 +6,7 @@ import java.time.Clock;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.time.ZoneId;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -15,6 +16,7 @@ import kr.tna.common.tenant.CompanyReadAccess;
 import kr.tna.org.OrgException;
 import kr.tna.request.LeaveWorkflowService;
 import kr.tna.worktime.AttendanceLabel;
+import kr.tna.worktime.WorktimeData.CompanyTotals;
 import kr.tna.worktime.WorktimeService;
 import kr.tna.workspace.ProfileCompanyData.*;
 import org.springframework.stereotype.Service;
@@ -65,23 +67,38 @@ public final class ProfileCompanyQueries {
             year(month.getYear());
             requireOrganization(actor.tenantId(), organizationId);
             var found = mapper.employees(actor.tenantId(), today, organizationId, query, offset);
-            var employees = List.copyOf(found.subList(0, Math.min(50, found.size())));
-            var selected = employeeId == null ? (employees.isEmpty() ? null : employees.getFirst())
+            var rows = found.subList(0, Math.min(50, found.size()));
+            var selected = employeeId == null ? (rows.isEmpty() ? null : rows.getFirst())
                     : mapper.employee(actor.tenantId(), today, organizationId, employeeId);
             if (employeeId != null && selected == null) throw OrgException.notFound();
-            var days = selected == null ? List.<AttendanceDay>of()
-                    : worktime.companyDays(actor, selected.id(), month).stream().map(day -> new AttendanceDay(
-                            day.workDate(), day.current() ? day.result().scheduledMillis() : null,
-                            day.current() ? day.result().actualWorkMillis() : null,
-                            day.employed() ? day.approvedLeaveDays() : null, day.employed() ? day.approvedPaidLeaveMillis() : null,
-                            day.current() ? day.result().status().name() : "REVIEW_REQUIRED", day.current(),
-                            day.current() ? AttendanceLabel.of(day.result().attendance()) : null)).toList();
-            var attendance = new CompanyAttendance(month, clock.instant(), organizationId, selected == null ? null : selected.id(),
-                    query, page, found.size() > 50, List.copyOf(mapper.organizations(actor.tenantId())), employees, selected, days);
             boolean canViewCheckout = actor.roles().contains("ATTENDANCE_ADMIN")
                     && mapper.roles(actor.tenantId(), actor.accountId()).contains("ATTENDANCE_ADMIN");
+            UUID selectedId = selected == null ? null : selected.id();
+            var ids = new LinkedHashSet<UUID>();
+            for (var row : rows) ids.add(row.id());
+            if (selectedId != null) ids.add(selectedId);
+            var overview = worktime.companyMonth(actor, List.copyOf(ids), selectedId, month);
+            var employees = rows.stream().map(row -> employeeItem(row, overview.totals().get(row.id()))).toList();
+            var selectedEmployee = selected == null ? null : employeeItem(selected, overview.totals().get(selectedId));
+            var days = overview.days().stream().map(row -> {
+                var day = row.day();
+                return new AttendanceDay(day.workDate(), day.current() ? day.result().scheduledMillis() : null,
+                        day.current() ? day.result().actualWorkMillis() : null,
+                        day.employed() ? day.approvedLeaveDays() : null, day.employed() ? day.approvedPaidLeaveMillis() : null,
+                        day.current() ? day.result().status().name() : "REVIEW_REQUIRED", day.current(),
+                        day.current() ? AttendanceLabel.of(day.result().attendance()) : null,
+                        canViewCheckout ? row.effectiveIn() : null, canViewCheckout ? row.effectiveOut() : null);
+            }).toList();
+            var attendance = new CompanyAttendance(month, clock.instant(), organizationId, selectedId,
+                    query, page, found.size() > 50, List.copyOf(mapper.organizations(actor.tenantId())), employees, selectedEmployee, days);
             return new CompanyAttendancePage(attendance, canViewCheckout);
         });
+    }
+
+    private static EmployeeItem employeeItem(EmployeeRow row, CompanyTotals totals) {
+        var time = totals == null ? new CompanyTotals(null, null, null) : totals;
+        return new EmployeeItem(row.id(), row.employeeNo(), row.employeeName(), row.organizationName(), row.employmentStatus(),
+                time.scheduledMillis(), time.confirmedWorkMillis(), time.remainingMillis());
     }
 
     public CompanyRequests requests(TnaPrincipal actor, Integer requestedYear, UUID organizationId,
