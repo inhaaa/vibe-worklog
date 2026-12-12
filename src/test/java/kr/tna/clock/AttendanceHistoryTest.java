@@ -65,7 +65,7 @@ class AttendanceHistoryTest {
         var worktime = new WorktimeService(mock(WorktimeMapper.class), employees, clocks, commands, null, null,
                 Clock.fixed(TODAY.atStartOfDay(SEOUL).toInstant(), SEOUL), null);
         when(commands.read(eq(actor), any())).thenAnswer(call -> call.<Supplier<?>>getArgument(1).get());
-        when(employees.get(actor.tenantId(), actor.employeeId()))
+        when(employees.attendanceEmployee(actor.tenantId(), actor.employeeId()))
                 .thenReturn(new Employee(actor.employeeId(), "E001", "합성 직원", TODAY.minusYears(1), null, true, 0));
         when(clocks.snapshot(eq(actor.tenantId()), eq(actor.employeeId()), any(LocalDate.class)))
                 .thenAnswer(call -> new ClockData.DaySnapshot(actor.employeeId(), call.getArgument(2), List.of(),

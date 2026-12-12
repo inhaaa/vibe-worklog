@@ -13,6 +13,7 @@ const groupIcons: Record<string, string> = {
   mine: 'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
   approvals: 'M5 3h14v18H5z m3 9 3 3 5-6 M9 6h6',
   people: 'M3 21v-3a6 6 0 0 1 12 0v3M16 5a3 3 0 0 1 0 6M18 15a5 5 0 0 1 3 5 M6 8a3 3 0 1 0 6 0a3 3 0 1 0-6 0',
+  organizations: 'M9 3h6v5H9z M3 16h6v5H3z M15 16h6v5h-6z M12 8v4 M6 16v-4h12v4',
   operations: 'M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18 M12 7v5l3 2',
   payroll: 'M4 5h16v14H4z M4 9h16 M9 9v10 M12 13h5 M12 16h5',
   settings: 'M4 7h16M4 17h16M8 4v6M16 14v6',

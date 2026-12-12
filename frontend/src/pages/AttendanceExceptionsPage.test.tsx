@@ -20,6 +20,7 @@ afterEach(cleanup);
 
 it('요약·구분 선택·시트를 보이고 날짜는 그 사원의 월별 근무현황으로 간다', async () => {
   show();
+  expect(screen.getByText('2026년 10월 지각/조퇴/결근')).toBeTruthy();
   expect(screen.getByText('지각 2 · 조퇴 1 · 결근 1')).toBeTruthy();
   expect(screen.queryByText(/1000건까지 표시/)).toBeNull();
   expect((screen.getByLabelText('조회 월') as HTMLInputElement).value).toBe('2026-10');
@@ -29,8 +30,8 @@ it('요약·구분 선택·시트를 보이고 날짜는 그 사원의 월별 �
   expect(kind.value).toBe('ALL');
   const grid = await screen.findByRole('grid', { name: '지각·조퇴·결근 목록' });
   await waitFor(() => expect(grid.querySelector('[row-id="employee-a2026-10-05"]')).not.toBeNull());
-  expect(within(grid).getAllByRole('columnheader').map(h => h.textContent?.trim())).toEqual(
-    expect.arrayContaining(['사번', '이름', '근무일', '근태']));
+  expect(within(grid).getAllByRole('columnheader').map(h => h.textContent?.trim())).toEqual(['No', '사번', '이름', '근무일', '근태']);
+  for (const name of ['1', '2', '3']) expect(within(grid).getByRole('gridcell', { name })).toBeTruthy();
   const tag = within(grid).getByText('결근');
   expect(tag.className).toContain('t-tag');
   expect(within(grid).getByText('지각 3분 · 조퇴 10분').className).toContain('amber');
@@ -47,7 +48,8 @@ it('잘린 목록과 조회 오류·빈 결과를 알린다', async () => {
   expect(screen.getByText('조회 월을 확인해 주세요.')).toBeTruthy();
   expect(screen.queryByRole('grid')).toBeNull();
   cleanup();
-  show({ attendanceExceptions: { ...model, kind: 'LATE', rows: [] }, canViewCheckout: true });
+  show({ attendanceExceptions: { ...model, month: '2026-01', kind: 'LATE', rows: [] }, canViewCheckout: true });
+  expect(screen.getByText('2026년 1월 지각')).toBeTruthy();
   await waitFor(() => expect(screen.getByText('조회된 지각 건이 없습니다.')).toBeTruthy());
 });
 

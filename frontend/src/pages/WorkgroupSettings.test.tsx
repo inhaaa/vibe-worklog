@@ -15,8 +15,9 @@ it('근무 기준 탭을 이동해도 조회일과 선택한 근무조를 유지
     return new Response(JSON.stringify(data), { headers: { 'Content-Type': 'application/json' } });
   }));
   const view = render(<WorkgroupSettings today={firstDate} csrf={csrf} />);
-  await view.findByRole('option', { name: /G01/ });
-  fireEvent.change(view.getByLabelText('근무조 선택'), { target: { value: 'g1' } });
+  const group = await view.findByRole('button', { name: 'G01 주간' }, { timeout: 5_000 });
+  expect(view.getByRole('grid', { name: '근무조 목록 시트' })).toBeTruthy();
+  fireEvent.click(group);
   fireEvent.click(view.getByRole('button', { name: '사원 배정' }));
   expect((view.getByLabelText('근무조 선택') as HTMLSelectElement).value).toBe('g1');
   expect((view.getByLabelText('조회·적용 기준일') as HTMLInputElement).value).toBe(firstDate);
@@ -24,6 +25,6 @@ it('근무 기준 탭을 이동해도 조회일과 선택한 근무조를 유지
   await view.findByText('조회된 사원이 없습니다.');
   expect(reads.some(url => url.includes('/employees?') && url.includes(nextDate))).toBe(true);
   fireEvent.click(view.getByRole('button', { name: '근무조' }));
-  expect((view.getByLabelText('근무조 선택') as HTMLSelectElement).value).toBe('g1');
+  expect(await view.findByRole('heading', { name: 'G01 · 주간' })).toBeTruthy();
   expect((view.getByLabelText('조회·적용 기준일') as HTMLInputElement).value).toBe(nextDate);
 });

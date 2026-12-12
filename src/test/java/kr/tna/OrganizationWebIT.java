@@ -65,7 +65,7 @@ class OrganizationWebIT {
                 .andExpect(status().isOk()).andExpect(view().name("org/organizations"))
                 .andExpect(header().string("Cache-Control", containsString("no-store")))
                 .andExpect(ReactPageAssertions.csrf())
-                .andExpect(inputAttribute("active", "checked", null));
+                .andExpect(ReactPageAssertions.dataPresent("/organizationSheet/commandId"));
         mvc.perform(get("/admin/employees/bulk-edit").session(session))
                 .andExpect(status().isOk()).andExpect(view().name("org/employees"))
                 .andExpect(inputAttribute("active", "checked", null))
@@ -154,11 +154,9 @@ class OrganizationWebIT {
                         .param("reason", " ").param("commandId", command.toString()))
                 .andExpect(status().is(422)).andExpect(view().name("org/organizations"))
                 .andExpect(ReactPageAssertions.dataPresent("/error"))
-                .andExpect(content().string(containsString("\\u003cscript\\u003ealert(1)\\u003c/script\\u003e")))
                 .andExpect(content().string(not(containsString(name)))).andReturn();
-        var preserved = (OrgData.OrganizationForm) invalid.getModelAndView().getModel().get("form");
-        assertEquals(name, preserved.name());
-        assertEquals(command, preserved.commandId());
+        assertEquals(0, admin.queryForObject("SELECT count(*) FROM tna.org_audit_event WHERE tenant_id=? AND command_id=?",
+                Integer.class, DatabaseFixture.TENANT_A, command).intValue());
         UUID id = createOrganization(session, name);
         String code = organizationCode(id);
         for (String path : List.of("/admin/organizations/" + id, "/admin/organizations")) {
@@ -249,8 +247,8 @@ class OrganizationWebIT {
                 .andExpect(status().isSeeOther()).andReturn();
         UUID ownId = redirectedId(forgedCreate);
         assertEquals(DatabaseFixture.TENANT_A, admin.queryForObject("SELECT tenant_id FROM tna.organization WHERE id=?", UUID.class, ownId));
-        mvc.perform(get("/admin/organizations").session(companyA).param("q", "다른 고객사 전용 조직"))
-                .andExpect(status().isOk()).andExpect(model().attribute("organizations", hasSize(0)));
+        mvc.perform(get("/admin/organizations").session(companyA))
+                .andExpect(status().isOk()).andExpect(content().string(not(containsString("다른 고객사 전용 조직"))));
     }
 
     @Test
@@ -323,7 +321,7 @@ class OrganizationWebIT {
                 .andExpect(status().isSeeOther()).andExpect(redirectedUrl(target));
         mvc.perform(organizationPost(session, "다른 요청", command))
                 .andExpect(status().isConflict()).andExpect(view().name("org/organizations"))
-                .andExpect(inputAttribute("name", "value", "다른 요청"));
+                .andExpect(ReactPageAssertions.dataPresent("/error"));
         assertEquals(1, admin.queryForObject("SELECT count(*) FROM tna.organization WHERE tenant_id=? AND code=?",
                 Integer.class, DatabaseFixture.TENANT_A, code).intValue());
         assertEquals(1, admin.queryForObject("SELECT count(*) FROM tna.org_audit_event WHERE tenant_id=? AND command_id=?",
@@ -331,13 +329,12 @@ class OrganizationWebIT {
     }
 
     @Test
-    void newOrganizationRejectsClientCodeAndPreservesSingleCreateForm() throws Exception {
+    void newOrganizationRejectsClientCode() throws Exception {
         var session = login(DatabaseFixture.COMPANY_A);
         var command = UUID.randomUUID();
         mvc.perform(organizationPost(session, "조직명 보존", command).param("code", "MANUAL"))
-                .andExpect(status().is(422))
-                .andExpect(ReactPageAssertions.data("/organizationCreateFailed", true))
-                .andExpect(ReactPageAssertions.data("/form/name", "조직명 보존"));
+                .andExpect(status().is(422)).andExpect(view().name("org/organizations"))
+                .andExpect(ReactPageAssertions.dataPresent("/error"));
         assertEquals(0, admin.queryForObject("SELECT count(*) FROM tna.org_audit_event WHERE tenant_id=? AND command_id=?",
                 Integer.class, DatabaseFixture.TENANT_A, command).intValue());
         mvc.perform(organizationPost(session, "조직명 보존", command).param("code", " "))
@@ -345,7 +342,7 @@ class OrganizationWebIT {
     }
 
     @Test
-    void searchAndPaginationKeepSearchTermAndLimitToFiftyRows() throws Exception {
+    void organizationTreeLoadsEveryOrganizationWhileEmployeeSearchKeepsFiftyRowPages() throws Exception {
         var session = login(DatabaseFixture.COMPANY_A);
         String query = "검색 " + UUID.randomUUID();
         for (int index = 0; index < 51; index++) {
@@ -355,15 +352,12 @@ class OrganizationWebIT {
                     """, DatabaseFixture.TENANT_A, UUID.randomUUID(), uniqueCode(), query,
                     DatabaseFixture.ACCOUNT_A, DatabaseFixture.ACCOUNT_A);
         }
-        mvc.perform(get("/admin/organizations").session(session).param("q", query))
-                .andExpect(status().isOk()).andExpect(model().attribute("organizations", hasSize(50)))
-                .andExpect(model().attribute("hasNext", true))
-                .andExpect(ReactPageAssertions.data("/hasNext", true));
-        mvc.perform(get("/admin/organizations").session(session).param("q", query).param("page", "1"))
-                .andExpect(status().isOk()).andExpect(model().attribute("organizations", hasSize(1)))
-                .andExpect(model().attribute("hasNext", false))
-                .andExpect(inputAttribute("q", "value", query))
-                .andExpect(ReactPageAssertions.data("/page", 1));
+        var tree = mvc.perform(get("/admin/organizations").session(session)).andExpect(status().isOk()).andReturn();
+        int named = 0;
+        for (var row : ReactPageAssertions.envelope(tree).at("/data/organizationSheet/rows")) {
+            if (query.equals(row.get("name").asString())) named++;
+        }
+        assertEquals(51, named);
         String employeeNo = uniqueCode();
         createEmployee(session, employeeNo, "검색할 사원");
         mvc.perform(get("/admin/employees").session(session).param("q", employeeNo))

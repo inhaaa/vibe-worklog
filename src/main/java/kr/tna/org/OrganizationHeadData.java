@@ -22,6 +22,16 @@ public final class OrganizationHeadData {
         boolean endsToday() { return Boolean.TRUE.equals(endToday); }
     }
 
+    /** One changed row of the organization head sheet. {@code lastDay} null takes the latest day the schedule allows. */
+    public record HeadSheetRow(String clientRowId, UUID id, BulkData.Operation operation, UUID employeeId,
+            LocalDate validFrom, LocalDate lastDay) { }
+
+    public record HeadSheetForm(UUID commandId, UUID organizationId, Long expectedVersion, String reason, List<HeadSheetRow> rows) { }
+
+    /** Submitted head sheet kept on a 409/422 page so the administrator can fix the reported rows. */
+    public record HeadSheetDraft(UUID organizationId, UUID commandId, String reason, List<HeadSheetRow> rows,
+            List<BulkData.FieldError> errors) { }
+
     public record HeadPeriod(UUID employeeId, String employeeName, LocalDate validFrom, LocalDate lastDay) { }
 
     public record Vacancy(LocalDate from, LocalDate through) { }
@@ -50,6 +60,9 @@ public final class OrganizationHeadData {
             String headEmployeeNo, String headEmployeeName, boolean headEligible, boolean headApproverEligible) { }
 
     public record Member(UUID id, String employeeNo, String employeeName, String organizationName) { }
+
+    /** Selected organization detail of the organization workspace: head management and up to 50 current members. */
+    public record OrganizationPanel(UUID organizationId, ManagementView heads, List<Member> members, boolean membersHasNext) { }
 
     public record CompanyView(Instant asOf, LocalDate today, UUID organizationId, String q, int page,
             boolean hasNext, List<OrganizationNode> organizations, OrganizationNode selectedOrganization,

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, within } from '@testing-library/react';
+import { cleanup, render, within } from '@testing-library/react';
 import { afterEach, expect, it } from 'vitest';
 import { WorkflowPages } from './WorkflowPages';
 
@@ -25,11 +25,12 @@ const list = (payload: Record<string, unknown>) =>
   render(<WorkflowPages page="request/list" data={payload} csrf={csrf} reload={() => {}} />);
 const url = (element: HTMLElement) => new URL(element.getAttribute('href')!, window.location.origin);
 
-it('담당자가 오전·오후 반차와 취소 대상을 기간과 일수와 함께 볼 수 있다', () => {
+it('담당자가 오전·오후 반차와 취소 대상을 기간과 일수와 함께 볼 수 있다', async () => {
   const original = { ...row, leavePart: 'AM', quantityDays: 0.5, to: row.from };
   const cancel = { ...original, id: 'cancel', leavePart: 'PM', requestKind: 'CANCEL_LEAVE', originalRequestId: 'pm-original' };
   const view = list({ leaveOperations: { ...model, rows: [original, cancel] } });
-  const [first, second] = Array.from(view.container.querySelectorAll('summary'));
+  const table = await view.findByRole('grid', { name: '휴가 신청 목록' });
+  const [first, second] = Array.from(table.querySelectorAll('[row-id]'));
   expect(first.textContent).toMatch(/오전 반차.*0.5일/);
   expect(second.textContent).toMatch(/오후 반차.*취소 신청.*0.5일/);
 });
@@ -55,14 +56,18 @@ it('휴가 목록의 상태와 페이지 이동에서 적용한 검색 조건을
   expect(new FormData(form).get('page')).toBeNull();
 });
 
-it('원신청의 취소 상태를 표시하고 상세에 복귀 조건을 전달한다', () => {
+it('원신청의 취소 상태를 표시하고 상세에 복귀 조건을 전달한다', async () => {
   const view = list({ leaveOperations: model });
-  const rows = view.container.querySelectorAll<HTMLDetailsElement>('ul.leave-operations-rows details');
+  const table = await view.findByRole('grid', { name: '휴가 신청 목록' });
+  for (const title of ['사번','이름','시작일','종료일','일수','상태','결재자','처리자','접수 시각','처리 시각']) {
+    expect(within(table).getByText(title)).toBeTruthy();
+  }
+  expect(table.textContent).not.toContain('효력');
+  const rows = table.querySelectorAll<HTMLElement>('[row-id]');
   expect(rows).toHaveLength(2);
   const original = within(rows[0]);
   expect(original.getByText('취소 완료')).toBeTruthy();
   expect(original.getByText('기존 종일 연차')).toBeTruthy();
-  fireEvent.click(rows[0].querySelector('summary')!);
   expect(original.getByText('실제 처리자')).toBeTruthy();
   expect(original.getByText('2026-11-17 11:00:00')).toBeTruthy();
   const detail = url(original.getByText('신청 상세'));
@@ -77,6 +82,15 @@ it('원신청의 취소 상태를 표시하고 상세에 복귀 조건을 전달
   expect(cancellation.getByText('완료')).toBeTruthy();
   expect(cancellation.queryByText('유효')).toBeNull();
   expect(url(cancellation.getByText('원래 휴가 신청')).searchParams.get('returnTo')).toBe(detail.searchParams.get('returnTo'));
+});
+it('전체 기간을 선택하면 탭과 상세 복귀에서 빈 기간을 유지한다', async () => {
+  const view = list({ leaveOperations: { ...model, from: null, to: null } });
+  const detail = url((await view.findAllByText('신청 상세'))[0]);
+  for (const href of [url(view.getByRole('link',{name:'다음'})), url(view.getByRole('link',{name:'반려 2'})),
+    new URL(detail.searchParams.get('returnTo')!, location.origin)]) {
+    expect(href.searchParams.get('from')).toBe('');
+    expect(href.searchParams.get('to')).toBe('');
+  }
 });
 
 it('대기 조회가 비어 있으면 검색 안내를 표시하고 정정은 기존 목록에서 표시한다', () => {

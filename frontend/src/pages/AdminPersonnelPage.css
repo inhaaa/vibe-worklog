@@ -1,29 +1,98 @@
 .t-personnel-lookup {
-  grid-column: 1 / -1;
+  position: relative;
   min-width: 0;
+  max-width: 100%;
 }
 
-.t-personnel-lookup form {
-  display: flex;
-  align-items: end;
-  gap: .5rem;
-}
-
-.t-personnel-lookup form label {
-  display: grid;
-  gap: .25rem;
+.t-personnel-lookup > input {
   inline-size: min(100%, 24rem);
-  min-width: 0;
+  min-block-size: 2.75rem;
 }
 
-.t-personnel-lookup input { inline-size: 100%; min-width: 0; }
+.t-employee-name-row:has(.t-personnel-lookup) { position: relative; }
+.t-employee-name-row > .t-personnel-lookup { position: static; }
+
+.t-personnel-name-slot {
+  position: relative;
+  display: inline-grid;
+  align-items: center;
+  min-inline-size: 1.5rem;
+  min-block-size: 2.75rem;
+  max-inline-size: 100%;
+  color: var(--g900);
+  font: 700 18px/1.3 var(--font-ui);
+  letter-spacing: -.02em;
+  vertical-align: middle;
+  overflow-wrap: anywhere;
+}
+
+.t-personnel-name-button {
+  align-self: stretch;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-align: start;
+  overflow-wrap: inherit;
+  cursor: pointer;
+}
+
+.t-personnel-name-button:hover:not(:disabled) { text-decoration: underline; text-underline-offset: .25em; }
+.t-personnel-name-button:focus-visible { outline: 2px solid var(--t-focus); outline-offset: 2px; }
+.t-personnel-name-measure { visibility: hidden; }
+
+.t-personnel-name-slot > input {
+  position: absolute;
+  inset: 0;
+  box-sizing: border-box;
+  inline-size: 100%;
+  block-size: 100%;
+  min-inline-size: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+  caret-color: currentColor;
+  font: inherit;
+  letter-spacing: inherit;
+  box-shadow: none;
+}
+
+.t-personnel-name-slot > input:focus { outline: none; }
+.t-personnel-name-slot:focus-within:has(input)::after {
+  position: absolute;
+  inset: auto 0 .5rem;
+  border-block-end: 1px solid var(--t-focus);
+  content: "";
+  pointer-events: none;
+}
+
+.t-personnel-search-label { display: block; font-weight: 600; margin-block-end: .25rem; }
 
 .t-personnel-search-empty { padding: 1rem; }
+
+.t-personnel-search-results {
+  position: absolute;
+  z-index: 5;
+  inset-block-start: calc(100% + .375rem);
+  inset-inline-start: 0;
+  inline-size: min(24rem, calc(100vw - 3rem));
+  max-inline-size: max(100%, 15rem);
+  border: 1px solid var(--g300);
+  border-radius: var(--t-radius);
+  background: var(--t-paper);
+  color: var(--t-ink);
+}
+
+.t-personnel-search-results > p { margin: 0; padding: .625rem .75rem; }
 
 .t-personnel-search-results ul {
   list-style: none;
   padding: 0;
-  margin: .5rem 0;
+  margin: 0;
   max-block-size: 18rem;
   overflow-y: auto;
 }
@@ -31,30 +100,130 @@
 .t-personnel-search-results li a {
   display: flex;
   flex-wrap: wrap;
-  gap: .25rem .75rem;
-  padding: .5rem;
+  gap: .25rem .625rem;
+  align-items: center;
+  min-block-size: 2.75rem;
+  padding: .5rem .75rem;
+  color: inherit;
+  text-decoration: none;
   overflow-wrap: anywhere;
 }
+
+.t-personnel-search-results li + li { border-block-start: 1px solid var(--t-line); }
+.t-personnel-search-results li a:is(:hover, [aria-selected=true]) { background: var(--t-surface); }
+.t-personnel-search-results li span { color: var(--t-muted); }
 
 .t-personnel-search-pagination {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: .5rem;
+  padding: .5rem .75rem;
+  border-block-start: 1px solid var(--t-line);
 }
 
-.t-personnel-tab-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-inline-start: auto; }
+.t-personnel-tab-actions { display: flex; flex-wrap: wrap; gap: var(--space-xs); margin-inline-start: auto; }
+:is(.t-personnel-tab-actions, .t-personnel-tab-editor .wl-form-actions) .t-btn {
+  min-block-size: calc(var(--h-ctl) - 6px);
+  min-inline-size: 2.5rem;
+  padding: 0 var(--space-xs);
+}
+.t-personnel-tab-actions form { margin: 0; }
+.t-personnel-embedded .t-private-personnel.t-card { grid-template-columns: minmax(0, 1fr); }
 
-.t-personnel-tab-editor { padding: 1rem 0; }
-
-.t-personnel-edit-fields {
+.t-personnel-split-region { container: personnel-split / inline-size; }
+.t-personnel-split {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
-  gap: .75rem;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-md);
+}
+.t-personnel-split-source, .t-personnel-side-panel { min-inline-size: 0; }
+.t-personnel-side-panel {
+  padding: var(--space-md);
+  border: 1px solid var(--g150);
+  border-radius: var(--r-pop);
+  background: var(--g0);
+}
+.t-personnel-side-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-xs);
+  margin-block-end: var(--space-xs);
+}
+.t-personnel-side-header h2 {
+  margin: 0;
+  color: var(--g900);
+  font: 700 18px/1.4 var(--font-ui);
+  overflow-wrap: anywhere;
+}
+.t-personnel-side-panel > .t-personnel-tab-actions { justify-content: flex-end; }
+.t-personnel-side-hint { margin-block: var(--space-md); color: var(--g700); }
+
+@container personnel-split (min-width: 56rem) {
+  .t-personnel-split { grid-template-columns: minmax(0, 1fr) clamp(20rem, 39%, 30rem); }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .t-personnel-side-panel { animation: t-personnel-panel-in 140ms ease-out; }
+  @keyframes t-personnel-panel-in {
+    from { opacity: 0; transform: translateX(.375rem); }
+    to { opacity: 1; transform: none; }
+  }
+}
+
+.t-personal-table tr[data-personnel-record]:has(button:not(:disabled)) { cursor: pointer; }
+.t-personal-table tr[data-personnel-record]:is(:hover, [data-selected=true]) td { background: var(--brand-tint); }
+.t-personnel-record-title {
+  min-block-size: 1.5rem;
   padding: 0;
   border: 0;
-  min-width: 0;
+  background: transparent;
+  color: var(--link);
+  font: inherit;
+  font-weight: 700;
+  text-align: start;
+  cursor: pointer;
+}
+.t-personnel-record-title:disabled { color: var(--g600); cursor: wait; }
+
+@media (max-width: 35rem) {
+  .t-employee-identity:has(.t-personnel-lookup) { flex: 1; }
+  .t-employee-identity .t-personnel-search-results { inline-size: 100%; max-inline-size: none; }
+  .t-personnel-search-pagination { flex-wrap: wrap; }
 }
 
-.t-personnel-edit-fields label { display: grid; gap: .25rem; min-width: 0; }
-.t-personnel-edit-fields input, .t-personnel-edit-fields select, .t-personnel-edit-fields textarea { min-width: 0; inline-size: 100%; }
-.t-personnel-edit-reason { grid-column: 1 / -1; }
+@media (pointer: coarse), (max-width: 37.5rem) {
+  .t-personnel-name-slot { min-inline-size: 2.75rem; }
+  .t-personnel-record-title { min-block-size: var(--h-ctl); }
+  :is(.t-personnel-tab-actions, .t-personnel-tab-editor .wl-form-actions) .t-btn {
+    min-block-size: max(var(--h-ctl), 2.75rem);
+    min-inline-size: 2.75rem;
+  }
+}
+
+.t-personnel-tab-editor { padding: 1rem 0; }
+.t-personnel-tab-editor > .wl-form-actions[data-position=top] { margin: 0 0 var(--space-xs); }
+
+.t-personnel-batch {
+  border-block-start: 1px solid var(--g200);
+  padding-block: var(--space-md);
+}
+.t-personnel-batch h3 { margin: 0 0 var(--space-xs); font-size: var(--text-md); }
+.t-personnel-batch h3 span { margin-inline-start: var(--space-2xs); color: var(--g600); font-size: var(--text-sm); font-weight: 500; }
+.t-personnel-batch ul { margin: 0 0 var(--space-md); padding: 0; list-style: none; }
+.t-personnel-batch li {
+  display: grid;
+  grid-template-columns: 3rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-xs);
+  padding: var(--space-2xs) var(--space-xs);
+  border-block-end: 1px solid var(--g200);
+  background: var(--g50);
+}
+.t-personnel-batch li > span { color: var(--g700); font-size: var(--text-sm); }
+.t-personnel-batch li :is(button, strong) { overflow-wrap: anywhere; white-space: normal; }
+.t-personnel-batch-footer { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-xs); }
+.t-personnel-batch-footer label { display: grid; flex: 1 1 16rem; min-width: 0; gap: var(--space-2xs); font-weight: 600; }
+.t-personnel-batch-footer textarea { inline-size: 100%; resize: vertical; }

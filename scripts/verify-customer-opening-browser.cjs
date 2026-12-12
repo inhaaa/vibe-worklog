@@ -275,9 +275,12 @@ async function run(browser, device) {
     person.access = await personnel.evaluate(e => new URL(e.href).pathname.replace(/personnel$/, 'access'));
   }
   async function editRouteCell(label, value, option) {
-    stage = '결재선 시트의 ' + label + ' 입력';
-    const selector = '[aria-label="' + label + ' 1"]';
-    const editing = 'input' + selector + ',select' + selector;
+    await editSheetCell(label + ' 1', value, option);
+  }
+  async function editSheetCell(label, value, option = false) {
+    stage = '시트의 ' + label + ' 입력';
+    const selector = '.ag-cell [aria-label="' + label + '"]';
+    const editing = selector + ':is(input,select)';
     if (!await adminPage.$(editing)) {
       const display = await adminPage.waitForSelector(selector);
       // AG Grid keeps the horizontal scrollbar separate from the rendered cell.
@@ -315,8 +318,8 @@ async function run(browser, device) {
       } else await display.click();
     }
     await adminPage.waitForSelector(editing, { visible: true });
-    if (option) await selectOption(adminPage, 'select' + selector, value);
-    else await fill(adminPage, 'input' + selector, value);
+    if (option) await selectOption(adminPage, editing, value);
+    else await fill(adminPage, editing, value);
     const field = await adminPage.$(editing);
     if (field) await field.press('Enter');
   }
@@ -366,28 +369,27 @@ async function run(browser, device) {
       await submit(adminPage, '/admin/organizations', '조직 등록');
       await setupLink('/admin/schedules?tab=codes');
       await click(adminPage, 'button', '코드 등록');
-      await fill(adminPage, '.wt-editor input[pattern]', 'D01');
-      await fill(adminPage, '.wt-editor .wt-fields input[maxlength="120"]', '첫 근무 기준');
+      await editSheetCell('코드', 'D01');
+      await editSheetCell('코드명', '첫 근무 기준');
       for (const [index, name] of ['정규 출근', '정규 퇴근', '정규 휴게 1 시작', '정규 휴게 1 종료'].entries()) {
-        const time = await adminPage.waitForFunction(n => Array.from(document.querySelectorAll('.wt-editor label'))
-          .find(l => l.innerText.trim() === n)?.querySelector('input[type=time]'), {}, name);
-        await setValue(time.asElement(), shift[index]);
+        await editSheetCell(name, shift[index]);
       }
-      await fill(adminPage, '.wt-editor input[maxlength="500"]', why);
-      await click(adminPage, '.wt-editor button', '저장');
+      await editSheetCell('변경 사유', why);
+      await click(adminPage, '[aria-label="근무시간코드 저장"] button', '저장');
       await visible(adminPage, '[role=status]', '근무시간코드를 저장');
-      await visible(adminPage, '.wt-revision', shift[0]);
+      await visible(adminPage, '[aria-label="코드 상세"]', shift[0]);
       await setupLink('/admin/schedules?tab=groups');
-      await fill(adminPage, '.wg-panel input[pattern]', 'G01');
-      await fill(adminPage, '.wg-panel input[maxlength="120"]', '기본 주간조');
+      await click(adminPage, '.wg-settings button', '행 추가');
+      await editSheetCell('근무조 코드', 'G01');
+      await editSheetCell('근무조명', '기본 주간조');
       // Five rotating workdays including the day on which this check is run.
       const weekday = (new Date(date + 'T00:00:00Z').getUTCDay() + 6) % 7;
       const days = ['월','화','수','목','금','토','일'].filter((_, i) => (i - weekday + 7) % 7 < 5);
       for (const day of days) {
-        await selectOption(adminPage, 'select[aria-label="' + day + '요일 근무시간코드"]', 'D01');
+        await editSheetCell(day + '요일 근무시간코드', 'D01', true);
       }
-      await fill(adminPage, '.wg-panel textarea', why);
-      await click(adminPage, '.wg-panel button', '개정 미리보기');
+      await editSheetCell('변경 사유', why);
+      await click(adminPage, '.wg-settings button', '개정 미리보기');
       await visible(adminPage, '.wg-review', 'D01');
       for (const time of shift) await visible(adminPage, '.wg-review', time);
       await click(adminPage, '.wg-review button', '개정 저장');
@@ -402,7 +404,7 @@ async function run(browser, device) {
       await setupLink('/admin/networks');
       await values(adminPage, '/admin/networks/changes', { network: '127.0.0.1/32', label: '첫 출근 업무망', reason: why });
       await submit(adminPage, '/admin/networks/changes', '허용망 저장');
-      await visible(adminPage, 'main h3', '첫 출근 업무망');
+      await visible(adminPage, 'main th[scope="row"]', '첫 출근 업무망');
     });
     await check('결재자 입사 확정·최초 접속 전 역할 부여와 첫 로그인', async () => {
       await hire(approver);

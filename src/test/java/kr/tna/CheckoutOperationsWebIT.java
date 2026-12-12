@@ -407,8 +407,10 @@ class CheckoutOperationsWebIT {
         mvc.perform(monthEnd(representative)).andExpect(status().isForbidden());
         mvc.perform(monthEnd(worker)).andExpect(status().isForbidden());
         mvc.perform(monthEnd(admin)).andExpect(status().isOk())
-                .andExpect(ReactPageAssertions.data("/monthEndReview/month", YearMonth.from(today).toString()))
+                .andExpect(ReactPageAssertions.data("/monthEndReview/month", YearMonth.from(today).minusMonths(1).toString()))
                 .andExpect(ReactPageAssertions.data("/monthEndReview/latestMonth", YearMonth.from(today).toString()));
+        mvc.perform(monthEnd(admin).param("month", YearMonth.from(today).toString())).andExpect(status().isOk())
+                .andExpect(ReactPageAssertions.data("/monthEndReview/month", YearMonth.from(today).toString()));
         for (String invalid : new String[]{"0000-01", "2026-00", YearMonth.from(today).plusMonths(1).toString()}) {
             mvc.perform(monthEnd(admin).param("month", invalid)).andExpect(status().isUnprocessableContent())
                     .andExpect(ReactPageAssertions.dataPresent("/monthEndReview/error"))

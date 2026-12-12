@@ -1,7 +1,8 @@
-import { useRef, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { PageHeader } from '../components/PageHeader';
 import type { CsrfToken, PageProps } from '../types';
-import { Form } from '../ui';
+import { Form, FormRow, FormTable } from '../ui';
+import { sheetColumn, WorklogSheet } from '../components/WorklogSheet';
 import { RequestTypeChange } from './RequestApplicationLinks';
 import { requestStatus } from './requestStatus';
 import './OvertimePage.css';
@@ -43,6 +44,7 @@ async function post<T>(path: string, value: unknown, csrf: CsrfToken): Promise<T
 }
 
 function Compose({day, csrf}: {day: Day; csrf: CsrfToken}) {
+  const id = useId();
   const [index, setIndex] = useState(0);
   const first = day.windows[0];
   const [start, setStart] = useState(hhmm(first?.start));
@@ -81,14 +83,24 @@ function Compose({day, csrf}: {day: Day; csrf: CsrfToken}) {
     {day.unavailableReason || !selected ? <p role="status">{day.unavailableReason || '이 근무일에는 연장 허용 구간이 없습니다.'}</p>
       : <form onSubmit={e=>{e.preventDefault();void run(false);}}>
         <fieldset disabled={busy || uncertain} onChange={clear}>
-          <label>허용 구간<select className="t-select" value={index} onChange={e=>{
-            const i=Number(e.target.value);setIndex(i);setStart(hhmm(day.windows[i].start));setEnd(hhmm(day.windows[i].end));
-          }}>{day.windows.map((w,i)=><option key={w.kind} value={i}>{windowLabel(w)}</option>)}</select></label>
+          <FormTable>
+            <FormRow label="허용 구간" htmlFor={id + '-window'}>
+              <select id={id + '-window'} className="t-select" value={index} onChange={e=>{
+                const i=Number(e.target.value);setIndex(i);setStart(hhmm(day.windows[i].start));setEnd(hhmm(day.windows[i].end));
+              }}>{day.windows.map((w,i)=><option key={w.kind} value={i}>{windowLabel(w)}</option>)}</select>
+            </FormRow>
+            <FormRow label="시작 시각" htmlFor={id + '-start'} required>
+              <input id={id + '-start'} required type="time" className="t-input" value={start} onChange={e=>setStart(e.target.value)} />
+            </FormRow>
+            <FormRow label="종료 시각" htmlFor={id + '-end'} required>
+              <input id={id + '-end'} required type="time" className="t-input" value={end} onChange={e=>setEnd(e.target.value)} />
+            </FormRow>
+            <FormRow label="신청 사유" htmlFor={id + '-reason'} required>
+              <textarea id={id + '-reason'} className="t-input" required maxLength={500} rows={2} value={reason} onChange={e=>setReason(e.target.value)} />
+            </FormRow>
+          </FormTable>
           <p>최대 {selected.minutes}분 · 예정 휴게 {selected.breaks.length
             ? selected.breaks.map(b=>hhmm(b.start)+'~'+hhmm(b.end)).join(', ') : '없음'}</p>
-          <div className="ot-times"><label>시작 시각<input required type="time" className="t-input" value={start} onChange={e=>setStart(e.target.value)} /></label>
-            <label>종료 시각<input required type="time" className="t-input" value={end} onChange={e=>setEnd(e.target.value)} /></label></div>
-          <label>신청 사유<textarea className="t-input" required maxLength={500} rows={2} value={reason} onChange={e=>setReason(e.target.value)} /></label>
           <button type="submit" className="t-btn" disabled={!reason.trim()}>결재선·신청 시간 확인</button>
         </fieldset>
         {preview && <section aria-label="제출 전 확인" className="ot-review"><h3>제출 전 확인</h3>
@@ -104,24 +116,36 @@ function Compose({day, csrf}: {day: Day; csrf: CsrfToken}) {
 function Results({m,admin}: {m: Model; admin: boolean}) {
   function href(page: number) {
     const p = new URLSearchParams({page:String(page)});
-    if (admin) {if (m.from) p.set('from',m.from);if (m.to) p.set('to',m.to);if(m.status)p.set('status',m.status);if(m.q)p.set('q',m.q);}
+    if (admin) {
+      p.set('from', m.from ?? '');
+      p.set('to', m.to ?? '');
+      if (m.status) p.set('status', m.status);
+      if (m.q) p.set('q', m.q);
+    }
     else p.set('date',m.date);
     return (admin?adminUrl:employeeUrl)+'?'+p;
   }
-  const columns = [...(admin?['사원']:[]),'근무일','신청 구분','신청 시간','처리 상태','유효 승인',
-    ...(admin?['인정 시간(일 합계)','실제 출근','실제 퇴근']:[]),'상세'];
-  return <section className="wl-section"><h2>{admin?'신청·출퇴근 대조':'내 연장근무 신청 이력'}</h2>
-    {!m.rows.length ? <p>조회된 신청이 없습니다.</p> : <table className="ot-rows"><thead><tr>{columns.map(h=><th scope="col" key={h}>{h}</th>)}</tr></thead>
-      <tbody>{m.rows.map(r=><tr key={r.id}>
-        {admin && <td data-label="사원">{r.employeeName} · {r.employeeNo}</td>}
-        <td data-label="근무일">{r.workDate}</td><td data-label="신청 구분">{r.kind==='CANCEL_OVERTIME'?'연장 취소':'연장근무'}</td>
-        <td data-label="신청 시간">{hhmm(r.startTime)}~{hhmm(r.endTime)} · {r.requestedMinutes}분</td>
-        <td data-label="처리 상태">{requestStatus(r).label}
-          {r.status==='PENDING' && ' · '+r.currentStep+'/'+r.totalSteps+'단계'}</td>
-        <td data-label="유효 승인">{r.approvedMinutes == null?'—':r.approvedMinutes+'분'}</td>
-        {admin && <><td data-label="인정 시간(일 합계)">{r.kind==='OVERTIME'&&r.status==='APPROVED'&&r.effectStatus==='EFFECTIVE'?recognized(r.recognizedMillis):'—'}</td><td data-label="실제 출근">{r.multipleIn ? '복수 기록 · 확인 필요' : hhmm(r.actualIn)}</td><td data-label="실제 퇴근">{r.multipleOut ? '복수 기록 · 확인 필요' : hhmm(r.actualOut)}</td></>}
-        <td data-label="상세"><a href={'/requests/'+encodeURIComponent(r.id)}>상세 보기</a></td>
-      </tr>)}</tbody></table>}
+  return <section className="wl-section">
+    <WorklogSheet<OvertimeRow> label="연장근무 신청 목록" title={admin?'신청·출퇴근 대조':'내 연장근무 신청 이력'}
+      rows={m.rows} getRowId={r => r.id} emptyMessage="조회된 신청이 없습니다."
+      columns={[
+        { field: 'employeeNo', headerName: '사번', hide: !admin, minWidth: 106 },
+        { field: 'employeeName', headerName: '이름', hide: !admin, minWidth: 108 },
+        { field: 'workDate', headerName: '근무일', minWidth: 124 },
+        { field: 'kind', headerName: '신청 구분', minWidth: 118, valueGetter: ({data}) => data?.kind === 'CANCEL_OVERTIME' ? '연장 취소' : '연장근무' },
+        sheetColumn<OvertimeRow>({ colId: 'detail', headerName: '상세', minWidth: 98, sortable: false, filter: false },
+          r => <a href={'/requests/' + encodeURIComponent(r.id)}>상세 보기</a>),
+        { field: 'startTime', headerName: '시작 시각', minWidth: 112, valueFormatter: ({value}) => hhmm(value) },
+        { field: 'endTime', headerName: '종료 시각', minWidth: 112, valueFormatter: ({value}) => hhmm(value) },
+        { field: 'requestedMinutes', headerName: '신청 시간', minWidth: 110, valueFormatter: ({value}) => `${value}분` },
+        { field: 'status', headerName: '처리 상태', minWidth: 120, valueGetter: ({data}) => data && requestStatus(data).label },
+        { colId: 'step', headerName: '결재 단계', minWidth: 110, valueGetter: ({data}) => data?.status === 'PENDING' ? `${data.currentStep}/${data.totalSteps}단계` : '—' },
+        { field: 'approvedMinutes', headerName: '승인 시간', minWidth: 110, valueFormatter: ({value}) => value == null ? '—' : `${value}분` },
+        { field: 'recognizedMillis', headerName: '인정 시간(일 합계)', hide: !admin, minWidth: 174, valueGetter: ({data}) =>
+          data?.kind === 'OVERTIME' && data.status === 'APPROVED' && data.effectStatus === 'EFFECTIVE' ? recognized(data.recognizedMillis) : '—' },
+        { field: 'actualIn', headerName: '실제 출근', hide: !admin, minWidth: 164, valueGetter: ({data}) => data?.multipleIn ? '복수 기록 · 확인 필요' : hhmm(data?.actualIn) },
+        { field: 'actualOut', headerName: '실제 퇴근', hide: !admin, minWidth: 164, valueGetter: ({data}) => data?.multipleOut ? '복수 기록 · 확인 필요' : hhmm(data?.actualOut) },
+      ]}/>
     <nav className="ot-pagination" aria-label="신청 목록 페이지">
       {m.page>0 && <a className="t-btn" href={href(m.page-1)}>이전</a>}<span>{m.page+1}페이지</span>
       {m.hasNext && <a className="t-btn" href={href(m.page+1)}>다음</a>}

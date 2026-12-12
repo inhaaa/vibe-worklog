@@ -56,10 +56,10 @@ public final class EmployeeService {
     PersonnelSearch searchPersonnel(TnaPrincipal actor, String query, int page) {
         int offset = offset(page);
         String normalized = query == null || query.isBlank() ? "" : requiredText(query, 120, "검색어");
-        String search = "%" + normalized.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%";
+        String prefix = normalized.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%";
         return commands.readShared(actor, () -> {
             LocalDate today = commands.today();
-            var rows = mapper.list(actor.tenantId(), search, offset, null);
+            var rows = mapper.personnelMatches(actor.tenantId(), "%" + prefix, prefix, offset);
             var visible = rows.stream().limit(50).toList();
             if (visible.isEmpty()) return new PersonnelSearch(List.of(), page, false);
             var ids = visible.stream().map(Employee::id).toList();
@@ -129,6 +129,9 @@ public final class EmployeeService {
                     mapper.requireOpen(actor.tenantId(), values.joinedOn(), values.leftOn());
                     String number = values.employeeNo() == null
                             ? EmployeeNumbers.next(values.joinedOn(), mapper.employeeNumbers(actor.tenantId())) : values.employeeNo();
+                    if (values.employeeNo() != null && onboarding.numberReserved(actor.tenantId(), number)) {
+                        throw OrgException.conflict("발령 대기 중인 사번은 사용할 수 없습니다.");
+                    }
                     var employee = new Employee(UUID.randomUUID(), number, values.displayName(),
                             values.joinedOn(), values.leftOn(), values.active(), 0);
                     mapper.insert(actor.tenantId(), employee, actor.accountId());
@@ -160,14 +163,14 @@ public final class EmployeeService {
         return onboarding.isConfirmedEmployee(actor.tenantId(), id);
     }
 
-    long saveBasic(TnaPrincipal actor, Employee before, String name, LocalDate joinedOn, LocalDate leftOn) {
+    Employee saveBasic(TnaPrincipal actor, Employee before, String name, LocalDate joinedOn, LocalDate leftOn) {
         var values = normalize(new EmployeeForm(before.employeeNo(), name, joinedOn, leftOn, before.active(),
                 null, null, null), false);
         if (before.displayName().equals(values.displayName()) && before.joinedOn().equals(values.joinedOn())
                 && Objects.equals(before.leftOn(), values.leftOn())) {
-            return before.version();
+            return before;
         }
-        return applyUpdate(actor, before, values).version();
+        return applyUpdate(actor, before, values);
     }
 
     private Employee applyUpdate(TnaPrincipal actor, Employee before, EmployeeValues values) {
@@ -238,46 +241,111 @@ public final class EmployeeService {
 
     public UUID assign(TnaPrincipal actor, UUID employeeId, AssignmentForm form) {
         identityGuard.requireMutable(actor, employeeId);
-        if (form.organizationId() == null || form.validFrom() == null) {
-            throw OrgException.invalid("조직과 소속 적용일을 입력해 주세요.");
-        }
+        requireAssignmentFields(form);
         String reason = requiredText(form.reason(), 500, "변경 사유");
         String action = "EMPLOYEE_ASSIGN";
         return commands.execute(actor, form.commandId(), action, "EMPLOYEE",
                 fingerprint(action, employeeId, form.organizationId(), form.validFrom(), form.expectedVersion(), reason),
                 reason, () -> {
                     Employee employee = requireEmployee(actor.tenantId(), employeeId);
-                    checkVersion(form.expectedVersion(), employee.version());
-                    LocalDate start = form.validFrom();
-                    if (start.isBefore(commands.today()) || start.isBefore(employee.joinedOn())
-                            || employee.leftOn() != null && start.isAfter(employee.leftOn())) {
-                        throw OrgException.invalid("소속 적용일은 오늘 이후의 재직 기간 안이어야 합니다.");
-                    }
-                    Boolean active = mapper.organizationActive(actor.tenantId(), form.organizationId());
-                    if (active == null) throw OrgException.notFound();
-                    if (!active) throw OrgException.invalid("활성 조직에만 소속을 배정할 수 있습니다.");
-                    List<Assignment> history = mapper.assignments(actor.tenantId(), employeeId);
-                    Assignment previous = history.isEmpty() ? null : history.getFirst();
-                    if (previous != null && (!start.isAfter(previous.validFrom())
-                            || previous.validTo() != null && start.isBefore(previous.validTo()))) {
-                        throw OrgException.invalid("마지막 소속 시작일보다 늦은 적용일을 입력해 주세요.");
-                    }
-                    if (previous != null && previous.validTo() == null) {
-                        requireChanged(mapper.closeAssignment(actor.tenantId(), previous.id(), start,
-                                previous.version(), actor.accountId()));
-                    }
-                    UUID assignmentId = UUID.randomUUID();
-                    mapper.insertAssignment(actor.tenantId(), assignmentId, employeeId, form.organizationId(),
-                            start, reason, actor.accountId());
-                    requireChanged(mapper.advanceVersion(actor.tenantId(), employeeId, employee.version(), actor.accountId()));
-                    Assignment after = mapper.assignments(actor.tenantId(), employeeId).getFirst();
-                    Assignment closed = previous != null && previous.validTo() == null
-                            ? new Assignment(previous.id(), employeeId, previous.organizationId(), previous.organizationName(),
-                                    previous.validFrom(), start, previous.reason(), previous.version() + 1)
-                            : previous;
-                    return new Change(employeeId, new AssignmentState(employee.version(), previous, null),
-                            new AssignmentState(employee.version() + 1, closed, after));
+                    AssignmentChange change = applyAssignment(actor, employee, form, reason);
+                    return new Change(employeeId, new AssignmentState(employee.version(), change.previous(), null),
+                            new AssignmentState(employee.version() + 1, change.closed(), change.added()));
                 });
+    }
+
+    AssignmentChange applyAssignment(TnaPrincipal actor, Employee employee, AssignmentForm form, String reason) {
+        UUID tenant = actor.tenantId(), employeeId = employee.id();
+        checkVersion(form.expectedVersion(), employee.version());
+        LocalDate start = form.validFrom();
+        validateAssignment(tenant, employee, form);
+        List<Assignment> history = mapper.assignments(tenant, employeeId);
+        Assignment previous = history.isEmpty() ? null : history.getFirst();
+        if (previous != null && (!start.isAfter(previous.validFrom())
+                || previous.validTo() != null && start.isBefore(previous.validTo()))) {
+            throw OrgException.invalid("마지막 소속 시작일보다 늦은 적용일을 입력해 주세요.");
+        }
+        if (previous != null && previous.validTo() == null) {
+            requireChanged(mapper.closeAssignment(tenant, previous.id(), start,
+                    previous.version(), actor.accountId()));
+        }
+        mapper.insertAssignment(tenant, UUID.randomUUID(), employeeId, form.organizationId(),
+                start, reason, actor.accountId());
+        requireChanged(mapper.advanceVersion(tenant, employeeId, employee.version(), actor.accountId()));
+        Assignment after = mapper.assignments(tenant, employeeId).getFirst();
+        Assignment closed = previous != null && previous.validTo() == null
+                ? new Assignment(previous.id(), employeeId, previous.organizationId(), previous.organizationName(),
+                        previous.validFrom(), start, previous.reason(), previous.version() + 1)
+                : previous;
+        return new AssignmentChange(previous, closed, after);
+    }
+
+    record AssignmentChange(Assignment previous, Assignment closed, Assignment added) { }
+
+    UUID reviseAssignment(TnaPrincipal actor, UUID employeeId, UUID recordId, AssignmentForm form, boolean deleted) {
+        identityGuard.requireMutable(actor, employeeId);
+        if (!deleted) requireAssignmentFields(form);
+        String reason = requiredText(form.reason(), 500, "변경 사유");
+        String action = deleted ? "EMPLOYEE_ASSIGN_CANCEL" : "EMPLOYEE_ASSIGN_REPLACE";
+        return commands.execute(actor, form.commandId(), action, "EMPLOYEE",
+                fingerprint(action, employeeId, recordId, form.organizationId(), form.validFrom(),
+                        form.expectedVersion(), reason),
+                reason, () -> {
+                    UUID tenant = actor.tenantId();
+                    Employee employee = requireEmployee(tenant, employeeId);
+                    checkVersion(form.expectedVersion(), employee.version());
+                    List<Assignment> history = mapper.assignments(tenant, employeeId);
+                    Assignment current = history.stream().filter(item -> item.id().equals(recordId)).findFirst()
+                            .orElseThrow(OrgException::notFound);
+                    if (!history.getFirst().id().equals(recordId) || current.validTo() != null
+                            || !current.validFrom().isAfter(commands.today())
+                            || onboarding.isInitialAssignment(tenant, employeeId, recordId)) {
+                        throw OrgException.invalid("가장 마지막에 예정된 발령만 변경하거나 삭제할 수 있습니다.");
+                    }
+                    Assignment previous = history.size() < 2 ? null : history.get(1);
+                    boolean continuous = previous != null && current.validFrom().equals(previous.validTo());
+                    LocalDate start = form.validFrom();
+                    if (!deleted) {
+                        validateAssignment(tenant, employee, form);
+                        if (previous != null && (!start.isAfter(previous.validFrom())
+                                || !continuous && previous.validTo() != null && start.isBefore(previous.validTo()))) {
+                            throw OrgException.invalid("이전 발령 기간과 겹치지 않는 적용일을 입력해 주세요.");
+                        }
+                    }
+
+                    requireChanged(mapper.closeAssignment(tenant, current.id(), current.validFrom(), current.version(), actor.accountId()));
+                    if (continuous) {
+                        requireChanged(mapper.reviseAssignmentEnd(tenant, employeeId, previous.id(), current.validFrom(),
+                                start, previous.version(), actor.accountId()));
+                    }
+                    if (!deleted) {
+                        mapper.insertAssignment(tenant, UUID.randomUUID(), employeeId, form.organizationId(),
+                                start, reason, actor.accountId());
+                    }
+                    requireChanged(mapper.advanceVersion(tenant, employeeId, employee.version(), actor.accountId()));
+                    List<Assignment> updated = mapper.assignments(tenant, employeeId);
+                    Assignment updatedPrevious = previous == null ? null : updated.stream()
+                            .filter(item -> item.id().equals(previous.id())).findFirst().orElseThrow();
+                    return new Change(employeeId, new AssignmentState(employee.version(), previous, current),
+                            new AssignmentState(employee.version() + 1, updatedPrevious, deleted ? null : updated.getFirst()));
+                });
+    }
+
+    private static void requireAssignmentFields(AssignmentForm form) {
+        if (form.organizationId() == null || form.validFrom() == null) {
+            throw OrgException.invalid("조직과 소속 적용일을 입력해 주세요.");
+        }
+    }
+
+    private void validateAssignment(UUID tenant, Employee employee, AssignmentForm form) {
+        LocalDate start = form.validFrom();
+        if (start.isBefore(commands.today()) || start.isBefore(employee.joinedOn())
+                || employee.leftOn() != null && start.isAfter(employee.leftOn())) {
+            throw OrgException.invalid("소속 적용일은 오늘 이후의 재직 기간 안이어야 합니다.");
+        }
+        Boolean active = mapper.organizationActive(tenant, form.organizationId());
+        if (active == null) throw OrgException.notFound();
+        if (!active) throw OrgException.invalid("활성 조직에만 소속을 배정할 수 있습니다.");
     }
 
     Employee requireEmployee(UUID tenantId, UUID id) {

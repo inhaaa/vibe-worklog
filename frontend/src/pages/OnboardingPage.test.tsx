@@ -43,7 +43,7 @@ it('입사 예정일을 바꾸면 선택한 조의 유효 개정과 요일별 �
   expect(select.value).toBe('v2');
   expect(view.getByText(/G01 운영조 · W02 · 선택 가능 07:00~22:00/)).toBeTruthy();
   fireEvent.change(view.getByLabelText('입사 예정일'),{target:{value:'2026-12-05'}});
-  expect(view.getByText(/G01 운영조 · 비근로일/)).toBeTruthy();
+  expect(view.getByText(/G01 운영조 · 휴일/)).toBeTruthy();
   expect(new FormData(select.form!).get('scheduleVersionId')).toBe('v2');
 });
 
@@ -100,4 +100,23 @@ it('입사 예정 등록 폼은 필수 생년월일 날짜 칸을 가진다', ()
   const view = render(<OnboardingPage data={{ onboarding: { ...onboarding, detail: null } }} />);
   expect(view.getByLabelText('생년월일').getAttribute('type')).toBe('date');
   expect(view.getByLabelText('생년월일').hasAttribute('required')).toBe(true);
+});
+
+it('레거시 입사 예정 관리의 사유는 계속 필수다', () => {
+  const view = render(<OnboardingPage data={{ onboarding }} />);
+  for (const label of ['변경 사유', '확정 사유', '철회 사유']) {
+    expect(view.getByLabelText(label)).toHaveProperty('required', true);
+  }
+  expect(view.getByRole('checkbox')).toHaveProperty('required', true);
+});
+
+it('전체 날짜 조회 결과의 다음 페이지 및 상세 복귀에서 빈 기간을 유지한다', () => {
+  const model = { ...onboarding, from: null, to: null, rows: [onboarding.detail], detail: null, hasNext: true };
+  const view = render(<OnboardingPage data={{ onboarding: model }} />);
+  for (const name of ['신규 사원', '다음']) {
+    const url = new URL(view.getByRole('link', { name }).getAttribute('href')!, 'https://example.test');
+    expect([url.searchParams.get('from'), url.searchParams.get('to')]).toEqual(['', '']);
+  }
+  view.rerender(<OnboardingPage data={{ onboarding: { ...model, detail: onboarding.detail } }} />);
+  expect(view.getByRole('link', { name: '입사 예정 목록' }).getAttribute('href')).toContain('from=&to=');
 });

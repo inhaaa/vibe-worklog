@@ -15,27 +15,69 @@ describe('업무 메뉴 계약', () => {
     expect(links(allRoles).map(item => item.href)).toEqual([
       '/me/profile', '/me/attendance', '/me/schedule', '/me/worktime', '/me/attendance/follow-ups', '/me/requests/apply', '/me/requests', '/me/notifications',
       '/approvals', '/approvals/completed',
-      '/admin/employees', '/admin/employees/bulk-edit', '/admin/employees/onboarding', '/admin/employees/import',
-      '/admin/organizations', '/admin/organization-heads?chart=true', '/company/organizations',
-      '/company/attendance', '/admin/requests?scope=CORRECTION', '/company/requests?scope=CORRECTION', '/admin/overtime', '/admin/requests?scope=OUTSIDE_WORK', '/admin/attendance',
+      '/admin/employees', '/admin/employees/bulk-edit', '/admin/employees/personnel-history', '/admin/employees/appointment-types', '/admin/employees/hiring', '/admin/employees/appointments',
+      '/admin/legal-entity', '/admin/organization-chart', '/admin/organizations', '/admin/jobs', '/company/organizations',
+      '/company/attendance', '/admin/attendance/daily', '/admin/requests?scope=CORRECTION', '/company/requests?scope=CORRECTION', '/admin/overtime', '/admin/requests?scope=OUTSIDE_WORK', '/admin/attendance',
       '/admin/schedules', '/admin/holidays', '/admin/attendance-types', '/admin/work-policies',
       '/admin/requests?scope=LEAVE', '/company/requests?scope=LEAVE', '/admin/leave-balances',
       '/admin/payroll/handoffs', '/payroll/handoffs',
-      '/admin/access', '/admin/accounts', '/admin/common-codes', '/admin/request-forms', '/admin/approval-routes', '/admin/approval-route-assignments', '/admin/networks', '/admin/audit',
+      '/admin/access', '/admin/accounts', '/admin/common-codes', '/admin/request-forms', '/admin/approval-routes', '/admin/approval-route-assignments', '/admin/approval-units', '/admin/networks', '/admin/audit',
     ]);
-    expect(new Set(links(allRoles).map(item => item.id)).size).toBe(40);
+    expect(new Set(links(allRoles).map(item => item.id)).size).toBe(links(allRoles).length);
     expect(getNavigationContext('org/request-forms', '/admin/request-forms')?.breadcrumbs.at(-1)?.label).toBe('신청서코드 관리');
     expect(getNavigationContext('org/personnel-home', '/admin/employees')?.href).toBe('/admin/employees');
     expect(getNavigationContext('org/employees', '/admin/employees/bulk-edit')?.href).toBe('/admin/employees/bulk-edit');
-    expect(getNavigationContext('org/onboarding', '/admin/employees/onboarding')?.href).toBe('/admin/employees/onboarding');
-    expect(getNavigationContext('org/onboarding', '/admin/employees/onboarding')?.breadcrumbs.at(-1)?.label).toBe('입사 예정 관리');
+    expect(getNavigationContext('admin-personnel-history', '/admin/employees/personnel-history?q=26001')?.breadcrumbs.map(crumb => crumb.label))
+      .toEqual(['인사관리', '사원', '인사정보 변경 이력']);
+    expect(getNavigationContext('org/hiring', '/admin/employees/hiring')?.breadcrumbs.map(crumb => crumb.label))
+      .toEqual(['인사관리', '채용/발령', '채용자 등록']);
+    expect(getNavigationContext('org/appointments', '/admin/employees/appointments')?.breadcrumbs.map(crumb => crumb.label))
+      .toEqual(['인사관리', '채용/발령', '발령처리']);
+    expect(getNavigationContext('org/employee-appointment', '/admin/employees/appointments/new')?.itemId)
+      .toBe('employee-appointments');
+    expect(getNavigationContext('org/appointment-types', '/admin/employees/appointment-types')?.breadcrumbs.map(crumb => crumb.label))
+      .toEqual(['인사관리', '채용/발령', '발령구분 항목관리']);
+    expect(getNavigationContext('org/onboarding', '/admin/employees/onboarding/planned-one')?.href)
+      .toBe('/admin/employees/appointments');
     expect(links(allRoles).some(item => item.href === '/me/today')).toBe(false);
+  });
+
+  it('담당자에게 월 집계와 일근무관리의 별도 메뉴를 제공한다', () => {
+    const adminLinks = links(['ATTENDANCE_ADMIN']);
+    expect(adminLinks.find(item => item.href === '/admin/attendance')?.label).toBe('월 근태·근무 집계');
+    expect(adminLinks.find(item => item.href === '/admin/attendance/daily')?.label).toBe('일근무관리');
+    expect(getNavigationContext('worktime/monthly-aggregation', '/admin/attendance')?.href).toBe('/admin/attendance');
+    expect(getNavigationContext('worktime/daily-management', '/admin/attendance/daily')?.href).toBe('/admin/attendance/daily');
+    expect(links(['COMPANY_REPRESENTATIVE']).some(item => item.href.startsWith('/admin/attendance'))).toBe(false);
+  });
+
+  it('조직관리는 담당자에게 법인·조직·직무를, 대표에게 조직도만 보여 주고 조직장 화면은 조직관리에 속한다', () => {
+    const organizationMenu = (roles: string[]) => getNavigation(roles).find(group => group.id === 'organizations')
+      ?.children.flatMap(section => section.children.map(item => item.label));
+    expect(organizationMenu(['ATTENDANCE_ADMIN'])).toEqual(['법인관리', '조직도관리', '조직관리', '직무관리']);
+    expect(organizationMenu(['COMPANY_REPRESENTATIVE'])).toEqual(['조직도']);
+    expect(getNavigationContext('org/organization-heads', '/admin/organization-heads')?.href).toBe('/admin/organizations');
+    expect(getNavigationContext('company/organizations', '/admin/organization-heads?chart=true')?.href).toBe('/admin/organizations');
+    expect(getNavigationContext('company/organizations', '/company/organizations')?.href).toBe('/company/organizations');
+    expect(getNavigationContext('org/approval-units', '/admin/approval-units')?.breadcrumbs.map(crumb => crumb.label))
+      .toEqual(['시스템 설정', '결재 설정', '결재 단위']);
+    expect(getNavigationContext('org/jobs', '/admin/jobs')?.href).toBe('/admin/jobs');
+    expect(getNavigationContext('org/legal-entity', '/admin/legal-entity')?.href).toBe('/admin/legal-entity');
   });
 
   it('일반 사원은 본인 업무만 보고 허용 자식이 없는 부모는 제거한다', () => {
     expect(getNavigation(['EMPLOYEE']).map(group => group.label)).toEqual(['내 업무']);
     expect(links(['EMPLOYEE'])).toHaveLength(8);
     expect(getNavigation([])).toEqual([]);
+  });
+
+  it('인사정보 변경 이력 메뉴는 관리자에게만 표시하며 공개 공유 데모에서는 숨긴다', () => {
+    const href = '/admin/employees/personnel-history';
+    expect(links(['ATTENDANCE_ADMIN']).some(item => item.href === href)).toBe(true);
+    expect(links(['EMPLOYEE', 'APPROVER', 'COMPANY_REPRESENTATIVE']).some(item => item.href === href)).toBe(false);
+    expect(getNavigation(allRoles, undefined, true).flatMap(group => group.children.flatMap(section => section.children))
+      .some(item => item.href === href)).toBe(false);
+    expect(getNavigationContext('admin-personnel-history', href, { workspacePublicDemo: true })).toBeUndefined();
   });
 
   it('대표와 결재 담당의 독립 역할을 기존 서버 권한대로 유지한다', () => {
@@ -103,6 +145,10 @@ const hrefs = (roles: string[]) => getNavigation(roles)
   .flatMap(group => group.children.flatMap(section => section.children.map(item => item.href)));
 
 describe('업무별 메뉴', () => {
+  it('기본 업무 권한은 공통으로 표시하고 EMPLOYEE 선택값을 유지한다', () => {
+    expect(getWorkspaceRoles(['EMPLOYEE'])).toEqual([{ value: 'EMPLOYEE', label: '공통' }]);
+  });
+
   it('직원은 모든 신청을 한 메뉴에서 찾고 기존 작성 주소도 같은 메뉴로 연결한다', () => {
     expect(hrefs(['EMPLOYEE'])).toEqual(expect.arrayContaining([
       '/me/attendance', '/me/requests/apply', '/me/requests', '/me/notifications',

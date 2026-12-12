@@ -17,6 +17,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseBody;
 import org.springframework.web.servlet.ModelAndView;
@@ -31,13 +32,14 @@ public final class EmployeePersonnelController {
     private final PublicDemoIdentityGuard identityGuard;
     private final AdminPersonnelTabService tabs;
     private final OrganizationService organizations;
+    private final JobService jobs;
 
     public EmployeePersonnelController(EmployeePersonnelService personnel, EmployeePersonalDetailsService details,
             EmployeeService employees, OrgCommands commands, PublicDemoIdentityGuard identityGuard,
-            AdminPersonnelTabService tabs, OrganizationService organizations) {
+            AdminPersonnelTabService tabs, OrganizationService organizations, JobService jobs) {
         this.personnel = personnel; this.details = details;
         this.employees = employees; this.commands = commands; this.identityGuard = identityGuard;
-        this.tabs = tabs; this.organizations = organizations;
+        this.tabs = tabs; this.organizations = organizations; this.jobs = jobs;
     }
 
     @GetMapping("/admin/employees/personnel/search")
@@ -71,6 +73,24 @@ public final class EmployeePersonnelController {
             boolean joinedOnLocked, List<OrganizationOption> organizations) { }
 
     record OrganizationOption(UUID id, String code, String name) { }
+
+    @PostMapping(path = "/admin/employees/{id}/personnel/tabs/batch", consumes = MediaType.APPLICATION_JSON_VALUE)
+    ModelAndView saveTabs(@AuthenticationPrincipal TnaPrincipal actor, @PathVariable UUID id,
+            @RequestBody AdminPersonnelBatch batch) {
+        var changes = batch.changes();
+        PersonnelTab tab = changes == null || changes.isEmpty() || changes.getFirst() == null
+                ? PersonnelTab.BASIC : PersonnelTab.parse(changes.getFirst().tab());
+        try {
+            tabs.saveBatch(actor, id, batch);
+            return workspace(actor, id, tab);
+        } catch (OrgException exception) {
+            if (exception.status() != 409 && exception.status() != 422) throw exception;
+            var view = workspace(actor, id, tab).addObject("error", exception.getMessage())
+                    .addObject("tabConflict", exception.status() == 409);
+            view.setStatus(HttpStatusCode.valueOf(exception.status()));
+            return view;
+        }
+    }
 
     @PostMapping("/admin/employees/{id}/personnel/tabs/{tabId}")
     ModelAndView saveTab(@AuthenticationPrincipal TnaPrincipal actor, @PathVariable UUID id,
@@ -165,7 +185,7 @@ public final class EmployeePersonnelController {
         var data = submitted == null ? current : new Personnel(id, submitted, current.statusHistory(),
                 current.version(), current.currentForm());
         return new ModelAndView("org/personnel").addObject("personnel", data).addObject("today", personnel.today())
-                .addObject("personalDetails", details.get(actor, id));
+                .addObject("personalDetails", details.get(actor, id)).addObject("jobOptions", jobs.activeNames(actor));
     }
 
     private ResponseEntity<byte[]> image(EmployeePhoto.Photo photo) {

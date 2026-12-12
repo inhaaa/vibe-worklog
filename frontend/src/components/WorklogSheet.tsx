@@ -143,6 +143,10 @@ interface Props<T> {
   getRowId: (row: T) => string;
   /** 기본 38px, 600px 미만 44px. */
   rowHeight?: number;
+  /** 업무 표의 데스크톱 행과 헤더를 줄이고 터치 행은 크게 유지한다. */
+  compact?: boolean;
+  /** 표시 순번의 페이지 시작 번호(0부터). 생략하면 순번 열을 표시하지 않는다. */
+  rowNumberOffset?: number;
   selectedIds?: ReadonlySet<string>;
   onSelectionChange?: (selected: Set<string>) => void;
   selectionLabel?: (row: T, index: number) => string;
@@ -151,6 +155,10 @@ interface Props<T> {
   errors?: SheetFieldError[];
   emptyMessage?: string;
   scope?: 'page' | 'all';
+  /** false면 머리의 찾기 칸을 숨긴다. 화면이 계층 등 자체 검색을 제공할 때 쓴다. */
+  find?: boolean;
+  /** 클릭·키보드로 칸에 초점이 오면 그 행을 알린다. */
+  onFocusRow?: (row: T) => void;
   ref?: Ref<WorklogSheetHandle>;
 }
 const defaults = {
@@ -173,9 +181,9 @@ const localeText = {
   ariaColumn: '열', ariaRow: '행', ariaFilterColumn: '열 필터', ariaColumnSelectAll: '전체 선택',
 };
 
-export function WorklogSheet<T>({ label, title, count, actions, pagination, rows, columns, getRowId, rowHeight,
+export function WorklogSheet<T>({ label, title, count, actions, pagination, rows, columns, getRowId, rowHeight, compact = false, rowNumberOffset,
   selectedIds, onSelectionChange, selectionLabel, isRowSelectable, changedIds, errors = [],
-  emptyMessage = '조회된 항목이 없습니다.', scope = 'page', ref,
+  emptyMessage = '조회된 항목이 없습니다.', scope = 'page', find = true, onFocusRow, ref,
 }: Props<T>) {
   const element = useRef<HTMLDivElement>(null);
   const filterId = useId();
@@ -186,15 +194,33 @@ export function WorklogSheet<T>({ label, title, count, actions, pagination, rows
   const [query, setQuery] = useState('');
   const [validationErrors, setValidationErrors] = useState<SheetFieldError[]>([]);
   const [narrowViewport, setNarrowViewport] = useState(() => typeof window !== 'undefined' && window.innerWidth < 600);
+  const [coarsePointer, setCoarsePointer] = useState(() => compact && typeof window !== 'undefined' && Boolean(window.matchMedia?.('(pointer: coarse)').matches));
   useEffect(() => {
     const resize = () => setNarrowViewport(window.innerWidth < 600);
     window.addEventListener('resize', resize);
     return () => window.removeEventListener('resize', resize);
   }, []);
-  const height = rowHeight ?? (narrowViewport ? 44 : 38);
-  // 머리 37 + 윗·아랫선 3 + 가로 스크롤 16. 이 안에 들어오면 내용 높이에 맞추고(스크롤 막대는 필요할 때만), 넘치면 480px에서 스크롤한다.
-  const autoHeight = rows.length * height + 56 <= 480;
-  const viewportColumns = columns.map(column => ({ ...column, wrapText: false, autoHeight: false,
+  useEffect(() => {
+    if (!compact) return;
+    const pointer = window.matchMedia?.('(pointer: coarse)');
+    if (!pointer) return;
+    const updatePointer = () => setCoarsePointer(pointer.matches);
+    updatePointer();
+    pointer.addEventListener('change', updatePointer);
+    return () => pointer.removeEventListener('change', updatePointer);
+  }, [compact]);
+  const useTouchRows = narrowViewport || (compact && coarsePointer);
+  const compactDesktop = compact && !useTouchRows;
+  const height = rowHeight ?? (useTouchRows ? 44 : compact ? 30 : 38);
+  const headerHeight = compactDesktop ? 30 : 36;
+  // 머리와 테두리, 가로 스크롤 여유를 포함해 480px을 넘으면 그리드 안에서 스크롤한다.
+  const autoHeight = rows.length * height + headerHeight + 20 <= 480;
+  const rowNumber: ColDef<T>[] = rowNumberOffset === undefined ? [] : [{
+    colId: '__rowNumber', headerName: 'No', width: 66, minWidth: 66, maxWidth: 66, flex: 0, pinned: 'left',
+    cellClass: 'w-sheet-number', sortable: false, filter: false, resizable: false, getQuickFilterText: () => '',
+    valueGetter: ({ node }) => node?.rowIndex == null ? null : rowNumberOffset + node.rowIndex + 1,
+  }];
+  const viewportColumns = [...rowNumber, ...columns].map(column => ({ ...column, wrapText: false, autoHeight: false,
     ...(narrowViewport ? { pinned: null, wrapHeaderText: true, autoHeaderHeight: true } : {}),
   }));
   const [visible, setVisible] = useState(() => new Set(rows.map(getRowId)));
@@ -323,14 +349,16 @@ export function WorklogSheet<T>({ label, title, count, actions, pagination, rows
       renderedCell(getRowId(node.data), columnId)?.querySelector<HTMLElement>('input:not(:disabled)')?.focus();
     }}>
     <SectionHeader title={title} count={count ?? rows.length} actions={<>
-      <label className="t-sr-only" htmlFor={filterId}>{label} 현재 페이지 필터</label>
-      <input id={filterId} className="t-input w-sheet-find" type="search" value={query} maxLength={120} aria-describedby={noteId}
-        placeholder={scope === 'page' ? '현재 페이지에서 찾기' : '목록에서 찾기'} onChange={event => setQuery(event.target.value)} />
-      <span id={noteId} className="t-sr-only">{scope === 'page' ? '정렬·필터는 현재 페이지에 적용됩니다.' : '정렬·필터는 불러온 전체 목록에 적용됩니다.'}</span>
+      {find && <>
+        <label className="t-sr-only" htmlFor={filterId}>{label} 현재 페이지 필터</label>
+        <input id={filterId} className="t-input w-sheet-find" type="search" value={query} maxLength={120} aria-describedby={noteId}
+          placeholder={scope === 'page' ? '현재 페이지에서 찾기' : '목록에서 찾기'} onChange={event => setQuery(event.target.value)} />
+        <span id={noteId} className="t-sr-only">{scope === 'page' ? '정렬·필터는 현재 페이지에 적용됩니다.' : '정렬·필터는 불러온 전체 목록에 적용됩니다.'}</span>
+      </>}
       {changedIds && changedIds.size > 0 && <span className="w-sheet-pending">저장 전 변경 {changedIds.size}건</span>}
       {actions}
     </>} />
-    <div className="ag-theme-quartz w-sheet-grid" style={autoHeight ? undefined : { height: 480 }}>
+    <div className={`ag-theme-quartz w-sheet-grid${compactDesktop ? ' w-sheet-grid-compact' : ''}`} style={autoHeight ? undefined : { height: 480 }}>
       <SheetEditorFields.Provider value={editorFields}>
       <AgGridReact<T> theme="legacy" rowData={rows} columnDefs={[...selection, ...viewportColumns]}
         defaultColDef={{ ...defaults, headerClass: (params: HeaderClassParams<T>) => headerAlignment(params), cellClassRules: {
@@ -342,7 +370,7 @@ export function WorklogSheet<T>({ label, title, count, actions, pagination, rows
             return operation !== 'CREATE' && operation !== 'DEACTIVATE' && Boolean(fieldFor(params.colDef, params.data, params.context)?.changed);
           },
           'w-sheet-cell-error': params => Boolean(params.data && (params.context as SheetContext<T>).errors.some(error => error.clientRowId === getRowId(params.data!) && error.field === params.column.getColId())),
-        } }} context={context} getRowId={stableRowId} rowHeight={height} headerHeight={36} domLayout={autoHeight ? 'autoHeight' : 'normal'}
+        } }} context={context} getRowId={stableRowId} rowHeight={height} headerHeight={headerHeight} domLayout={autoHeight ? 'autoHeight' : 'normal'}
         rowSelection={selectedIds ? { mode: 'multiRow', checkboxes: false, headerCheckbox: false, enableClickSelection: false,
           isRowSelectable: node => Boolean(node.data && (!isRowSelectable || isRowSelectable(node.data))),
         } : undefined}
@@ -364,6 +392,7 @@ export function WorklogSheet<T>({ label, title, count, actions, pagination, rows
           if (event.rowIndex == null || !event.column || typeof event.column === 'string') return;
           const node = event.api.getDisplayedRowAtIndex(event.rowIndex);
           if (!node?.data) return;
+          onFocusRow?.(node.data);
           const cell = renderedCell(getRowId(node.data), event.column.getColId());
           if (cell?.contains(document.activeElement)) {
             cell.querySelector<HTMLElement>('input:not(:disabled),select:not(:disabled),textarea:not(:disabled),a,button:not(:disabled)')?.focus();
@@ -375,7 +404,10 @@ export function WorklogSheet<T>({ label, title, count, actions, pagination, rows
           const first = errors.find(error => context.index.has(error.clientRowId));
           if (first) focusCell(first.clientRowId, first.field);
         }}
-        onModelUpdated={updateVisible}
+        onModelUpdated={event => {
+          updateVisible();
+          if (rowNumberOffset !== undefined) event.api.refreshCells({ columns: ['__rowNumber'] });
+        }}
         getRowClass={({ data }) => {
           const operation = (data as { operation?: string } | undefined)?.operation;
           return operation === 'DEACTIVATE' ? 'w-sheet-row-inactive' : operation === 'CREATE' ? 'w-sheet-row-new' : data && changedIds?.has(getRowId(data)) ? 'w-sheet-row-changed' : '';

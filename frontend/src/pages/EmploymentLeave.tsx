@@ -24,10 +24,17 @@ export function EmploymentLeave({ model, csrf, reload }: { model: EmploymentLeav
       <div className="wl-querybar-actions"><button type="submit" className="t-btn wl-query-submit" disabled={posting.locked}>사원 검색</button></div>
     </Form>
     <section className="wl-section" aria-labelledby="employment-results-title"><h2 id="employment-results-title">사원 검색 결과</h2>
-      {employees.length ? <ul className="wl-rows employment-results">{employees.map(employee =>
-        <li key={employee.id}><a href={employmentLink(q, page, employee.id)} aria-current={selected?.employeeId === employee.id ? 'true' : undefined}
-          aria-label={employee.employeeNo + ' ' + employee.employeeName + ' 선택'}>{employee.employeeNo} · {employee.employeeName}</a>
-          <span>{employee.leftOn ? '마지막 재직일 ' + fmtDate(employee.leftOn) : '입사일 ' + fmtDate(employee.joinedOn)}</span></li>)}</ul>
+      {employees.length ? <div className="table-scroll wl-data-sheet" tabIndex={0}>
+        <table aria-label="정산 사원 목록">
+          <thead><tr><th scope="col">사번</th><th scope="col">이름</th><th scope="col">입사일</th><th scope="col">마지막 재직일</th></tr></thead>
+          <tbody>{employees.map(employee => <tr key={employee.id}>
+            <td>{employee.employeeNo}</td>
+            <td><a href={employmentLink(q, page, employee.id)} aria-current={selected?.employeeId === employee.id ? 'true' : undefined}
+              aria-label={employee.employeeNo + ' ' + employee.employeeName + ' 선택'}>{employee.employeeName}</a></td>
+            <td>{fmtDate(employee.joinedOn)}</td><td>{employee.leftOn ? fmtDate(employee.leftOn) : '—'}</td>
+          </tr>)}</tbody>
+        </table>
+      </div>
         : <p>검색 조건에 맞는 사원이 없습니다.</p>}
       {(page > 0 || hasNext) && <nav className="actions pagination" aria-label="사원 검색 결과 페이지">
         <span>{page + 1}페이지</span>{page > 0 && <a href={employmentLink(q, page - 1)}>이전</a>}

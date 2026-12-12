@@ -14,9 +14,10 @@ import { WorkspaceHome, useWorkspaceHomeRefresh } from './pages/WorkspaceHome';
 import { CompanySetupGuide } from './pages/CompanySetupGuide';
 import { formatRoles, IdentityPages } from './pages/IdentityPages';
 import { OrgSheetPages } from './pages/OrgSheetPages';
-import { OnboardingPage } from './pages/OnboardingPage';
-import { EmployeeImportPage } from './pages/EmployeeImportPage';
-import type { EmployeeImportModel } from './pages/EmployeeImportPage';
+import { AppointmentsPage, HiringPage, OnboardingPage } from './pages/OnboardingPage';
+import { AppointmentTypePage } from './pages/AppointmentTypePage';
+import { EmployeeAppointmentPage } from './pages/EmployeeAppointmentPage';
+import { LegalEntityPage } from './pages/LegalEntityPage';
 import { HolidayPage } from './pages/HolidayPage';
 import type { HolidayModel } from './pages/HolidayPage';
 import { ApprovalRoutePages } from './pages/ApprovalRoutePages';
@@ -24,14 +25,16 @@ import { RequestFormPage } from './pages/RequestFormPage';
 import { CodePages } from './pages/CodePages';
 import { AnnualRequestPage, LeaveAttributionPage } from './pages/AnnualRequestPage';
 import { leaveOperationsReturn } from './pages/LeaveOperationsNavigation';
+import { attendanceListReturn } from './pages/CompanyAttendanceNavigation';
 import { PersonnelPage } from './pages/PersonnelPage';
+import { PersonnelHistoryPage } from './pages/PersonnelHistoryPage';
 import { NotificationsPage } from './pages/NotificationsPage';
 import type { NotificationRow } from './pages/NotificationsPage';
 import { EmployeeHeader } from './components/EmployeeHeader';
 import type { EmployeeHeaderData } from './components/EmployeeHeader';
 import { Breadcrumbs, WorkspaceNavigation } from './components/WorkspaceNavigation';
 import { WorkspaceTabs } from './components/WorkspaceTabs';
-import { attendanceCalendarTitle, getNavigation, getNavigationContext, getWorkspaceMenuRoles, getWorkspaceRoles, requestApplicationTitle, selectWorkspaceRole } from './navigation';
+import { attendanceCalendarTitle, getNavigation, getNavigationContext, getWorkspaceMenuRoles, getWorkspaceRoles, personnelHistoryPath, personnelHistoryTitle, requestApplicationTitle, selectWorkspaceRole } from './navigation';
 import { Modal } from './components/Modal';
 import { ThemeSwitcher } from './ThemeSwitcher';
 import { DemoAccountSwitcher } from './components/DemoAccountSwitcher';
@@ -42,9 +45,17 @@ import './design/shell.css';
 import './design/request.css';
 import './design/workspace.css';
 import './design/screens.css';
+import './design/personnel.css';
+
+function isMonthEndAttendanceTask(url: URL) {
+  if (url.pathname !== '/admin/attendance' || !url.searchParams.get('employeeId') || !url.searchParams.get('workDate')) return false;
+  const source = attendanceListReturn(url.searchParams.get('returnTo'));
+  return source !== null && new URL(source, url.origin).searchParams.get('view') === 'month-end';
+}
 
 function isTaskUrl(url: URL) {
-  if (url.pathname === '/admin/employees/onboarding' || url.pathname === '/admin/employees/bulk-edit' || url.pathname === '/admin/employees/import') return false;
+  if (['/admin/employees/onboarding', '/admin/employees/bulk-edit', '/admin/employees/hiring',
+    '/admin/employees/appointments', '/admin/employees/appointment-types', '/admin/employees/import', personnelHistoryPath].includes(url.pathname)) return false;
   return /^\/admin\/employees\/[^/]+(?:\/(?:access|schedule))?$/.test(url.pathname)
     || /^\/admin\/(?:organizations|schedules)\/[^/]+$/.test(url.pathname)
     || (url.pathname === '/admin/organization-heads' && url.searchParams.has('organizationId') && url.searchParams.get('chart') !== 'true')
@@ -52,7 +63,8 @@ function isTaskUrl(url: URL) {
     || (url.pathname === '/admin/work-policies' && url.searchParams.has('employeeId'))
     || /^\/requests\/[^/]+$/.test(url.pathname)
     || /^\/admin\/leave-balances\/buckets\/[^/]+(?:\/attributions)?$/.test(url.pathname)
-    || /^\/worktime\/results\/[^/]+$/.test(url.pathname);
+    || /^\/worktime\/results\/[^/]+$/.test(url.pathname)
+    || isMonthEndAttendanceTask(url);
 }
 
 interface BackgroundPage { envelope: PageEnvelope; url: string; revision: number; position: number; replaceOnClose?: boolean }
@@ -98,8 +110,13 @@ const titles: Record<string, string> = {
   'workspace/profile': '내 정보',
   'workspace/schedule': attendanceCalendarTitle,
   'org/employees': '인사정보 일괄관리',
+  'admin-personnel-history': personnelHistoryTitle,
   'org/employee': '직원 상세',
-  'org/organizations': '조직 관리',
+  'org/organizations': '조직관리',
+  'org/organization-chart': '조직도관리',
+  'org/approval-units': '결재 단위',
+  'org/jobs': '직무관리',
+  'org/legal-entity': '법인관리',
   'org/organization': '조직 상세',
   'org/organization-heads': '조직장 배정',
   'org/approval-routes': '결재선 관리',
@@ -124,7 +141,10 @@ const titles: Record<string, string> = {
   'clock/period': '출퇴근 기록',
   'attendance/follow-ups': '내 근태 보완 요청',
   'org/onboarding': '입사 예정 관리',
-  'org/employee-import': '재직자 일괄 등록',
+  'org/hiring': '채용자 등록',
+  'org/appointments': '발령처리',
+  'org/employee-appointment': '발령처리',
+  'org/appointment-types': '발령구분 항목관리',
   'overtime/employee': '연장근무 신청',
   'overtime/admin': '연장근무 신청현황',
   'outside-work/employee': '사외 근무 신청',
@@ -143,6 +163,8 @@ const titles: Record<string, string> = {
   'request/list': '신청 목록',
   'notification/list': '알림',
   'worktime/month': '근로시간',
+  'worktime/monthly-aggregation': '월 근태·근무 집계',
+  'worktime/daily-management': '일근무관리',
   'worktime/result': '계산 근거',
   'worktime/policies': '계산 정책',
   'worktime/audit': '변경 이력',
@@ -356,7 +378,11 @@ function Content(props: PageProps) {
       <IdentityPages {...props} />
       <OrgSheetPages {...props} />
       {props.page === 'org/onboarding' && <OnboardingPage data={props.data} />}
-      {props.page === 'org/employee-import' && <EmployeeImportPage model={props.data.employeeImport as EmployeeImportModel} csrf={props.csrf} />}
+      {props.page === 'org/hiring' && <HiringPage data={props.data} />}
+      {props.page === 'org/appointments' && <AppointmentsPage data={props.data} />}
+      {props.page === 'org/employee-appointment' && <EmployeeAppointmentPage data={props.data} reload={props.reload} />}
+      {props.page === 'org/appointment-types' && <AppointmentTypePage data={props.data} />}
+      {props.page === 'org/legal-entity' && <LegalEntityPage data={props.data} busy={props.busy} />}
       {props.page === 'clock/holidays' && <HolidayPage model={props.data.holidays as HolidayModel} csrf={props.csrf} />}
       <ApprovalRoutePages {...props} />
       {props.page === 'notification/list' && <NotificationsPage rows={(props.data.notifications ?? []) as NotificationRow[]} unreadCount={Number(props.data.workspaceNotifications ?? 0)} />}
@@ -365,6 +391,7 @@ function Content(props: PageProps) {
       <AnnualRequestPage {...props} />
       <LeaveAttributionPage {...props} />
       <PersonnelPage {...props} />
+      {props.page === 'admin-personnel-history' && <PersonnelHistoryPage data={props.data} busy={props.busy} />}
       <AdminPages {...props} />
       <OvertimePage {...props} />
       <OutsideWorkPage {...props} />
@@ -681,7 +708,9 @@ export function App({ initial }: { initial: PageEnvelope }) {
       try {
         const target = document.getElementById(decodeURIComponent(location.hash.slice(1)));
         if (target) {
-          target.scrollIntoView?.({ block: 'start' });
+          const top = target.getBoundingClientRect().top;
+          const editorVisible = target.classList.contains('t-onboarding-editor') && top >= 0 && top < window.innerHeight - 72;
+          if (!editorVisible) target.scrollIntoView?.({ block: 'start' });
           target.focus({ preventScroll: true });
           return;
         }
@@ -729,7 +758,7 @@ export function App({ initial }: { initial: PageEnvelope }) {
     if (!(form instanceof HTMLFormElement) || event.defaultPrevented || form.hasAttribute('data-native-submit')) return;
     const native = event.nativeEvent as globalThis.SubmitEvent;
     const submitter = native.submitter as HTMLButtonElement | null;
-    const url = new URL(submitter?.getAttribute('formaction') || form.action, location.href);
+    const url = new URL(submitter?.getAttribute('formaction') || form.getAttribute('action') || '', location.href);
     if (url.origin !== location.origin) return;
     event.preventDefault();
     if (hasPendingSave()) return;
@@ -769,6 +798,8 @@ export function App({ initial }: { initial: PageEnvelope }) {
     },
   };
   const base = background?.envelope ?? envelope;
+  const baseUrl = background?.url ?? currentUrl.current;
+  const workspaceModule = workspace ? getNavigationContext(base.page, baseUrl, base.data)?.groupId : undefined;
   const content = (
     <div key={background?.revision ?? revision}>
       <Content {...props} {...base} busy={background ? false : busy} />
@@ -776,7 +807,7 @@ export function App({ initial }: { initial: PageEnvelope }) {
   );
   return (
     <CsrfContext value={envelope.csrf}>
-      <div id="tna-app" onClick={click} onSubmit={submit} aria-busy={busy}>
+      <div id="tna-app" data-workspace-module={workspaceModule} onClick={click} onSubmit={submit} aria-busy={busy}>
         {notice && !background && (
           <p className="notice" role="alert">
             {notice}
@@ -792,7 +823,7 @@ export function App({ initial }: { initial: PageEnvelope }) {
             // 상세 창이 떠 있어도 상단 종은 가장 최근 응답의 안 읽은 건수를 쓴다.
             data={background ? { ...base.data, workspaceNotifications: envelope.data.workspaceNotifications ?? base.data.workspaceNotifications } : base.data}
             page={base.page}
-            pageUrl={background?.url ?? currentUrl.current}
+            pageUrl={baseUrl}
             title={base.data.applicationHub === true ? requestApplicationTitle : titles[base.page] ?? '업무'}
             busy={busy}
             onTabNavigate={href => navigate(href, {}, 'push', false, href === '/me/home')}
@@ -805,7 +836,8 @@ export function App({ initial }: { initial: PageEnvelope }) {
             {content}
           </>
         )}
-        {background && <Modal title={Boolean(envelope.data.compose) ? '근태 신청' : titles[envelope.page] ?? '업무 상세'} busy={busy || modalWorking} onClose={closeModal}
+        {background && <Modal title={Boolean(envelope.data.compose) ? '근태 신청'
+          : envelope.page === 'worktime/month' ? '근태 집계' : titles[envelope.page] ?? '업무 상세'} busy={busy || modalWorking} onClose={closeModal}
           footer={envelope.data.compose ? false : undefined}>
           {notice && <p className="notice" role="alert">{notice}</p>}
           <div key={revision} onChange={event => {

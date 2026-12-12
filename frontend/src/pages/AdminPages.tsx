@@ -17,6 +17,7 @@ import {
   fmtDate,
   fmtDateTime,
   fmtTime,
+  seoulToday,
 } from '../ui';
 import type {
   AccessModel,
@@ -113,13 +114,12 @@ function EmployeeFields({ form, editing = false }: { form: EmployeeForm; editing
           maxLength={120}
           required
         />
-        <FormRow label="재직 기간" required>
           <Field
             id="employee-joined"
             label="입사일"
             name="joinedOn"
             type="date"
-            value={form.joinedOn ?? ''}
+            value={form.joinedOn ?? (editing ? '' : seoulToday())}
             required
           />
           <Field
@@ -130,7 +130,6 @@ function EmployeeFields({ form, editing = false }: { form: EmployeeForm; editing
             value={form.leftOn ?? ''}
             aria-describedby="employee-left-help"
           />
-        </FormRow>
         <p id="employee-left-help" className="hint">
           마지막 재직일 당일까지 재직으로 처리합니다. 미정이면 비워 두세요.
         </p>
@@ -434,7 +433,7 @@ function EmployeePage({ model: m }: { model: EmployeeModel }) {
               label="적용 시작일"
               name="validFrom"
               type="date"
-              value={m.assignmentForm.validFrom ?? ''}
+              value={m.assignmentForm.validFrom ?? seoulToday()}
               required
               aria-describedby="assignment-date-help"
             />
@@ -698,28 +697,28 @@ function AccessPage({ model: m }: { model: AccessModel }) {
             <Hidden name="roles" value="EMPLOYEE" />
             <FormTable>
               <FormRow label="역할">
-                <p>공통 (EMPLOYEE) · 필수</p>
+                <p>공통 (필수)</p>
                 <Check
                   name="roles"
-                  label="승인자 (APPROVER)"
+                  label="승인자"
                   value="APPROVER"
                   checked={m.rolesForm.roles?.includes('APPROVER') ?? false}
                 />
                 <Check
                   name="roles"
-                  label="근태 담당자 (ATTENDANCE_ADMIN)"
+                  label="근태 담당자"
                   value="ATTENDANCE_ADMIN"
                   checked={m.rolesForm.roles?.includes('ATTENDANCE_ADMIN') ?? false}
                 />
                 <Check
                   name="roles"
-                  label="대표 (COMPANY_REPRESENTATIVE)"
+                  label="대표"
                   value="COMPANY_REPRESENTATIVE"
                   checked={m.rolesForm.roles?.includes('COMPANY_REPRESENTATIVE') ?? false}
                 />
                 {!m.workspacePublicDemo && <Check
                   name="roles"
-                  label="급여 담당 (PAYROLL_REVIEWER)"
+                  label="급여 담당"
                   value="PAYROLL_REVIEWER"
                   checked={m.rolesForm.roles?.includes('PAYROLL_REVIEWER') ?? false}
                 />}
@@ -850,7 +849,7 @@ function ScheduleFields({
           label="버전 사용 시작일"
           name="validFrom"
           type="date"
-          value={form.validFrom}
+          value={form.validFrom ?? today}
           min={today}
           required
         />
@@ -924,7 +923,7 @@ function ScheduleFields({
         </FormRow>
         <Reason id="schedule-reason" form={form} label="등록·변경 사유" />
         <p className="hint">
-          비근로일은 시각·휴게를 모두 비우세요. 법정 휴게·근로시간 적합성을 자동 보증하지 않습니다.
+          휴일에는 근무·휴게 시각을 모두 비우세요. 법정 휴게·근로시간 적합성을 자동 보증하지 않습니다.
         </p>
       </FormTable>
       <div className="wl-form-actions">
@@ -945,15 +944,14 @@ function ScheduleListPage({ model: m, csrf }: { model: ScheduleListModel; csrf: 
       <section className="wl-section">
         <h2>등록된 템플릿</h2>
         {m.templates.length === 0 && <p>등록된 템플릿이 없습니다.</p>}
-        <ul className="wl-rows">
-          {m.templates.map((item) => (
-            <li key={item.id}>
-              <a href={`/admin/schedules/${item.id}`}>
-                {item.code} · {item.name}
-              </a>
-            </li>
-          ))}
-        </ul>
+        <div className="t-sheet-compact" tabIndex={0} role="region" aria-label="등록된 템플릿 표">
+          <table aria-label="등록된 템플릿">
+            <thead><tr><th scope="col">코드</th><th scope="col">템플릿명</th></tr></thead>
+            <tbody>{m.templates.map(item => <tr key={item.id}>
+              <td>{item.code}</td><td><a href={`/admin/schedules/${item.id}`}>{item.name}</a></td>
+            </tr>)}</tbody>
+          </table>
+        </div>
       </section>
       <section className="wl-section">
         <h2>새 템플릿</h2>
@@ -986,10 +984,14 @@ function ScheduleDetailPage({ model: m }: { model: ScheduleDetailModel }) {
               scope="all"
               columns={[
                 { colId: 'weekday', headerName: '요일', valueGetter: ({ data }) => data && weekdays[data.weekday - 1], minWidth: 100, pinned: 'left', comparator: (_a, _b, a, b) => (a.data?.weekday ?? 0) - (b.data?.weekday ?? 0) },
-                { colId: 'workday', headerName: '구분', valueGetter: ({ data }) => data?.workday ? '근로일' : '비근로일', minWidth: 130 },
+                { colId: 'workday', headerName: '구분', valueGetter: ({ data }) => data?.workday ? '근로일' : '휴일', minWidth: 130 },
                 { colId: 'startTime', headerName: '시작', valueGetter: ({ data }) => data?.workday ? fmtTime(data.startTime) : '해당 없음', minWidth: 130 },
                 { colId: 'endTime', headerName: '종료', valueGetter: ({ data }) => data?.workday ? fmtTime(data.endTime) : '해당 없음', minWidth: 130 },
-                { colId: 'breaks', headerName: '예정 휴게', valueGetter: ({ data }) => data?.breaks.map((pause) => `${fmtTime(pause.startTime)}–${fmtTime(pause.endTime)}`).join(' '), minWidth: 220 },
+                ...Array.from({ length: Math.max(0, ...(m.versionDays[version.id] ?? []).map(day => day.breaks.length)) }, (_, i) =>
+                  (['startTime', 'endTime'] as const).map(key =>
+                    sheetColumn<ScheduleDetailModel['versionDays'][string][number]>({
+                      colId: `break-${i}-${key}`, headerName: `휴게 ${i + 1} ${key === 'startTime' ? '시작' : '종료'}`, minWidth: 125,
+                    }, day => day.breaks[i] ? fmtTime(day.breaks[i][key]) : '—'))).flat(),
               ]}
             />
           </article>
@@ -1071,7 +1073,7 @@ function ScheduleAssignmentPage({ model: m }: { model: ScheduleAssignmentModel }
               name="validFrom"
               type="date"
               min={m.today}
-              value={m.form.validFrom}
+              value={m.form.validFrom ?? m.today}
               required
             />
             <Reason id="schedule-assignment-reason" form={m.form} label="배정 사유" />
@@ -1096,24 +1098,29 @@ function NetworksPage({ model: m }: { model: NetworksModel }) {
       <section className="wl-section">
         <h2>허용망 이력</h2>
         {m.networks.length === 0 && <p>등록된 허용망이 없습니다.</p>}
-        <ul className="wl-rows">
-          {m.networks.map((network) => (
-            <li key={network.id}>
-              <div className="wl-rows-main">
-                <h3>{network.label} · {network.network}</h3>
-                <p>시작 {fmtDateTime(network.validFrom)} · {network.validTo ? `종료 ${fmtDateTime(network.validTo)}` : '현재 유효'}</p>
-              </div>
-              {!network.validTo && (
-                <Form action={`/admin/networks/${network.id}/close`} method="post" className="wl-form wl-inline-form">
+        <div className="t-sheet-compact" role="region" aria-label="허용망 이력 표" tabIndex={0}>
+          <table aria-label="허용망 이력">
+            <thead><tr>
+              <th scope="col">명칭</th><th scope="col">허용 IP</th>
+              <th scope="col">시작 시각 (서울)</th><th scope="col">종료 시각 (서울)</th>
+              <th scope="col">종료 사유</th><th scope="col">관리</th>
+            </tr></thead>
+            <tbody>{m.networks.map(network => {
+              const closeId = `close-${network.id}`;
+              return <tr key={network.id}>
+                <th scope="row">{network.label}</th><td>{network.network}</td>
+                <td>{fmtDateTime(network.validFrom)}</td>
+                <td>{network.validTo ? fmtDateTime(network.validTo) : '사용 중'}</td>
+                <td>{!network.validTo ? <Form id={closeId} action={`/admin/networks/${network.id}/close`} method="post">
                   <Hidden name="commandId" value={m.pageCommand} />
                   <Hidden name="expectedVersion" value={network.version} />
-                  <Field id={`close-${network.id}`} label="종료 사유" name="reason" maxLength={500} required />
-                  <button type="submit" className="t-btn">허용 종료</button>
-                </Form>
-              )}
-            </li>
-          ))}
-        </ul>
+                  <input className="t-input" aria-label={`${network.label} 종료 사유`} name="reason" maxLength={500} required />
+                </Form> : '—'}</td>
+                <td>{!network.validTo && <button form={closeId} type="submit" className="t-btn">허용 종료</button>}</td>
+              </tr>;
+            })}</tbody>
+          </table>
+        </div>
       </section>
       <section className="wl-section">
         <h2>허용망 추가</h2>

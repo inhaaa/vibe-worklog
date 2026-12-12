@@ -1,0 +1,142 @@
+/* 조직관리: 왼쪽 조직도 시트, 오른쪽 선택 조직 상세 */
+.wl-org-layout { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(340px, 1fr); gap: 16px; align-items: start; }
+.wl-org-sheet { min-width: 0; }
+.wl-org-inactive { display: inline-flex; align-items: center; gap: 6px; font-weight: 500 !important; }
+.wl-org-inactive input { width: 15px; height: 15px; margin: 0; }
+
+/* 계층 칸: 깊이마다 한 칸(--org-step), 세로선은 행 높이 전체를 이어 그리고 펼침 버튼 중심에 맞춘다. */
+.wl-org-workspace { --org-step: 16px; }
+.w-sheet-grid .ag-cell.wl-org-tree-col { align-items: stretch; padding-left: 6px; }
+.w-sheet-grid .wl-org-tree-col :is(.ag-cell-wrapper, .ag-cell-value, .w-sheet-content) { display: flex; flex: 1 1 auto; align-items: stretch; min-width: 0; height: 100%; overflow: hidden; }
+.wl-org-tree-cell { display: flex; align-items: center; align-self: stretch; min-width: 0; width: 100%; }
+.wl-org-guide, .wl-org-branch { position: relative; flex: 0 0 var(--org-step); align-self: stretch; }
+.wl-org-guide[data-open="true"]::before,
+.wl-org-branch::before { content: ""; position: absolute; left: calc(var(--org-step) / 2 - 1px); top: 0; bottom: 0; border-left: 1px solid var(--g400); }
+.wl-org-branch[data-last="true"]::before { bottom: 50%; }
+.wl-org-branch::after { content: ""; position: absolute; left: calc(var(--org-step) / 2 - 1px); right: 0; top: 50%; border-top: 1px solid var(--g400); }
+.wl-org-tree-cell :is(.wl-org-toggle, .wl-org-toggle-space) { flex: 0 0 var(--org-step); width: var(--org-step); height: var(--org-step); margin-right: 4px; }
+.wl-org-tree-cell .wl-org-toggle { display: inline-grid; min-width: 0; min-height: 0; box-shadow: none; place-items: center; padding: 0; border: 0; border-radius: 3px; background: none; color: var(--g600); cursor: pointer; }
+.wl-org-tree-cell .wl-org-toggle:hover { background: var(--g150); color: var(--g900); }
+.wl-org-tree-cell .wl-org-toggle:focus-visible { outline: 2px solid var(--info); outline-offset: 0; }
+.wl-org-tree-cell .wl-org-toggle svg { width: 9px; height: 9px; fill: currentColor; }
+.wl-org-tree-cell[data-depth="0"] .wl-org-name { font-weight: 700; }
+.wl-org-tree-cell[data-depth="1"] .wl-org-name { font-weight: 600; }
+.wl-org-name { flex: 1 1 auto; align-self: center; }
+.wl-org-name[data-active-row] { color: var(--link); }
+
+/* 조직도관리: 왼쪽 이력, 오른쪽 시트(상세는 시트 아래) */
+.wl-org-chart-layout { display: grid; grid-template-columns: minmax(280px, 340px) minmax(0, 1fr); gap: 16px; align-items: start; }
+.wl-org-layout.wl-org-stack { grid-template-columns: minmax(0, 1fr); }
+.wl-org-layout.wl-org-stack .wl-org-detail { position: static; }
+/* 조직관리 메뉴의 공통 도구 높이. 작은 화면과 터치에서는 누르기 쉬운 크기를 유지한다. */
+:is(.wl-org-workspace, .wl-job-management, .wl-legal-management) {
+  --org-control-height: 30px;
+}
+:is(.wl-org-workspace, .wl-job-management, .wl-legal-management) .wl-section-head {
+  min-height: var(--org-control-height);
+  gap: 6px 12px;
+  margin-bottom: 8px;
+}
+:is(.wl-org-workspace, .wl-job-management) .wl-querybar {
+  gap: 8px 12px;
+  margin-bottom: 12px;
+  padding: 8px 10px;
+}
+:is(.wl-org-workspace, .wl-job-management, .wl-legal-management) .t-btn:not([class*=" t-"]) {
+  min-height: var(--org-control-height);
+  padding-inline: 9px;
+  font-size: 12.5px;
+}
+:is(.wl-org-workspace, .wl-job-management) :is(.wl-querybar, .wl-section-actions) input[type="search"] {
+  min-height: var(--org-control-height);
+}
+:is(.wl-org-workspace, .wl-job-management) .w-sheet-footer { margin-top: 8px; }
+
+.wl-org-version-list {
+  max-block-size: min(420px, 54vh);
+  overflow: auto;
+}
+.wl-org-version-list:focus-visible { outline: 2px solid var(--brand); outline-offset: 1px; }
+#tna-app .t-app-shell .wl-org-version-table {
+  width: 100%;
+  margin: 0;
+  border-collapse: separate;
+  border-spacing: 0;
+  border-top: 1px solid var(--g800);
+}
+#tna-app .t-app-shell :is(.wl-org-version-table, .wl-org-members) :is(th, td) {
+  height: var(--org-control-height);
+  padding: 3px 8px;
+  font-size: 12.5px;
+  line-height: 1.35;
+}
+#tna-app .t-app-shell .wl-org-version-table th {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  font-weight: 600;
+}
+#tna-app .t-app-shell .wl-org-version-table td:first-child { padding-block: 0; }
+.wl-org-version-table td:first-child a {
+  display: flex;
+  align-items: center;
+  min-height: calc(var(--org-control-height) - 1px);
+  padding-block: 2px;
+  overflow-wrap: anywhere;
+}
+.wl-org-version-table :is(th, td):nth-child(2),
+.wl-org-version-table :is(th, td):nth-child(3) { white-space: nowrap; }
+.wl-org-version-table tr[aria-current] td { background: var(--brand-tint); font-weight: 600; }
+#tna-app .wl-org-version-table .t-tag { min-height: 18px; padding: 0 5px; font-size: 11.5px; }
+.wl-org-workspace .wl-org-version-create svg { width: 14px; height: 14px; }
+.wl-org-apply-error { display: block; margin-top: 4px; color: var(--danger); font-size: 12px; }
+.wl-org-version-form { margin-top: 8px; }
+.wl-org-version-form > summary {
+  display: list-item;
+  align-content: center;
+  min-height: var(--org-control-height);
+  cursor: pointer;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.wl-legal-editor { margin-top: 16px; }
+.wl-legal-editor .wl-form-table { margin-bottom: 0; }
+.wl-legal-history .wl-legal-history-reason {
+  min-width: 160px;
+  max-width: 360px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.wl-job-management .w-sheet-grid .ag-row:not(.w-sheet-row-inactive) .wl-job-code :is(.w-sheet-value, .w-sheet-editor) {
+  color: var(--g900);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 선택 조직 상세 */
+.wl-org-detail { position: sticky; top: 12px; min-width: 0; }
+.wl-org-path { color: var(--g700); word-break: keep-all; }
+.wl-org-detail .t-select { width: 100%; max-width: 100%; }
+.wl-org-tabs { display: flex; gap: 0; margin: 16px 0 0; border-bottom: 1px solid var(--g300); }
+.wl-org-tabs button { min-height: 34px; padding: 0 14px; border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; background: none; color: var(--g600); font: 600 13px/1 var(--font-ui); cursor: pointer; }
+.wl-org-tabs button[aria-selected="true"] { border-bottom-color: var(--g900); color: var(--g900); }
+.wl-org-tabs button:focus-visible { outline: 2px solid var(--info); outline-offset: -2px; }
+.wl-org-tabpanel { padding-top: 12px; }
+.wl-org-tabpanel .wl-head-chart { margin: 0; padding: 0; border: 0; }
+.wl-org-members { width: 100%; }
+
+@media (max-width: 1100px) {
+  .wl-org-layout, .wl-org-chart-layout { grid-template-columns: minmax(0, 1fr); }
+  .wl-org-detail { position: static; }
+}
+@media (max-width: 599px) {
+  .wl-org-workspace { --org-step: 24px; }
+}
+
+@media (max-width: 599px), (pointer: coarse) {
+  :is(.wl-org-workspace, .wl-job-management, .wl-legal-management) { --org-control-height: 44px; }
+  .wl-org-tabs button { min-height: 44px; }
+  .wl-org-version-table td:first-child a { min-height: var(--org-control-height); }
+}

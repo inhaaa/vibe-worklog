@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
 import type { PageEnvelope } from './types';
+import type { LeaveOperations } from './pages/LeaveOperationsPage';
 
 const csrf = { token: 'csrf', parameterName: '_csrf', headerName: 'X-CSRF-TOKEN' };
 const scope = {
@@ -10,8 +11,8 @@ const scope = {
   workspaceEmployee: { employeeName: '합성 담당자', companyName: '합성 회사' },
 };
 const filters = new URLSearchParams({
-  scope: 'LEAVE', status: 'APPROVED', leaveTypeCode: 'LEAVE_DAY', requestKind: 'CANCEL_LEAVE',
-  from: '2026-11-01', to: '2026-11-30', organizationId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', q: '김 직원', page: '2',
+  scope: 'LEAVE', status: 'APPROVED', page: '2', from: '2026-11-01', to: '2026-11-30',
+  leaveTypeCode: 'LEAVE_DAY', requestKind: 'CANCEL_LEAVE', organizationId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', q: '김 직원',
 });
 const listPath = '/admin/requests?' + filters;
 const detailPath = '/requests/cancel-1?' + new URLSearchParams({ returnTo: listPath });
@@ -23,11 +24,43 @@ const cancellation = {
   submittedAt: '2026-11-01T23:30:00Z',
 };
 
-const listing = (fresh = false): PageEnvelope => ({
-  page: 'request/list', csrf, data: { ...scope, title: '휴가 신청 현황', requestScope: 'LEAVE',
-    requests: [{ ...cancellation, targetEmployeeName: fresh ? '최신 처리 사원' : cancellation.targetEmployeeName }],
-  },
-});
+function listing(fresh = false): PageEnvelope {
+  const leaveOperations: LeaveOperations = {
+    status: 'APPROVED', page: 2, hasNext: false, asOf: '2026-11-30', error: null,
+    from: filters.get('from'), to: filters.get('to'), q: filters.get('q')!,
+    requestKind: 'CANCEL_LEAVE', leaveTypeCode: filters.get('leaveTypeCode'),
+    leaveTypes: [{ code: 'LEAVE_DAY', name: '연차' }],
+    organizationId: filters.get('organizationId'),
+    organizations: [{ id: filters.get('organizationId')!, code: 'ORG', name: '합성 조직' }],
+    counts: { PENDING: 0, APPROVED: 101, REJECTED: 0, ALL: 101 },
+    rows: [{
+      id: cancellation.id, employeeNo: 'E101', organizationName: '합성 조직',
+      employeeName: fresh ? '최신 처리 사원' : cancellation.targetEmployeeName,
+      leaveTypeName: '연차', requestKind: 'CANCEL_LEAVE', from: cancellation.fromDate, to: cancellation.toDate,
+      status: 'APPROVED', effectStatus: cancellation.effectStatus, quantityDays: 1,
+      approverName: cancellation.approverName, decidedByName: '합성 처리자',
+      submittedAt: cancellation.submittedAt, decidedAt: '2026-11-02T01:00:00Z',
+      originalRequestId: cancellation.originalRequestId,
+    }],
+  };
+  return { page: 'request/list', csrf, data: { ...scope, leaveOperations } };
+}
+
+async function openCancellation() {
+  const link = await screen.findByRole('link', { name: '신청 상세' });
+  expect(link.getAttribute('href')).toBe(detailPath);
+  fireEvent.click(link);
+}
+
+async function expectRefreshedList() {
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  await waitFor(() => {
+    const list = screen.getByRole('grid', { name: '휴가 신청 목록' });
+    const employee = list.querySelector(`[row-id="${cancellation.id}"] [col-id="employeeName"]`);
+    expect(employee?.textContent).toBe('최신 처리 사원');
+    expect(within(list).queryByText(cancellation.targetEmployeeName)).toBeNull();
+  });
+}
 
 function detail(returnTo: string | null = listPath, original = false): PageEnvelope {
   return { page: 'request/detail', csrf, data: { ...scope, admin: true, leaveReturnTo: returnTo,
@@ -58,7 +91,7 @@ describe('담당자 휴가 목록 복귀', () => {
       .mockResolvedValueOnce(response(listing(true), listPath));
     vi.stubGlobal('fetch', fetcher);
     render(<App initial={listing()} />);
-    fireEvent.click(await screen.findByRole('link', { name: '연차 취소' }));
+    await openCancellation();
 
     const dialog = within(await screen.findByRole('dialog'));
     expect(dialog.getByRole('link', { name: '휴가 신청 목록으로' }).getAttribute('href')).toBe(listPath);
@@ -68,9 +101,8 @@ describe('담당자 휴가 목록 복귀', () => {
     await waitFor(() => expect(location.pathname).toBe('/requests/original-1'));
 
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('link', { name: '휴가 신청 목록으로' }));
-    await screen.findByText('최신 처리 사원');
+    await expectRefreshedList();
     expect(fetcher.mock.calls.at(-1)?.[0]).toBe(new URL(listPath, location.origin).href);
-    expect(screen.queryByRole('dialog')).toBeNull();
   });
 
   it.each(['브라우저 뒤로', '모달 닫기'])('%s도 기존 목록을 같은 조건으로 재조회한다', async action => {
@@ -80,12 +112,12 @@ describe('담당자 휴가 목록 복귀', () => {
       .mockResolvedValueOnce(response(listing(true), listPath));
     vi.stubGlobal('fetch', fetcher);
     render(<App initial={listing()} />);
-    fireEvent.click(await screen.findByRole('link', { name: '연차 취소' }));
+    await openCancellation();
     await screen.findByRole('dialog');
 
     if (action === '브라우저 뒤로') act(() => history.back());
     else fireEvent.click(within(screen.getByRole('dialog')).getAllByRole('button', { name: '닫기' })[0]);
-    await screen.findByText('최신 처리 사원');
+    await expectRefreshedList();
     expect(fetcher.mock.calls.at(-1)?.[0]).toBe(new URL(listPath, location.origin).href);
     expect(location.pathname + location.search).toBe(listPath);
   });

@@ -1,0 +1,162 @@
+.t-onboarding-workspace {
+  display: grid;
+  grid-template-columns: minmax(15rem, 1fr) minmax(0, 2.65fr);
+  align-items: start;
+  gap: 16px;
+}
+
+.t-onboarding-workspace.t-hiring-workspace {
+  grid-template-columns: minmax(22rem, 1fr) minmax(0, 2.35fr);
+}
+
+.t-onboarding-roster,
+.t-onboarding-editor {
+  min-width: 0;
+  border: 1px solid var(--g150);
+  border-radius: var(--t-radius);
+}
+
+.t-onboarding-roster-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 12px 14px;
+}
+
+.t-onboarding-roster-heading h2 { margin: 0; }
+.t-onboarding-workspace .t-onboarding-roster-heading { padding: 8px 12px; }
+
+.wl-querybar.t-onboarding-filters {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr)) auto;
+  align-items: end;
+}
+
+.wl-querybar.t-onboarding-filters.t-employee-appointment-filters {
+  grid-template-columns: repeat(2, minmax(0, 1fr)) auto;
+}
+
+.wl-querybar.t-onboarding-filters > div:not(.wl-querybar-actions) { display: grid; gap: 4px; min-width: 0; }
+.t-onboarding-filters label { color: var(--g700); font-size: 13px; }
+.wl-querybar.t-onboarding-filters :is(.t-input, .t-select) { width: 100%; min-width: 0; }
+
+.t-onboarding-editor-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 6px; margin-block-end: 12px; }
+.t-onboarding-list-column { display: grid; gap: 16px; min-inline-size: 0; }
+
+.t-hiring-batch { display: flex; flex: 1 0 100%; flex-wrap: wrap; align-items: center; gap: 6px; }
+.t-hiring-batch > [role="status"] { color: var(--g700); font-size: 13px; }
+
+.t-appointment-form-fields { border: 0; margin: 0; padding: 0; min-inline-size: 0; }
+
+.t-onboarding-sheet.t-sheet-compact {
+  max-block-size: min(560px, 58vh);
+  overflow: auto;
+}
+
+.t-onboarding-workspace .t-onboarding-sheet { max-block-size: min(420px, 50vh); }
+.t-onboarding-workspace .t-onboarding-sheet > table { min-inline-size: 100%; }
+.t-onboarding-workspace .t-onboarding-sheet > table :is(th, td) {
+  padding-inline: 6px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.t-onboarding-workspace .t-onboarding-sheet > table .t-onboarding-key-cell { white-space: nowrap; }
+.t-onboarding-sheet > table { border-block-start: 0; }
+.t-onboarding-sheet > table thead th { position: sticky; inset-block-start: 0; z-index: 1; }
+.t-onboarding-sheet > table tbody td:first-child { white-space: normal; overflow-wrap: anywhere; }
+.t-onboarding-sheet > table .t-onboarding-action-row { cursor: pointer; }
+.t-onboarding-sheet > table .t-onboarding-action-row:not([data-selected]):is(:hover, :focus-within) td { background: var(--g50); }
+.t-onboarding-sheet > table tr[data-selected="true"] td { background: var(--brand-tint); }
+.t-onboarding-sheet > table tr[data-checked="true"] td { background: var(--brand-tint); }
+.t-onboarding-sheet a[aria-current="page"] { color: var(--link); font-weight: 700; }
+.t-onboarding-sheet a { display: flex; align-items: center; min-block-size: 28px; }
+
+.t-onboarding-workspace .t-hiring-roster-sheet > table { min-inline-size: max(100%, 22rem); }
+.t-onboarding-workspace .t-hiring-roster-sheet > table :is(.t-hiring-select, .t-hiring-row-number) {
+  inline-size: 36px;
+  text-align: center;
+}
+.t-onboarding-workspace .t-hiring-roster-sheet > table .t-hiring-select { padding: 0; }
+.t-hiring-select label { display: grid; place-items: center; min-block-size: 32px; margin: 0; }
+.t-hiring-select label:has(input:enabled) { cursor: pointer; }
+.t-hiring-select input { inline-size: 16px; block-size: 16px; margin: 0; accent-color: var(--brand); }
+
+.t-onboarding-roster .pagination { margin: 0; padding: 10px 14px; }
+.t-onboarding-empty { margin: 0; padding: 14px; color: var(--g700); }
+.t-onboarding-editor { container: onboarding-editor / inline-size; padding: 12px; scroll-margin-block-start: 16px; }
+.t-onboarding-editor > .wl-section { margin-block: 0; }
+.t-onboarding-editor > .wl-section + :is(.wl-section, .t-btn) { margin-block-start: 16px; }
+.t-onboarding-editor > .t-onboarding-empty { padding: 6px 0; }
+
+.t-onboarding-compact-form .wl-form-table { margin-block-end: 10px; }
+.t-onboarding-compact-form .wl-form-row { grid-template-columns: minmax(5rem, 34%) minmax(0, 1fr); }
+.t-onboarding-compact-form :is(.wl-form-label, .wl-form-value) { padding: 4px 8px; }
+.t-onboarding-compact-form .wl-form-value { gap: 4px; }
+.t-onboarding-compact-form .wl-form-value > :is(.t-input, .t-select) { flex: 1 1 100%; width: 100%; }
+.t-onboarding-compact-form .wl-form-value > p { overflow-wrap: anywhere; }
+
+@container onboarding-editor (max-width: 36rem) {
+  .t-onboarding-compact-form .wl-form-table[data-columns="2"] { display: block; border-block-end: 0; }
+  .t-onboarding-compact-form .wl-form-table[data-columns="2"] > .wl-form-row {
+    border: 0;
+    border-block-end: 1px solid var(--g200);
+  }
+}
+
+.t-onboarding-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr));
+  gap: 8px 16px;
+  margin-block: 10px 0;
+}
+
+.t-onboarding-facts dt { color: var(--g700); font-size: 13px; }
+.t-onboarding-facts dd { margin: 2px 0 0; overflow-wrap: anywhere; }
+
+.t-onboarding-summary {
+  padding: 10px 12px;
+  border: 1px solid var(--g150);
+  border-radius: var(--t-radius);
+  background: var(--g50);
+}
+.t-onboarding-summary h2 { margin: 0; }
+.t-onboarding-summary[data-state="PLANNED"] { background: var(--brand-tint); }
+.t-onboarding-summary[data-state="CONFIRMED"] { background: color-mix(in srgb, var(--ok) 8%, var(--g0)); }
+.t-onboarding-summary .t-onboarding-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1px;
+  margin-block-start: 8px;
+  border: 1px solid var(--g200);
+  border-radius: var(--radius-input);
+  background: var(--g200);
+  overflow: hidden;
+}
+.t-onboarding-summary .t-onboarding-facts > div {
+  flex: 1 1 7.5rem;
+  min-inline-size: 0;
+  padding: 6px 10px;
+  background: var(--g0);
+}
+.t-onboarding-summary .t-onboarding-facts dd { font-weight: 600; }
+
+@media (max-width: 980px) {
+  .t-onboarding-workspace,
+  .t-onboarding-workspace.t-hiring-workspace { grid-template-columns: minmax(0, 1fr); }
+  .wl-querybar.t-onboarding-filters,
+  .wl-querybar.t-onboarding-filters.t-employee-appointment-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .t-onboarding-filters .wl-querybar-actions { grid-column: 1 / -1; justify-self: end; }
+}
+
+@media (max-width: 600px), (pointer: coarse) {
+  .t-onboarding-sheet a { min-block-size: 44px; }
+  .t-onboarding-workspace .t-hiring-roster-sheet > table .t-hiring-select { inline-size: 44px; }
+  .t-hiring-select label { min-block-size: 44px; }
+}
+
+@media (max-width: 600px) {
+  .t-onboarding-compact-form .wl-form-row { grid-template-columns: minmax(0, 1fr); }
+}

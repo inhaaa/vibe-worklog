@@ -57,16 +57,17 @@ public final class WorkspaceData {
         public String scheduleText() {
             var schedule = snapshot.schedule();
             if (schedule == null) return "근무 일정 미배정";
-            if (!schedule.workday()) return "소정 비근로일";
+            if (!schedule.workday() || "HOLIDAY".equals(snapshot.dayKind())
+                    || "NON_WORKDAY".equals(snapshot.dayKind())) return "휴일";
             var format = DateTimeFormatter.ofPattern("HH:mm");
             return schedule.startTime() == null || schedule.endTime() == null ? "근무 시각 미확인"
                     : (schedule.selective() ? "선택 가능 " : "") + format.format(schedule.startTime()) + " ~ " + format.format(schedule.endTime());
         }
         public String calendarText() {
             return switch (snapshot.dayKind()) {
-                case "WORKDAY" -> "확인된 근로일";
-                case "NON_WORKDAY" -> "확인된 비근로일";
-                case "HOLIDAY" -> "확인된 휴일";
+                case "WORKDAY" -> snapshot.schedule() != null && !snapshot.schedule().workday()
+                        ? "근무 일정 기준" : "확인된 근로일";
+                case "NON_WORKDAY", "HOLIDAY" -> "확인된 휴일";
                 default -> "캘린더 미확인";
             };
         }

@@ -11,8 +11,8 @@ export const employmentStatusName = (status: string) => ({ WORKING: '재직', ON
 
 const stateTones: Record<string, string> = { WORKING: 'green', ON_LEAVE: 'amber', SUSPENDED: 'amber', PRE_JOINING: 'blue' };
 
-export function EmployeeHeader({ employee, variant = 'card', lookup }: {
-  employee: EmployeeHeaderData | EmployeeSummary; variant?: 'card' | 'line'; lookup?: ReactNode;
+export function EmployeeHeader({ employee, variant = 'card', nameControl, hideCompany = false }: {
+  employee: EmployeeHeaderData | EmployeeSummary; variant?: 'card' | 'line'; nameControl?: ReactNode; hideCompany?: boolean;
 }) {
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
   const summaryHeading = useId();
@@ -45,7 +45,6 @@ export function EmployeeHeader({ employee, variant = 'card', lookup }: {
   </section>;
 
   return <section className="t-employee-header" aria-label="사원 인사정보" data-compact={!details}>
-    {lookup}
     <div className="t-employee-identity-card">
       <div className="t-employee-portrait">
         {photo ? <img src={photo} alt={`${employee.employeeName} 사원사진`} onError={() => setFailedUrl(photo)} />
@@ -53,10 +52,10 @@ export function EmployeeHeader({ employee, variant = 'card', lookup }: {
       </div>
       <div className="t-employee-identity">
         <div className="t-employee-name-row">
-          <h2>{employee.employeeName}</h2>
+          {nameControl ?? <h2>{employee.employeeName}</h2>}
           {details && <span className={`t-employment-state t-state-${details.employmentStatus.toLowerCase()}`}>{employmentStatusName(details.employmentStatus)}</span>}
         </div>
-        <p className="t-employee-company">{employee.companyName}</p>
+        {!hideCompany && <p className="t-employee-company">{employee.companyName}</p>}
         {details && <p className="t-employee-meta">
           <span className="t-employee-organization"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false"><path d="M4 21V5h10v16 M14 11h6v10 M8 9h2 M8 13h2 M8 17h2 M3 21h18" /></svg>{details.organizationName ?? '소속 미배정'}</span>
           <span className="t-employee-number">사번 {details.employeeNo}</span>

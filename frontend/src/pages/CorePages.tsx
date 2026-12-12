@@ -245,7 +245,8 @@ function Today({ data, reload }: PageProps) {
                   { colId: 'kind', headerName: '신청 종류', valueGetter: ({ data }) => data?.kindLabel, minWidth: 160, pinned: 'left' },
                   (item) => <a href={`/requests/${item.request.id}`}>{item.kindLabel}</a>,
                 ),
-                { colId: 'period', headerName: '대상 날짜', valueGetter: ({ data }) => data && `${fmtDate(data.request.fromDate)} ~ ${fmtDate(data.request.toDate)}`, minWidth: 260 },
+                { colId: 'fromDate', headerName: '시작일', valueGetter: ({ data }) => data && fmtDate(data.request.fromDate), minWidth: 126 },
+                { colId: 'toDate', headerName: '종료일', valueGetter: ({ data }) => data && fmtDate(data.request.toDate), minWidth: 126 },
                 sheetColumn<RequestItem>(
                   { colId: 'status', headerName: '상태', valueGetter: ({ data }) => data?.statusLabel, minWidth: 130 },
                   (item) => <span className={`t-tag ${item.tone}`}>{item.statusLabel}</span>,

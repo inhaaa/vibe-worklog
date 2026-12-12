@@ -78,6 +78,19 @@ class PublicDemoSecurityIT extends LocalDemoWebIT {
     }
 
     @Test
+    void sharedAdministratorCanReadDailyWorkButCannotChangeMonthlyAttendanceOrAppointments() throws Exception {
+        var session = publicLogin("198.51.100.237");
+        publicMvc.perform(get("/admin/attendance/daily").session(session))
+                .andExpect(status().isOk()).andExpect(ReactPageAssertions.dataPresent("/dailyWorkManagement/rows"));
+        for (String path : List.of("/admin/attendance/monthly", "/admin/attendance/monthly/preview",
+                "/admin/employees/appointments/new", "/admin/employees/appointments/new/cancel", "/admin/employees/appointment-types")) {
+            publicMvc.perform(post(path).session(session).with(csrf())
+                            .contentType("application/json").accept("application/json").content("{}"))
+                    .andExpect(status().isForbidden());
+        }
+    }
+
+    @Test
     void everySharedEmployeeRejectsTheNewPersonalDetailAndEntryHttpPaths() throws Exception {
         var session = publicLogin("198.51.100.242");
         var before = demoState();

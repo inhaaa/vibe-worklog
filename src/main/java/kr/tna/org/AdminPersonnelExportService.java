@@ -72,7 +72,7 @@ final class AdminPersonnelExportService {
         rows.addAll(switch (tab) {
             case BASIC -> List.of(basic(employee, header, details.stored(tenantId, employeeId),
                     employees.requireEmployee(tenantId, employeeId).active()));
-            case APPOINTMENTS -> details.appointments(tenantId, employeeId).stream()
+            case APPOINTMENTS -> details.appointments(tenantId, employeeId, commands.today(), false).stream()
                     .map(appointment -> row(employee, appointment.initial() ? "입사" : "소속 배정",
                             appointment.organizationName(), appointment.validFrom(), appointment.validTo())).toList();
             case FAMILY, EDUCATION, QUALIFICATION, LANGUAGE -> details.entries(tenantId, employeeId).stream()
@@ -98,8 +98,10 @@ final class AdminPersonnelExportService {
         String normalizedDetail = structured ? detail.substring(prefix.length()) : detail;
         if (tab == PersonnelTab.FAMILY) {
             var count = FAMILY_COUNT.matcher(normalizedDetail);
-            boolean known = FAMILY_RELATIONSHIPS.contains(entry.title()) && count.matches();
-            return row(employee, known ? entry.title() : "", known ? count.group(1) : "", entry.effectiveFrom(), entry.effectiveTo());
+            boolean namedFamily = entry.familyName() != null;
+            boolean known = FAMILY_RELATIONSHIPS.contains(entry.title()) && (namedFamily || count.matches());
+            String size = known ? namedFamily ? "1" : count.group(1) : "";
+            return row(employee, known ? entry.title() : "", size, entry.effectiveFrom(), entry.effectiveTo());
         }
         return row(employee, entry.title(), structured ? normalizedDetail : "", entry.effectiveFrom(), entry.effectiveTo());
     }

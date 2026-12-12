@@ -56,6 +56,54 @@ beforeEach(() => {
   Object.defineProperty(HTMLDialogElement.prototype, 'close', { configurable:true, value:function(this:HTMLDialogElement) { this.open = false; } });
 });
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+
+it('월말 시트의 근태 집계와 계산 근거 아이콘은 같은 사원·근무일을 모달로 열고 초점을 복원한다', async () => {
+  const workDate = '2026-11-04';
+  const month = '2026-11';
+  const returnTo = '/company/attendance?view=month-end&month=2026-11&q=&reason=ALL&page=0';
+  const row = { employeeId:'employee-1', employeeNo:'101', employeeName:'합성 직원', workDate,
+    organizationName:'합성 조직', reasons:['UNCONFIRMED'], resultId:'result-1', pendingRequestId:null };
+  const day = { ...row, id:'result-1', current:true, result:{ actualWorkMillis:28_800_000, reasons:[], status:'CONFIRMED' } };
+  const initial: PageEnvelope = { page:'company/attendance', csrf, data:{ ...shared, canViewCheckout:true,
+    monthEndReview:{ month, latestMonth:month, organizationId:null, options:[], q:'', reason:'ALL', page:0,
+      hasPrevious:false, hasNext:false, rows:[row], error:null } } };
+  history.replaceState(null, '', returnTo);
+  render(<App initial={initial} />);
+  const scope = within(screen.getByRole('row', { name:/2026-11-04.*101/ }));
+  const aggregate = scope.getByRole<HTMLAnchorElement>('link', { name:'근태 집계' });
+  const basis = scope.getByRole<HTMLAnchorElement>('link', { name:'계산 근거' });
+  const fetcher = vi.fn<typeof fetch>(async resource => {
+    const path = new URL(String(resource), location.origin).pathname;
+    if (path === '/admin/attendance') return response({ page:'worktime/month', csrf, data:{ ...shared, admin:true,
+      employeeId:row.employeeId, employees:[], overview:{ month, days:[day], weeks:[],
+        summary:{ result:{ confirmedWorkMillis:28_800_000 }, pendingDays:0 } },
+      checkoutReturnTo:returnTo, checkoutWorkDate:workDate } }, aggregate.href);
+    if (path === '/admin/attendance/month-close/selective-settlements') return Response.json({ month, employeeId:row.employeeId, periods:[] });
+    if (path === '/worktime/results/result-1') return response({ page:'worktime/result', csrf, data:{ ...shared, month, admin:true, times:{},
+      detail:{ day, leaveEffects:[], pendingCorrections:[], latestVersion:true } } }, basis.href);
+    throw new Error('예상하지 못한 조회 ' + path);
+  });
+  vi.stubGlobal('fetch', fetcher);
+
+  aggregate.focus(); fireEvent.click(aggregate);
+  const report = await screen.findByRole('dialog', { name:'근태 집계' });
+  expect(within(report).getByRole('heading', { name:workDate + ' 근무일' })).toBeTruthy();
+  expect(new URL(String(fetcher.mock.calls[0][0])).searchParams.get('employeeId')).toBe(row.employeeId);
+  fireEvent(report, new Event('cancel', { cancelable:true }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  expect(document.activeElement).toBe(aggregate);
+  await waitFor(() => expect(location.pathname + location.search).toBe(returnTo));
+
+  basis.focus(); fireEvent.click(basis);
+  const calculation = await screen.findByRole('dialog', { name:'계산 근거' });
+  const detail = within(calculation).getByRole('region', { name: '계산 근거 상세' });
+  for (const value of [row.employeeNo, row.employeeName, workDate, '유효한 계산 결과']) expect(detail.textContent).toContain(value);
+  expect(detail.textContent).not.toContain(row.resultId);
+  fireEvent.click(calculation.querySelector<HTMLButtonElement>('.t-modal-close')!);
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  expect(document.activeElement).toBe(basis);
+});
+
 async function open(fetcher: ReturnType<typeof vi.fn<typeof fetch>>) {
   vi.stubGlobal('fetch', fetcher);
   render(<App initial={envelope()} />);

@@ -36,13 +36,17 @@ interface Props {
   organization: { id: string; name: string; code: string; active: boolean };
   data: HeadChartData;
   command?: HeadCommand; preview?: HeadPreview; error?: string; conflict?: boolean; saved?: boolean;
+  /** 명령 뒤 돌아갈 화면. 'organizations'면 조직관리 화면으로 돌아온다. */
+  returnView?: string;
+  /** 다른 편집이 저장되지 않아 조직장 동작을 막을 때의 안내 */
+  blockedReason?: string;
 }
 
 const labels: Record<Operation, string> = {
   ASSIGN: '조직장 배정', REPLACE: '후임 변경', CHANGE_END: '종료일 변경', RESCHEDULE: '예약 수정', CANCEL: '예약 취소',
 };
 
-function lastDay(boundary?: string | null) {
+export function lastDay(boundary?: string | null) {
   if (!boundary) return null;
   const [year, month, day] = boundary.split('-').map(Number);
   const date = new Date(0);
@@ -79,7 +83,7 @@ function Preview({ preview }: { preview: HeadPreview }) {
   </section>;
 }
 
-export function OrganizationHeadChart({ chart, organization, data, command, preview, error, conflict, saved }: Props) {
+export function OrganizationHeadChart({ chart, organization, data, command, preview, error, conflict, saved, returnView, blockedReason }: Props) {
   const [draft, setDraft] = useState(command);
   const [search, setSearch] = useState('');
   const [chosen, setChosen] = useState(command?.employeeId ?? '');
@@ -126,12 +130,12 @@ export function OrganizationHeadChart({ chart, organization, data, command, prev
     <h2 id="head-chart-heading">조직장 관리</h2>
     <p>{organization.code} · {organization.name}</p>
     {saved && !editing && <p className="notice" role="status">조직장 변경을 저장했습니다.</p>}
-    <div className="wl-head-actions">
+    {blockedReason ? <p className="hint">{blockedReason}</p> : <div className="wl-head-actions">
       {organization.active && <button className="t-btn" type="button" onClick={() => select('ASSIGN')}>{labels.ASSIGN}</button>}
       {current && organization.active && <button className="t-btn" type="button" onClick={() => select('REPLACE', current)}>{labels.REPLACE}</button>}
       {current && <button className="t-btn" type="button" onClick={() => select('CHANGE_END', current)}>{labels.CHANGE_END}</button>}
-    </div>
-    {draft && <div className="wl-head-editor">
+    </div>}
+    {draft && !blockedReason && <div className="wl-head-editor">
       <h3 ref={heading} tabIndex={-1}>{labels[draft.operation]}</h3>
       <Form key={editorVersion} action={`${chartPath}/commands`} className="wl-form" onChange={event => {
         if (event.target instanceof HTMLElement && event.target.getAttribute('name')) setDirty(true);
@@ -143,6 +147,7 @@ export function OrganizationHeadChart({ chart, organization, data, command, prev
         <input type="hidden" name="commandId" value={draft.commandId ?? data.form.commandId} />
         <input type="hidden" name="q" value={chart.q} />
         <input type="hidden" name="page" value={chart.page} />
+        {returnView && <input type="hidden" name="view" value={returnView} />}
         {(error && !dirty || conflict && !rebased) && <p id="head-command-error" role="alert" className="notice error" data-error-focus="true" tabIndex={-1}>{error}</p>}
         {conflict && !rebased && <p>최신 조직 버전 {data.form.expectedVersion} · 작성한 버전 {draft.expectedVersion}.
           이 화면의 최신 배정과 편집값을 확인한 뒤 미리보기를 다시 실행하세요.</p>}
@@ -190,7 +195,7 @@ export function OrganizationHeadChart({ chart, organization, data, command, prev
             {(upcoming || row.id === current?.id) && !row.eligible && <span>재지정 필요</span>}
             {(upcoming || row.id === current?.id) && !row.approverEligible && <span>현재 결재 자격 없음</span>}
             <span>배정 사유 {row.reason}</span>
-            {upcoming && <div className="wl-head-actions">
+            {upcoming && !blockedReason && <div className="wl-head-actions">
               {organization.active && <button type="button" className="t-btn" onClick={() => select('RESCHEDULE', row)}>예약 수정</button>}
               <button type="button" className="t-btn" onClick={() => select('CANCEL', row)}>예약 취소</button>
             </div>}

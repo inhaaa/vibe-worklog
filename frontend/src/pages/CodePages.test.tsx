@@ -16,6 +16,10 @@ const sheet = (original: typeof group | typeof code | typeof type) => ({ command
 function common(overrides: Record<string, unknown> = {}): PageEnvelope {
   return { page: 'org/common-codes', csrf, data: { ...principal, commonCodes: { q: '', page: 0, hasNext: false, groups: [group], groupId: group.id, codeQ: '', codePage: 0, codeHasNext: false, codes: [code], groupSheet: sheet(group), codeSheet: sheet(code), ...overrides } } };
 }
+const job = { id: 'j-1', code: '0007-DEV', name: '개발', sortOrder: 1, active: true, version: 4 };
+function jobs(overrides: Record<string, unknown> = {}): PageEnvelope {
+  return { page: 'org/jobs', csrf, data: { ...principal, jobs: { q: '', page: 0, hasNext: false, jobs: [job], sheet: { commandId: 'command-j-1', reason: '', rows: [{ ...job, clientRowId: 'row-j-1', expectedVersion: 4, operation: 'UPDATE' }], latestRows: [job], errors: [] }, ...overrides } } };
+}
 function attendance(overrides: Record<string, unknown> = {}): PageEnvelope {
   return { page: 'org/attendance-types', csrf, data: { ...principal, attendanceTypes: { today: '2026-10-28', q: '', page: 0, hasNext: false, types: [type], versions: [{ ...type, id: 'v-1', typeId: 't-1', reason: '기초 정책', createdAt: '2026-10-28T01:00:00Z' }], sheet: sheet(type), ...overrides } } };
 }
@@ -25,9 +29,26 @@ async function show(initial: PageEnvelope) {
     view.findByRole('grid', { name: sheet.getAttribute('aria-label')! }, { timeout: 5000 })));
   return view;
 }
+it('코드와 정책의 서로 다른 항목을 독립된 열로 조회한다', async () => {
+  const commonView = await show(common());
+  expect(commonView.queryByText('보호·상세')).toBeNull();
+  expect(commonView.getAllByText('관리 구분').length).toBeGreaterThan(0);
+  expect(commonView.getByRole('link', { name: '상세코드 보기' })).toBeTruthy();
+  commonView.unmount();
+  const view = await show(attendance());
+  const history = within(view.getByRole('grid', { name: '근태코드 버전 이력' }));
+  for (const name of ['코드', '이름', '적용 시작일', '적용 종료일', '단위', '유급 구분', '차감 규칙', '처리 방식', '변경 사유', '등록자', '등록 시각 (서울)']) {
+    expect(history.getByText(name)).toBeTruthy();
+  }
+  expect(view.queryByText('유형·신청 가능')).toBeNull();
+  expect(view.queryByText(/최신 등록 v/)).toBeNull();
+});
+
 async function editCell(view: ReturnType<typeof render>, label: string, value: string, finish = true) {
   const display = await view.findByLabelText(label);
-  if (!display.matches('input,select')) fireEvent.click(display.closest('.ag-cell')!, { detail: 1 });
+  // 행 추가 직후에는 시트가 새 행 편집을 스스로 열면서 표시 칸이 사라질 수 있다. 그때는 열린 편집기를 기다린다.
+  const cell = display.matches('input,select') ? null : display.closest('.ag-cell');
+  if (cell) fireEvent.click(cell, { detail: 1 });
   const input = await waitFor(() => {
     const editor = view.getByLabelText(label);
     expect(editor.matches('input,select')).toBe(true);
@@ -67,6 +88,37 @@ describe('공통코드·근태코드 React 관리', () => {
     fireEvent.click(view.getByLabelText('신규 신청 허용 2'));
     expect(payload(view)[0]).toMatchObject({systemKind:null,recognitionRule:'COMPANY_LEAVE',unit:'DAY_HALF',payKind:'PAID',deductionRule:'LEAVE_DAY',enabled:true});
   });
+  it('직무관리는 직무코드·직무명·순서·사용 열만 편집하고 그 필드만 저장한다', async () => {
+    history.replaceState(null, '', '/admin/jobs');
+    const view = await show(jobs({ hasNext: true }));
+    expect(view.getByRole('heading', { name: '직무관리' })).toBeTruthy();
+    expect(view.getByRole('search', { name: '직무 검색' }).getAttribute('action')).toBe('/admin/jobs');
+    expect(view.getByRole('link', { name: '다음' }).getAttribute('href')).toBe('/admin/jobs?q=&page=1');
+    const grid = await view.findByRole('grid', { name: '직무 편집 시트' });
+    for (const name of ['직무 코드', '직무명', '순서', '사용']) expect(within(grid).getByRole('columnheader', { name: new RegExp(`^${name}`) })).toBeTruthy();
+    expect(within(grid).queryByRole('columnheader', { name: /보호/ })).toBeNull();
+    expect(view.queryByRole('link', { name: '상세코드 보기' })).toBeNull();
+    const jobCode = view.getByLabelText('직무 직무 코드 1');
+    expect(jobCode.getAttribute('aria-readonly')).toBe('true');
+    expect(jobCode.closest('.wl-job-code')).toBeTruthy();
+    expect(jobCode.textContent).toBe('0007-DEV');
+    expect(jobCode.getAttribute('title')).toBe('0007-DEV');
+    await editCell(view, '직무 직무명 1', '제품 개발');
+    fireEvent.click(view.getByRole('button', { name: '행 추가' }));
+    await editCell(view, '직무 직무 코드 2', '0008');
+    await editCell(view, '직무 직무명 2', '운영');
+    expect(payload(view, '/admin/jobs/bulk')).toEqual([
+      { clientRowId: 'row-j-1', id: 'j-1', expectedVersion: 4, operation: 'UPDATE', code: '0007-DEV', name: '제품 개발', sortOrder: 1, active: true },
+      { clientRowId: expect.any(String), operation: 'CREATE', code: '0008', name: '운영', sortOrder: 0, active: true },
+    ]);
+    expect([...new FormData(form(view, '/admin/jobs/bulk')).keys()].sort()).toEqual(['_csrf', 'commandId', 'page', 'q', 'rows']);
+    fireEvent.click(view.getByLabelText('직무 1행 선택'));
+    fireEvent.click(view.getByRole('button', { name: '비활성화' }));
+    expect(payload(view, '/admin/jobs/bulk')[0]).toMatchObject({ id: 'j-1', operation: 'DEACTIVATE' });
+    fireEvent.click(view.getByRole('button', { name: '변경 취소' }));
+    expect(payload(view, '/admin/jobs/bulk')).toEqual([]);
+  });
+
   it('평소 입력 박스 없이 값을 표시하고 클릭한 셀만 편집한다', async () => {
     const view = await show(common());
     const grid = view.getByRole('grid', { name: '코드그룹 편집 시트' });
@@ -328,6 +380,35 @@ describe('공통코드·근태코드 React 관리', () => {
     cleanup();
     const empty = await show(common({ groupId: null, codes: [], codeSheet: { ...sheet(code), rows: [], latestRows: [] } }));
     expect((within(empty.getByRole('region', { name: '상세코드 관리' })).getByRole('button', { name: '행 추가' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('발령구분 링크에서 기본 코드를 보호하면서 일반 상세코드를 추가하고 비활성화한다', async () => {
+    const appointmentGroup = { ...group, id: 'g-appointment', code: 'APPOINTMENT_TYPE', name: '발령구분', systemOwned: true };
+    const hire = { ...code, id: 'c-hire', groupId: appointmentGroup.id, code: 'HIRE', name: '입사', systemOwned: true };
+    const custom = { ...hire, id: 'c-user', code: 'TRAINING', name: '연수', systemOwned: false };
+    history.replaceState(null, '', `/admin/common-codes?groupId=${appointmentGroup.id}`);
+    const view = await show(common({
+      groupId: appointmentGroup.id, groups: [appointmentGroup], selectedGroup: appointmentGroup, groupSheet: sheet(appointmentGroup),
+      codes: [hire, custom], codeSheet: { ...sheet(hire), rows: [row(hire), row(custom)], latestRows: [hire, custom] },
+    }));
+    const detail = within(view.getByRole('region', { name: '상세코드 관리' }));
+    expect(detail.getByLabelText('코드그룹 선택')).toHaveProperty('value', appointmentGroup.id);
+    expect(view.getByLabelText('코드그룹 이름 1').getAttribute('aria-disabled')).toBe('true');
+    expect(detail.getByLabelText('상세코드 이름 1').getAttribute('aria-disabled')).toBe('true');
+    expect(detail.getByLabelText('상세코드 1행 선택')).toHaveProperty('disabled', true);
+    expect(detail.getByRole('button', { name: '행 추가' })).toHaveProperty('disabled', false);
+    await editCell(view, '상세코드 이름 2', '연수 발령');
+    expect(payload(view, '/admin/common-codes/bulk')[0]).toMatchObject({ id: custom.id, name: '연수 발령', operation: 'UPDATE' });
+    fireEvent.click(detail.getByLabelText('상세코드 2행 선택'));
+    fireEvent.click(detail.getByRole('button', { name: '비활성화' }));
+    fireEvent.click(detail.getByRole('button', { name: '행 추가' }));
+    await editCell(view, '상세코드 코드 3', 'TEMP_ASSIGN');
+    await editCell(view, '상세코드 이름 3', '겸임');
+    expect(detail.getByRole('button', { name: '저장' })).toHaveProperty('disabled', false);
+    expect(payload(view, '/admin/common-codes/bulk')).toMatchObject([
+      { id: custom.id, groupId: appointmentGroup.id, operation: 'DEACTIVATE' },
+      { groupId: appointmentGroup.id, code: 'TEMP_ASSIGN', name: '겸임', operation: 'CREATE' },
+    ]);
   });
 
   it('근태코드 신규 행은 미지원 초안이며 시스템 유형을 선택하지 못한다', async () => {

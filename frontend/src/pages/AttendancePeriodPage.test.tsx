@@ -27,13 +27,13 @@ it('기간 조회 주소의 화면·브라우저·업무 탭 제목은 출퇴근
 it('예정 일정과 기록 상태에 각각 업무 의미를 유지하는 배지를 표시한다', () => {
   type Row = AttendancePeriod['rows'][number];
   const examples = [
-    { day: '2026-11-14', schedule: 'WORKDAY', scheduleText: '09:00 ~ 18:00', kind: 'work', status: 'INVALID', statusText: '확인 필요', statusClass: 't-tag amber' },
+    { day: '2026-11-14', schedule: 'WORKDAY', scheduleText: '근무일', kind: 'work', status: 'INVALID', statusText: '확인 필요', statusClass: 't-tag amber' },
     { day: '2026-11-15', schedule: 'NON_WORKDAY', scheduleText: '휴일', kind: 'off', status: 'NONE', statusText: '기록 없음', statusClass: 't-tag' },
     { day: '2026-11-16', schedule: 'APPROVED_LEAVE', scheduleText: '연차', kind: 'leave', status: 'NONE', statusText: '기록 없음', statusClass: 't-tag', leave: [{ leavePart:'FULL' }] },
     { day: '2026-11-17', schedule: 'CALENDAR_UNKNOWN', scheduleText: '캘린더 미확인', kind: 'unknown', status: 'NONE', statusText: '기록 없음', statusClass: 't-tag' },
-    { day: '2026-11-18', schedule: 'WORKDAY', scheduleText: '09:00 ~ 18:00', kind: 'work', status: 'PRESENT', statusText: '출퇴근 기록 있음', statusClass: 't-tag green' },
-    { day: '2026-11-19', schedule: 'WORKDAY', scheduleText: '09:00 ~ 18:00', kind: 'work', status: 'MISSING', statusText: '출퇴근 누락', statusClass: 't-tag amber' },
-    { day: '2026-11-20', schedule: 'WORKDAY', scheduleText: '09:00 ~ 18:00', kind: 'work', status: 'IN_PROGRESS', statusText: '근무 중', statusClass: 't-tag blue' },
+    { day: '2026-11-18', schedule: 'WORKDAY', scheduleText: '근무일', kind: 'work', status: 'PRESENT', statusText: '출퇴근 기록 있음', statusClass: 't-tag green' },
+    { day: '2026-11-19', schedule: 'WORKDAY', scheduleText: '근무일', kind: 'work', status: 'MISSING', statusText: '출퇴근 누락', statusClass: 't-tag amber' },
+    { day: '2026-11-20', schedule: 'WORKDAY', scheduleText: '근무일', kind: 'work', status: 'IN_PROGRESS', statusText: '근무 중', statusClass: 't-tag blue' },
     { day: '2026-11-21', schedule: 'WORKDAY', scheduleText: '오후 반차', kind: 'leave', status: 'MISSING', statusText: '출퇴근 누락', statusClass: 't-tag amber', leave: [{ leavePart:'PM' }] },
     { day: '2026-11-22', schedule: 'WORKDAY', scheduleText: '반반차', kind: 'leave', status: 'PRESENT', statusText: '출퇴근 기록 있음', statusClass: 't-tag green', leave: [{ leavePart:'FULL', companyLeaveName:'반반차' }] },
     { day: '2026-11-23', schedule: 'HOLIDAY', scheduleText: '휴일', kind: 'off', status: 'NONE', statusText: '기록 없음', statusClass: 't-tag' },
@@ -65,7 +65,8 @@ it('선택근무의 기간 목록에서 선택 가능 시간과 실제 기록을
   } }} />);
   const sheet = screen.getByRole('region', { name: '기간별 출퇴근 표' });
   expect(sheet.tabIndex).toBe(0);
-  expect(within(sheet).getByRole('cell', { name: '선택 가능 07:00 ~ 22:00' })).toBeTruthy();
+  for (const title of ['예정 시작','예정 종료','정정 상태']) expect(within(sheet).getByRole('columnheader',{name:title})).toBeTruthy();
+  for (const value of ['선택 가능','07:00','22:00']) expect(within(sheet).getByRole('cell',{name:value})).toBeTruthy();
 });
 
 it('보이는 기간과 누락 조건을 URL에 유지하고 날짜 상세와 정정을 연다', () => {
@@ -159,9 +160,10 @@ it('미래 근무일은 예정 시간만 표시하고 출퇴근 상태를 비워
       inAt: null, outAt: null, recordStatus: 'NONE', workStatus: 'ABSENT', actualWorkMillis: null }],
   } }} />);
   const row = screen.getByRole('rowheader', { name: '2026-11-18' }).closest('tr')!;
-  expect(within(row).getByText('09:00 ~ 18:00')).toBeTruthy();
+  expect(within(row).getByText('09:00')).toBeTruthy();
+  expect(within(row).getByText('18:00')).toBeTruthy();
   expect(within(row).queryByText('기록 없음')).toBeNull();
-  expect(within(row).getAllByRole('cell', { name: '-' })).toHaveLength(5);
+  expect(within(row).getAllByRole('cell', { name: '-' })).toHaveLength(6);
 });
 
 it('근태 열에 서버가 정한 문구를 보이고 판정이 없으면 대시를 보인다', () => {

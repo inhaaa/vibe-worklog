@@ -139,13 +139,16 @@ describe('WorkflowPages', () => {
     expect(view.container.textContent).toContain(request.targetEmployeeName);
     expect(view.container.querySelector('script')).toBeNull();
   });
-  it('관리 신청 목록은 승인 결정과 취소·대체 효력을 한 번씩 표시한다', async () => {
+  it('관리 신청 목록은 날짜를 분리하고 취소·대체를 상태 한 칸에 표시한다', async () => {
     const view = await render('request/rows', { requests: [
       { ...request, status: 'APPROVED', effectStatus: 'CANCELED' },
       { ...request, id: 'replaced', kind: 'ATTENDANCE_CORRECTION', status: 'APPROVED', effectStatus: 'SUPERSEDED' },
     ] });
-    expect(await view.findByText('완료 / 취소')).toBeTruthy();
-    expect(await view.findByText('완료 / 대체')).toBeTruthy();
+    for (const heading of ['시작일', '종료일', '상태', '승인자', '결재 단계'])
+      expect(view.getAllByText(heading).some(text => text.closest('[role="columnheader"]'))).toBe(true);
+    expect(view.container.textContent).not.toContain('효력');
+    expect(await view.findByText('취소 완료')).toBeTruthy();
+    expect(await view.findByText('후속 정정으로 대체')).toBeTruthy();
   });
   it('알 수 없는 페이지는 다른 화면에 위임한다', async () => {
     expect((await render('unknown/page', {})).container.innerHTML).toBe('');
@@ -160,25 +163,28 @@ describe('WorkflowPages', () => {
       view.unmount();
     }
   });
-  it('결재 대기함은 조회한 페이지 건수와 신청자·기간·한글 상태를 카드로 표시한다', async () => {
+  it('결재 대기함은 조회한 페이지 건수와 신청자·기간·한글 상태를 시트로 표시한다', async () => {
     const view = await render('request/list', { title: '결재 대기함', requests: [request], completed: false, page: 0, hasNext: true });
-    expect(view.getByRole('list', { name: '결재 신청 목록' })).toBeTruthy();
+    expect(view.getByRole('grid', { name: '결재 신청 목록' })).toBeTruthy();
     const text = view.container.textContent;
-    for (const value of ['이 페이지 1건', '종일 연차', '결재 대기', '효력 없음', '2일', '2026-11-01', '2026-11-02', request.targetEmployeeName, request.reason]) expect(text).toContain(value);
+    for (const value of ['이 페이지 1건', '종일 연차', '결재처리중', '2일', '2026-11-01', '2026-11-02', request.targetEmployeeName, request.reason]) expect(text).toContain(value);
+    expect(text).not.toContain('효력');
     expect(view.getByRole('link', { name: '신청 검토' }).getAttribute('href')).toBe('/requests/request-1');
     expect(view.getByRole('link', { name: '다음' }).getAttribute('href')).toBe('/approvals?page=1');
     expect(view.container.querySelector('script,img,form')).toBeNull();
     expect(text).not.toContain('PENDING');
     expect(text).not.toContain('전체 1건');
   });
-  it('결재 대기함의 사외 근무 카드에 종류·기간·사유를 표시한다', async () => {
+  it('결재 대기함의 사외 근무 시트에 종류·기간·사유를 표시한다', async () => {
     const view = await render('request/list', { title: '결재 대기함', completed: false, requests: [
       { ...request, kind: 'OUTSIDE_WORK', outsideWorkKind: 'BUSINESS_TRIP', reason: '고객사 현장 점검' },
       { ...request, id: 'request-2', kind: 'CANCEL_OUTSIDE_WORK', outsideWorkKind: 'FIELD', reason: '외근 일정 변경' },
     ] });
-    const [trip, cancellation] = view.getAllByRole('listitem');
+    const trip = view.container.querySelector<HTMLElement>('[row-id="request-1"]')!;
+    const cancellation = view.container.querySelector<HTMLElement>('[row-id="request-2"]')!;
     expect(within(trip).getByText('출장(사외 근무)')).toBeTruthy();
-    expect(trip.textContent).toContain('2026-11-01 ~ 2026-11-02');
+    expect(within(trip).getByText('2026-11-01')).toBeTruthy();
+    expect(within(trip).getByText('2026-11-02')).toBeTruthy();
     expect(within(trip).getByText('고객사 현장 점검')).toBeTruthy();
     expect(within(cancellation).getByText('외근(사외 근무) 취소')).toBeTruthy();
     expect(within(cancellation).getByText('외근 일정 변경')).toBeTruthy();
@@ -189,7 +195,7 @@ describe('WorkflowPages', () => {
       { ...request, id: 'request-2', status: 'REJECTED', effectStatus: 'NONE' },
     ] });
     const text = view.container.textContent;
-    for (const value of ['이 페이지 2건', '본인이 승인하거나 반려한 신청입니다.', '철회는 처리한 결재에 포함하지 않습니다.', '유효']) expect(text).toContain(value);
+    for (const value of ['이 페이지 2건', '본인이 승인하거나 반려한 신청입니다.', '철회는 처리한 결재에 포함하지 않습니다.']) expect(text).toContain(value);
     expect(view.getByRole('link', { name: '내가 처리한 결재' }).getAttribute('aria-current')).toBe('page');
     expect(view.container.querySelector('[data-status="APPROVED"]')?.textContent).toBe('완료');
     expect(view.container.querySelector('[data-status="REJECTED"]')?.textContent).toBe('반려');
@@ -197,12 +203,12 @@ describe('WorkflowPages', () => {
     expect(view.getByRole('link', { name: '이전' }).getAttribute('href')).toBe('/approvals/completed?page=0');
     expect(view.queryByRole('link', { name: '다음' })).toBeNull();
   });
-  it('결재 완료함의 취소된 신청은 완료 배지 옆에 취소 효력을 따로 보여 준다', async () => {
+  it('결재 완료함의 취소된 신청은 상태 한 칸에 취소 완료를 표시한다', async () => {
     const view = await render('request/list', { title: '내가 처리한 결재', completed: true,
       requests: [{ ...request, status: 'APPROVED', effectStatus: 'CANCELED' }],
     });
-    expect(view.container.querySelector('[data-status="APPROVED"]')?.textContent).toBe('완료');
-    expect(view.getByText('효력 취소')).toBeTruthy();
+    expect(view.container.querySelector('[data-status="CANCELED"]')?.textContent).toBe('취소 완료');
+    expect(view.container.textContent).not.toContain('효력');
   });
   it('결재 목록의 빈 상태는 대기와 처리 완료를 구분하고 가상 신청을 만들지 않는다', async () => {
     const waiting = await render('request/list', { title: '결재 대기함', requests: [], completed: false, page: 0, hasNext: false });
@@ -215,14 +221,15 @@ describe('WorkflowPages', () => {
     expect(completed.container.textContent).toContain('아직 처리한 결재가 없습니다.');
     expect(completed.container.querySelector('a[href^="/requests/"]')).toBeNull();
   });
-  it('결재 카드의 정정·취소와 알 수 없는 값은 가상 DAY나 상태로 바꾸지 않는다', async () => {
+  it('결재 시트의 정정·취소와 알 수 없는 값은 가상 DAY나 상태로 바꾸지 않는다', async () => {
     const view = await render('request/list', { title: '결재 대기함', completed: false, requests: [
       { ...request, id: 'correction', kind: 'ATTENDANCE_CORRECTION', quantityDays: null },
       { ...request, id: 'cancel', kind: 'CANCEL_LEAVE', quantityDays: 2, effectStatus: 'CANCELED' },
       { ...request, id: 'unknown', kind: 'FUTURE_KIND', status: 'FUTURE_STATUS', effectStatus: 'FUTURE_EFFECT', quantityDays: 10 },
     ] });
     const text = view.container.textContent;
-    for (const value of ['출퇴근·휴게 정정', '연차 취소', '효력 취소', 'FUTURE_KIND', 'FUTURE_STATUS', 'FUTURE_EFFECT']) expect(text).toContain(value);
+    for (const value of ['출퇴근·휴게 정정', '연차 취소', 'FUTURE_KIND', 'FUTURE_STATUS']) expect(text).toContain(value);
+    expect(text).not.toContain('FUTURE_EFFECT');
     expect(text).not.toContain(' DAY');
     expect(text).not.toContain('null');
   });
@@ -293,7 +300,7 @@ describe('WorkflowPages', () => {
     expect(posted.get('from')).toBe('2026-11-01');
     expect(posted.get('to')).toBe('2026-11-02');
     expect(view.container.textContent).toContain('대기는 예약·차감하지 않습니다');
-    expect(view.container.textContent).toContain('대기 2일');
+    expect(within(view.getByRole('grid', { name: '연차 잔여와 대기량' })).getByText('2일')).toBeTruthy();
   });
   it('서버가 승인 권한을 주지 않으면 자기승인·담당자 승인을 표시하지 않는다', async () => {
     const view = await render('request/detail', {
@@ -370,7 +377,8 @@ describe('WorkflowPages', () => {
     expect(view.getByRole('link', { name: '내 신청' }).getAttribute('href')).toBe('/me/requests');
     expect(view.getByLabelText('현재 상태').textContent).toBe('결재처리중');
     const text = view.container.textContent;
-    for (const label of ['종일 연차', '현재 효력', '효력 없음', '신청 기간', '신청 사유', '결재 담당', '2일', '확정 휴일']) expect(text).toContain(label);
+    for (const label of ['종일 연차', '신청 기간', '신청 사유', '결재 담당', '2일', '확정 휴일']) expect(text).toContain(label);
+    expect(text).not.toContain('효력');
     expect(text).toContain(request.reason);
     expect(text).toContain(request.targetEmployeeName);
     expect(view.container.querySelector('script,img')).toBeNull();
@@ -396,7 +404,7 @@ describe('WorkflowPages', () => {
     expect(times[0].getAttribute('datetime')).toBe('2026-11-01T00:00:00.123Z');
     expect(times[0].textContent).toBe('2026-11-01 09:00:00');
     const text = view.container.textContent;
-    for (const label of ['신청 제출', '결재처리중 → 완료', '검토 완료', '유효']) expect(text).toContain(label);
+    for (const label of ['신청 제출', '결재처리중 → 완료', '검토 완료']) expect(text).toContain(label);
     for (const code of ['SUBMITTED', 'APPROVED', 'null']) expect(text).not.toContain(code);
   });
   it('저장 이력이 없으면 가상의 제출·완료 단계를 만들지 않는다', async () => {
@@ -417,8 +425,8 @@ describe('WorkflowPages', () => {
       },
     });
     const text = view.container.textContent;
-    for (const label of ['출퇴근·휴게 정정', '후속 정정으로 대체', '출근 유지', '퇴근 변경', '2026-11-01 18:00:00']) expect(text).toContain(label);
-    expect(view.getByLabelText('현재 상태').textContent).toBe('완료');
+    for (const label of ['출퇴근·휴게 정정', '후속 정정으로 대체', '출근 처리', '유지', '퇴근 처리', '변경', '제안 퇴근 시각', '2026-11-01 18:00:00']) expect(text).toContain(label);
+    expect(view.getByLabelText('현재 상태').textContent).toBe('후속 정정으로 대체');
     for (const code of [' DAY', 'KEEP', 'SET']) expect(text).not.toContain(code);
   });
   it('제출 당시 결재선과 취소의 원신청 연결을 보이고 정책·버전은 숨긴다', async () => {
@@ -434,7 +442,7 @@ describe('WorkflowPages', () => {
     expect(view.queryByRole('heading', { name: '제출 당시 근태정책' })).toBeNull();
     expect(view.getByRole('heading', { name: '제출 당시 결재선' })).toBeTruthy();
     const text = view.container.textContent;
-    for (const label of ['연차 취소', '효력 취소', '취소 심사 중에는 원승인·차감이 유지됩니다.', '대상자의 현재 조직장', '최초 담당']) expect(text).toContain(label);
+    for (const label of ['연차 취소', '취소 심사 중에는 원승인·차감이 유지됩니다.', '대상자의 현재 조직장', '최초 담당']) expect(text).toContain(label);
     for (const hidden of ['결재선 버전', '해석 시각', '제출 당시 근태정책', '신청 버전', '원천 기록은 보존하며', 'Asia/Seoul', ' DAY'])
       expect(text).not.toContain(hidden);
   });
@@ -448,8 +456,8 @@ describe('WorkflowPages', () => {
       },
     });
     const text = view.container.textContent;
-    for (const code of ['FUTURE_KIND', 'FUTURE_STATUS', 'FUTURE_EFFECT', 'FUTURE_EVENT', 'FUTURE_ACTION']) expect(text).toContain(code);
-    expect(text).toContain('출근 제거');
+    for (const code of ['FUTURE_KIND', 'FUTURE_STATUS', 'FUTURE_EVENT', 'FUTURE_ACTION']) expect(text).toContain(code);
+    expect(view.getByText('출근 처리').nextElementSibling?.textContent).toBe('제거');
     expect(text).toContain('FUTURE_STATUS → 결재처리중');
     expect(text).not.toContain(' DAY');
   });
@@ -463,7 +471,8 @@ describe('WorkflowPages', () => {
       },
     });
     const text = view.container.textContent;
-    for (const code of ['constructor', 'toString', 'valueOf', 'FUTURE_SCOPE', 'FUTURE_APPROVER']) expect(text).toContain(code);
+    for (const code of ['constructor', 'toString', 'FUTURE_SCOPE', 'FUTURE_APPROVER']) expect(text).toContain(code);
+    expect(text).not.toContain('valueOf');
   });
   it('정정은 원천 결속·KEEP/SET/CLEAR·체크 해제 마커를 보존한다', async () => {
     const view = await render('request/correction', {
@@ -518,7 +527,11 @@ describe('WorkflowPages', () => {
         },
       },
     };
-    expect((await render('request/detail', data)).container.textContent).toContain('2026-10-26 12:00:00 ~ 2026-10-26 13:00:00');
+    const detail = await render('request/detail', data);
+    const breaks = within(detail.getByRole('table', { name: '정정 휴게 구간' }));
+    for (const value of ['2026-10-26 12:00:00', '2026-10-26 13:00:00']) {
+      expect(breaks.getByRole('cell', { name: value })).toBeTruthy();
+    }
     data.detail.correction.actualBreaks = 'private-invalid-json';
     const view = await render('request/detail', data);
     expect(view.container.textContent).toContain('확인 필요');
@@ -532,6 +545,8 @@ describe('WorkflowPages', () => {
       form: { employeeId: employee.id, commandId: 'opening-command', quantityDays: 7.5 },
     });
     expect(base.container.querySelector('form[action="/admin/leave-balances/entries"]')).toBeTruthy();
+    expect(base.getByRole('grid', { name: '기초 묶음' })).toBeTruthy();
+    expect(base.getByRole('link', { name: '원장 보기' }).getAttribute('href')).toBe('/admin/leave-balances/buckets/bucket-1');
     expect(base.getByRole('link', { name: '연차 부여·이월·소멸' }).getAttribute('href')).toBe('/admin/leave-balances/annual-cycle');
     expect(base.getByRole('link', { name: '입사·퇴사 연차 정산' }).getAttribute('href')).toBe('/admin/leave-balances/employment');
     const quantity = base.container.querySelector<HTMLInputElement>('input[name="quantityDays"]')!;
@@ -565,6 +580,8 @@ describe('WorkflowPages', () => {
     });
     expect(ledger.container.textContent).toContain('취소 복원');
     expect(ledger.getByRole('grid', { name: '연차 원장' })).toBeTruthy();
+    expect(ledger.getByText('근거')).toBeTruthy();
+    expect(ledger.getByText('사유')).toBeTruthy();
     expect(ledger.container.querySelector('[row-id="entry-1"]')).toBeTruthy();
     const adjusted = body(ledger, '/admin/leave-balances/buckets/bucket-1/adjustments');
     expect(adjusted.get('expectedVersion')).toBe('6');
@@ -619,7 +636,8 @@ describe('WorkflowPages', () => {
     expect(grid.querySelector('[row-id="2026-10-26"] [col-id="paidLeaveMillis"]')?.textContent).toBe('4:00:00');
     expect(grid.querySelector('[row-id="2026-10-28"] [col-id="paidLeaveMillis"]')?.textContent).toBe('2:00:00');
     const weeks = view.getByRole('grid', { name: '주간 근로시간' });
-    expect(weeks.textContent).toContain('2026-10-26 ~ 2026-11-01');
+    expect(within(weeks).getByText('2026-10-26')).toBeTruthy();
+    expect(within(weeks).getByText('2026-11-01')).toBeTruthy();
     expect(weeks.querySelector('[col-id="pendingDays"]:not(.ag-header-cell)')?.textContent).toBe('2일');
     expect(weeks.querySelector('[col-id="confirmedWorkMillis"]:not(.ag-header-cell)')?.textContent).toBe('8:05:10');
     expect(weeks.querySelector('[col-id="paidLeaveMillis"]:not(.ag-header-cell)')?.textContent).toBe('6:00:00');
@@ -703,7 +721,20 @@ describe('WorkflowPages', () => {
     expect(view.container.textContent).toContain('저장 당시 주 기산점 검토 미확인');
     expect(view.container.textContent).toContain("'-'는 미확정이며 실제 0시간과 다릅니다");
   });
-  it('저장 당시 원천·유효 사건을 서로 다른 그리드와 사건 ID로 표시한다', async () => {
+  it('적용 정책과 사원별 검토를 시작일과 종료일이 분리된 시트에 표시한다', async () => {
+    const period = {id:'p',validFrom:'2026-01-01',validTo:'2027-01-01',basis:'확인 근거',revision:2};
+    const form = {from:'2026-12-01',to:'2026-12-31',commandId:'c',basis:'',reason:''};
+    const view = await render('worktime/policies', { employeeId:employee.id, employees:[employee],
+      policies:[{...period,mondayWeekReviewed:true}], assessments:[{...period,generalRuleReviewed:false}],
+      policyForm:form, assessmentForm:{...form,employeeId:employee.id} });
+    for (const name of ['주 기산점 이력', '규정 적용 이력']) {
+      const sheet = within(view.getByRole('grid', { name }));
+      expect(sheet.getByText('2026-01-01')).toBeTruthy();
+      expect(sheet.getByText('2027-01-01')).toBeTruthy();
+      expect(sheet.getByText('확인 근거')).toBeTruthy();
+    }
+  });
+  it('저장 당시 원천·유효 사건을 서로 다른 그리드로만 표시한다', async () => {
     const effective = { id: 'effective-1', kind: 'IN', occurredAt: '2026-10-26T00:01:00.456Z' };
     const view = await render('worktime/result', { month: '2026-10', admin: false, times: {}, detail: {
       day: { ...day, id: 'result-1', result: { ...result, reasons: ['SELECTIVE_SETTLEMENT_APPLIES', 'SELECTIVE_CORE_REVIEW'] },
@@ -720,6 +751,8 @@ describe('WorkflowPages', () => {
     expect(within(source).getByRole('grid', { name: '당시 원천 출퇴근' })).toBeTruthy();
     expect(source.querySelector('[row-id="in-1"]')).toBeTruthy();
     expect(source.textContent).toContain('2026-10-26 09:00:00');
+    expect(source.textContent).not.toContain('사건 ID');
+    for (const label of ['효력 ID','일정 버전 ID','확인 ID','휴일 캘린더 버전 ID','결과 ID']) expect(view.container.textContent).not.toContain(label);
     expect(within(changed).getByRole('grid', { name: '당시 유효 출퇴근' })).toBeTruthy();
     expect(changed.querySelector('[row-id="effective-1"]')).toBeTruthy();
     expect(changed.textContent).toContain('2026-10-26 09:01:00');
@@ -733,7 +766,8 @@ describe('WorkflowPages', () => {
       completeEvidence: true, latestVersion: true, latestResultId: 'result-1',
       clock: day, run, policy: null, assessment: null, employment: null, leaveEffects: [], pendingCorrections: [],
     } });
-    expect(view.getByText('요청 계정 ID').nextElementSibling?.textContent).toBe('시스템');
+    expect(view.getByText('요청 주체').nextElementSibling?.textContent).toBe('시스템');
+    expect(view.container.textContent).not.toContain('계정 ID');
   });
 
   it('본인 일별 근로시간은 재직 기간 밖 날짜의 값 칸을 비워 둔다', async () => {
@@ -882,6 +916,8 @@ describe('WorkflowPages', () => {
     expect(view.container.querySelector('[row-id="audit-1"]')).toBeTruthy();
     expect(view.getByRole('link', { name: 'APPROVE' }).getAttribute('href')).toBe('/admin/audit/audit-1');
     expect(view.container.textContent).toContain('2026-10-26 09:00:00');
+    expect(view.container.textContent).not.toContain('행위·상세');
+    expect(view.container.textContent).not.toContain('request-1');
     expect(view.container.textContent).toContain('<img src=x onerror=alert(1)>');
     expect(view.container.querySelector('img')).toBeNull();
   });
@@ -930,8 +966,9 @@ describe('WorkflowPages', () => {
     const view2 = await render('clock/history', { day: corrected, eventTimes: {}, confirmationForm });
     expect(view2.getByText('예정 휴게가 자동 적용되었습니다. 다르면 정정을 신청해 주세요.')).toBeTruthy();
     expect(view2.queryByRole('button', { name: '근무 확인' })).toBeNull();
-    expect(view2.container.textContent).toContain('정정 반영 기록');
-    expect(view2.container.textContent).toMatch(/출근 · .*퇴근 · /);
+    const adjusted = view2.getByRole('grid', { name: '정정 반영 기록' });
+    expect(adjusted.querySelector('[row-id="in-1"] [col-id="kind"]')?.textContent).toBe('출근');
+    expect(adjusted.querySelector('[row-id="out-1"] [col-id="kind"]')?.textContent).toBe('퇴근');
   });
   it('정정 신청 링크는 서버의 정정 안내 값을 따른다', async () => {
     const IN = { id: 'in-1', kind: 'IN', occurredAt: '2026-10-26T00:00:00.000Z' }, OUT = { id: 'out-1', kind: 'OUT', occurredAt: '2026-10-26T09:00:00.000Z' };
@@ -967,7 +1004,7 @@ describe('WorkflowPages', () => {
     const holiday = await text({ ...confirmable, dayKind: 'HOLIDAY' });
     expect(holiday).toContain('휴일 · 휴게 12:00~13:00');
     expect(holiday).not.toContain('예정 09:00');
-    expect(await text({ ...confirmable, dayKind: 'NON_WORKDAY' })).toContain('비근무일');
+    expect(await text({ ...confirmable, dayKind: 'NON_WORKDAY' })).toContain('휴일 · 휴게 12:00~13:00');
     expect(await text({ ...confirmable, calendarVersionId: null })).toContain('캘린더 미확인');
     expect(await text({ ...confirmable, schedule: null })).toContain('근무 일정 미배정');
     const today = await render('clock/history', { day: confirmable, today: day.workDate, isToday: true, inCommand: 'in-cmd', outCommand: 'out-cmd', eventTimes: {}, confirmationForm });
@@ -1004,7 +1041,8 @@ describe('WorkflowPages', () => {
       outsideEvents: { 'in-1': 'BUSINESS_TRIP' } });
     expect(view.container.textContent).toContain('오늘 출장(사외 근무)으로 어디서나 출퇴근할 수 있습니다.');
     const grid = view.getByRole('grid', { name: '출퇴근 기록' });
-    expect(grid.querySelector('[row-id="in-1"]')?.textContent).toContain('출근 · 사외(출장)');
+    expect(grid.querySelector('[row-id="in-1"] [col-id="kind"]')?.textContent).toBe('출근');
+    expect(grid.querySelector('[row-id="in-1"] [col-id="outsideKind"]')?.textContent).toBe('사외(출장)');
     expect(grid.querySelector('[row-id="out-1"]')?.textContent).not.toContain('사외');
   });
   it('계산 근거의 원천 사건에도 사외 표시를 붙인다', async () => {
@@ -1014,7 +1052,8 @@ describe('WorkflowPages', () => {
         completeEvidence: true, latestVersion: true, latestResultId: 'result-1', clock: confirmable, run: null, policy: null,
         assessment: null, employment: null, leaveEffects: [], pendingCorrections: [] } });
     const grid = view.getByRole('grid', { name: '당시 원천 출퇴근' });
-    expect(grid.querySelector('[row-id="in-1"]')?.textContent).toContain('IN · 사외(재택)');
+    expect(grid.querySelector('[row-id="in-1"] [col-id="kind"]')?.textContent).toBe('출근');
+    expect(grid.querySelector('[row-id="in-1"] [col-id="outsideKind"]')?.textContent).toBe('사외(재택)');
   });
   it('사외 근무 상세는 종류와 전체 기간 취소 안내, 내 신청 화면 링크를 보인다', async () => {
     const view = await render('request/detail', { request: { ...request, kind: 'OUTSIDE_WORK', outsideWorkKind: 'BUSINESS_TRIP',

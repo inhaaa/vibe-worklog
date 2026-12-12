@@ -3,6 +3,8 @@ package kr.tna.org;
 import java.util.UUID;
 import java.util.List;
 import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Objects;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
@@ -27,25 +29,37 @@ public class OrgAdminController {
     private final OrganizationHeadService heads;
     private final OrgCommands commands;
     private final EmployeeAdminMapper employeeMapper;
+    private final PersonnelCategoryMapper categories;
     private final boolean publicDemo;
 
     public OrgAdminController(OrganizationService organizations, EmployeeService employees, OrganizationHeadService heads,
-            OrgCommands commands, EmployeeAdminMapper employeeMapper, Environment environment) {
+            OrgCommands commands, EmployeeAdminMapper employeeMapper, PersonnelCategoryMapper categories, Environment environment) {
         this.organizations = organizations;
         this.employees = employees;
         this.heads = heads;
         this.commands = commands;
         this.employeeMapper = employeeMapper;
+        this.categories = categories;
         this.publicDemo = environment.acceptsProfiles(Profiles.of("public-demo"));
     }
 
     @GetMapping("/admin/organizations")
     ModelAndView organizations(@AuthenticationPrincipal TnaPrincipal actor,
-            @RequestParam(defaultValue = "") String q, @RequestParam(defaultValue = "0") int page,
-            @RequestParam(required = false) UUID createdCommand) {
-        var view = organizationList(actor, q, page, null);
+            @RequestParam(required = false) UUID organizationId, @RequestParam(required = false) UUID createdCommand,
+            @RequestParam(defaultValue = "false") boolean headSaved) {
+        var view = organizationWorkspace(actor, organizationId).addObject("headSaved", headSaved);
         if (createdCommand != null) view.addObject("createdOrganizations", organizations.creationResults(actor, createdCommand));
         return view;
+    }
+
+    @GetMapping("/admin/organizations/{id}/panel")
+    ModelAndView organizationPanel(@AuthenticationPrincipal TnaPrincipal actor, @PathVariable UUID id) {
+        return new ModelAndView("org/organization-panel").addObject("organizationPanel", heads.panel(actor, id));
+    }
+
+    @GetMapping("/admin/approval-units")
+    ModelAndView approvalUnitsPage(@AuthenticationPrincipal TnaPrincipal actor) {
+        return approvalUnits(actor);
     }
 
     @PostMapping("/admin/organizations")
@@ -53,7 +67,7 @@ public class OrgAdminController {
             @ModelAttribute("form") OrgData.OrganizationForm form, BindingResult binding) {
         checkBinding(binding);
         return submit(() -> organizations.create(actor, form), "/admin/organizations/",
-                error -> organizationList(actor, "", 0, form));
+                error -> organizationWorkspace(actor, form.parentId()));
     }
 
     @GetMapping("/admin/organizations/{id}")
@@ -79,9 +93,10 @@ public class OrgAdminController {
             return employeeList(actor, q == null ? "" : q, page == null ? 0 : page, null,
                     organizationId, status == null ? "all" : status, employeeId);
         }
-        if (employeeId != null) {
-            employees.get(actor, employeeId);
-            return new ModelAndView(new RedirectView("/admin/employees/" + employeeId + "/personnel", true));
+        if (employeeId != null) employees.get(actor, employeeId);
+        UUID selectedId = employeeId != null ? employeeId : actor.employeeId();
+        if (selectedId != null) {
+            return new ModelAndView(new RedirectView("/admin/employees/" + selectedId + "/personnel", true));
         }
         return new ModelAndView("org/personnel-home");
     }
@@ -91,8 +106,14 @@ public class OrgAdminController {
             @RequestParam(defaultValue = "") String q, @RequestParam(defaultValue = "0") int page,
             @RequestParam(required = false) UUID organizationId,
             @RequestParam(defaultValue = "all") String status,
-            @RequestParam(required = false) UUID employeeId) {
-        return employeeList(actor, q, page, null, organizationId, status, employeeId);
+            @RequestParam(required = false) UUID employeeId,
+            @RequestParam(defaultValue = "basic") String category) {
+        PersonnelTab selected = PersonnelTab.parse(category);
+        if (selected == PersonnelTab.BASIC && !publicDemo) {
+            return commands.readShared(actor, () ->
+                    employeeList(actor, q, page, null, organizationId, status, employeeId, selected, true));
+        }
+        return employeeList(actor, q, page, null, organizationId, status, employeeId, selected, false);
     }
 
     @PostMapping("/admin/employees")
@@ -124,18 +145,34 @@ public class OrgAdminController {
                 error -> employeeDetail(actor, id, null, form));
     }
 
-    ModelAndView organizationList(TnaPrincipal actor, String q, int page, OrgData.OrganizationForm form) {
-        var list = organizations.list(actor, q, page);
+    /** The whole organization tree in one sheet; the selected organization's detail travels with the page. */
+    ModelAndView organizationWorkspace(TnaPrincipal actor, UUID requested) {
+        // ponytail: every organization in one payload; page the tree server-side if a tenant outgrows a few thousand units.
+        var all = organizations.options(actor);
+        UUID selected = requested != null && all.stream().anyMatch(row -> row.id().equals(requested)) ? requested : firstRoot(all);
         var view = new ModelAndView("org/organizations")
-                .addObject("organizations", list.stream().limit(50).toList())
-                .addObject("hasNext", list.size() > 50).addObject("q", q).addObject("page", page)
-                .addObject("organizationSheet", BulkData.organizations(UUID.randomUUID(), "",
-                        list.stream().limit(50).toList(), List.of(), List.of()))
+                .addObject("organizationSheet", BulkData.organizations(UUID.randomUUID(), "", all, List.of(), List.of()))
                 .addObject("organizationHeadsById", heads.organizationSheetHeads(actor))
-                .addObject("organizationCreateFailed", form != null)
-                .addObject("form", form != null ? form : new OrgData.OrganizationForm(
-                        "", "", null, true, null, "", UUID.randomUUID()));
-        return options(view, actor);
+                .addObject("selectedOrganizationId", selected);
+        if (selected != null) view.addObject("organizationPanel", heads.panel(actor, selected));
+        return view;
+    }
+
+    ModelAndView approvalUnits(TnaPrincipal actor) {
+        return new ModelAndView("org/approval-units").addObject("organizationSheet",
+                BulkData.organizations(UUID.randomUUID(), "", organizations.options(actor), List.of(), List.of()));
+    }
+
+    @SuppressWarnings("unchecked")
+    static List<OrgData.Organization> workspaceOrganizations(ModelAndView page) {
+        return (List<OrgData.Organization>) ((BulkData.Sheet) page.getModel().get("organizationSheet")).latestRows();
+    }
+
+    private static UUID firstRoot(List<OrgData.Organization> all) {
+        var ids = all.stream().map(OrgData.Organization::id).collect(Collectors.toSet());
+        return all.stream().filter(row -> row.active() && (row.parentId() == null || !ids.contains(row.parentId())))
+                .min(java.util.Comparator.comparingInt(OrgData.Organization::sortOrder).thenComparing(OrgData.Organization::code))
+                .map(OrgData.Organization::id).orElse(null);
     }
 
     private ModelAndView organizationDetail(TnaPrincipal actor, UUID id, OrgData.OrganizationForm form) {
@@ -151,6 +188,11 @@ public class OrgAdminController {
 
     ModelAndView employeeList(TnaPrincipal actor, String q, int page, OrgData.EmployeeForm form,
             UUID organizationId, String status, UUID employeeId) {
+        return employeeList(actor, q, page, form, organizationId, status, employeeId, PersonnelTab.BASIC, false);
+    }
+
+    private ModelAndView employeeList(TnaPrincipal actor, String q, int page, OrgData.EmployeeForm form,
+            UUID organizationId, String status, UUID employeeId, PersonnelTab category, boolean editBasic) {
         var directory = employees.directory(actor, q, page, organizationId, status, employeeId);
         var list = directory.employees();
         var view = new ModelAndView("org/employees").addObject("employees", list)
@@ -164,7 +206,122 @@ public class OrgAdminController {
                 .addObject("hasNext", directory.hasNext()).addObject("q", q).addObject("page", page)
                 .addObject("form", form != null ? form : new OrgData.EmployeeForm(
                         "", "", null, null, true, null, "", UUID.randomUUID()));
-        return options(employeeContext(view, actor, list), actor);
+        view.addObject("personnelCategory", category.id());
+        if (category == PersonnelTab.BASIC) {
+            if (editBasic) addBasicCategory(view, actor.tenantId(), list);
+            return options(employeeContext(view, actor, list), actor);
+        }
+        var ids = list.stream().map(OrgData.Employee::id).toList();
+        var snapshot = ids.isEmpty() ? new CategorySnapshot(List.of(), Map.of())
+                : commands.readShared(actor, () -> categorySnapshot(actor.tenantId(), category, ids));
+        return options(view.addObject("personnelCategoryRows", snapshot.rows())
+                .addObject("personnelCategoryVersions", snapshot.versions()).addObject("personnelAsOf", commands.today())
+                .addObject("publicDemo", publicDemo), actor);
+    }
+
+    public record CategoryRow(UUID employeeId, UUID recordId, List<String> cells, Map<String, String> fields) { }
+
+    record BasicVersions(long employeeVersion, long personnelVersion) { }
+
+    private void addBasicCategory(ModelAndView view, UUID tenant, List<OrgData.Employee> employees) {
+        var ids = employees.stream().map(OrgData.Employee::id).toList();
+        var values = ids.isEmpty() ? List.<PersonnelCategoryMapper.Basic>of() : categories.basics(tenant, ids);
+        var detailsVersions = new LinkedHashMap<UUID, Long>();
+        var basicVersions = new LinkedHashMap<UUID, BasicVersions>();
+        var today = commands.today();
+        var records = values.stream().map(row -> {
+            detailsVersions.put(row.employeeId(), row.detailsVersion());
+            basicVersions.put(row.employeeId(), new BasicVersions(row.employeeVersion(), row.personnelVersion()));
+            var effectiveFrom = row.effectiveFrom() != null && row.effectiveFrom().isAfter(today) ? row.effectiveFrom() : today;
+            return new CategoryRow(row.employeeId(), null, List.of(), categoryFields(
+                    "displayName", row.displayName(), "joinedOn", row.joinedOn(), "leftOn", row.leftOn(),
+                    "birthDate", row.birthDate(), "gradeName", row.gradeName(), "positionName", row.positionName(),
+                    "jobName", row.jobName(), "employmentStatus", row.employmentStatus(), "effectiveFrom", effectiveFrom,
+                    "admissionType", row.admissionType(), "recognizedMonths", row.recognizedMonths(),
+                    "groupJoinedOn", row.groupJoinedOn(), "englishName", row.englishName(),
+                    "maritalStatus", row.maritalStatus(), "marriedOn", row.marriedOn(), "veteranStatus", row.veteranStatus(),
+                    "disabilityStatus", row.disabilityStatus(), "militaryStatus", row.militaryStatus(),
+                    "militaryBranch", row.militaryBranch()));
+        }).toList();
+        view.addObject("personnelCategoryRows", records).addObject("personnelCategoryVersions", detailsVersions)
+                .addObject("personnelBasicVersions", basicVersions)
+                .addObject("personnelCodeOptions", PersonnelCodeOptions.group(categories.personnelCodes(tenant)));
+    }
+
+    private record CategorySnapshot(List<CategoryRow> rows, Map<UUID, Long> versions) { }
+
+    private CategorySnapshot categorySnapshot(UUID tenant, PersonnelTab category, List<UUID> ids) {
+        var rows = categoryRows(tenant, category, ids);
+        var versions = new LinkedHashMap<UUID, Long>();
+        if (!publicDemo && PersonnelCategoryBatch.editable(category)) {
+            ids.forEach(id -> versions.put(id, 0L));
+            categories.versions(tenant, ids).forEach(row -> versions.put(row.employeeId(), row.version()));
+        }
+        return new CategorySnapshot(rows, versions);
+    }
+
+    private List<CategoryRow> categoryRows(UUID tenant, PersonnelTab category, List<UUID> ids) {
+        return switch (category) {
+            case APPOINTMENTS -> categories.appointments(tenant, ids).stream().map(row ->
+                    categoryRow(row.employeeId(), row.id(), null, row.organizationName(), row.initial() ? "입사" : "소속 배정",
+                            row.from(), row.to())).toList();
+            case CONTACT -> categories.contacts(tenant, ids).stream().map(row ->
+                    categoryRow(row.employeeId(), null, categoryFields("postalCode", row.postalCode(), "address", row.address(),
+                                    "mobilePhone", row.mobilePhone(), "contactEmail", row.contactEmail()),
+                            row.address(), row.mobilePhone(), row.contactEmail())).toList();
+            case FAMILY, EDUCATION, QUALIFICATION, LANGUAGE -> categories.entries(tenant, ids, category.name(),
+                            category == PersonnelTab.FAMILY && !publicDemo)
+                    .stream().map(row -> switch (category) {
+                        case FAMILY -> familyCategoryRow(row);
+                        case EDUCATION -> categoryRow(row.employeeId(), row.id(),
+                                categoryFields("title", row.title(), "educationLevel", row.educationLevel(), "major", row.major(),
+                                        "educationStatus", row.educationStatus(), "effectiveFrom", row.from(), "effectiveTo", row.to()),
+                                row.title(), row.educationLevel(),
+                                row.major(), row.educationStatus(), row.from(), row.to(), structuredDetail(row.detail()));
+                        default -> categoryRow(row.employeeId(), row.id(),
+                                categoryFields("title", row.title(), "detail", structuredDetail(row.detail()),
+                                        "effectiveFrom", row.from(), "effectiveTo", row.to()), row.title(), structuredDetail(row.detail()),
+                                row.from(), row.to());
+                    }).toList();
+            case BASIC -> List.of();
+        };
+    }
+
+    private CategoryRow familyCategoryRow(PersonnelCategoryMapper.Entry row) {
+        var familyBirthDate = publicDemo ? null : row.familyBirthDate();
+        return categoryRow(row.employeeId(), row.id(),
+                categoryFields("relationship", relationship(row.title()), "familyName", row.familyName(),
+                        "familyBirthDate", familyBirthDate, "effectiveFrom", row.from(), "effectiveTo", row.to()),
+                row.title(), row.familyName(), familyBirthDate);
+    }
+
+    private static CategoryRow categoryRow(UUID employeeId, UUID recordId, Map<String, String> fields, Object... values) {
+        return new CategoryRow(employeeId, recordId, java.util.Arrays.stream(values)
+                .map(value -> Objects.toString(value, "")).toList(), fields);
+    }
+
+    private Map<String, String> categoryFields(Object... values) {
+        if (publicDemo) return null;
+        var fields = new LinkedHashMap<String, String>();
+        for (int index = 0; index < values.length; index += 2) {
+            fields.put((String) values[index], Objects.toString(values[index + 1], null));
+        }
+        return fields;
+    }
+
+    private static String relationship(String title) {
+        return switch (title) {
+            case "배우자" -> "SPOUSE";
+            case "자녀" -> "CHILD";
+            case "부모" -> "PARENT";
+            case "기타" -> "OTHER";
+            default -> null;
+        };
+    }
+
+    private static String structuredDetail(String detail) {
+        var prefix = "[worklog:personnel-v1] ";
+        return detail != null && detail.startsWith(prefix) ? detail.substring(prefix.length()) : detail;
     }
 
     ModelAndView employeeContext(ModelAndView view, TnaPrincipal actor, List<OrgData.Employee> employees) {

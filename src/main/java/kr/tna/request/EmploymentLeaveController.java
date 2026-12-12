@@ -53,10 +53,11 @@ public final class EmploymentLeaveController {
             var view = new ModelAndView("request/employment-leave").addObject("q", q.strip()).addObject("page", page)
                     .addObject("employees", rows).addObject("hasNext", list.size() > 50)
                     .addObject("today", commands.today()).addObject("publicDemo", demo.publicDemo());
-            if (employeeId != null) {
-                if (employeeId.equals(actor.employeeId())) throw OrgException.forbidden();
-                view.addObject("monthly", monthly.preview(actor, employeeId));
-                view.addObject("exit", exits.preview(actor, employeeId));
+            var selected = employeeId == null && !rows.isEmpty() ? rows.getFirst().id() : employeeId;
+            if (selected != null) {
+                if (selected.equals(actor.employeeId())) throw OrgException.forbidden();
+                view.addObject("monthly", monthly.preview(actor, selected));
+                view.addObject("exit", exits.preview(actor, selected));
             }
             return view;
         });

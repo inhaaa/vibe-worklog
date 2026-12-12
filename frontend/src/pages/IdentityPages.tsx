@@ -1,8 +1,10 @@
 import type React from 'react';
 import { useState } from 'react';
+import type { ColDef } from 'ag-grid-community';
 import type { PageProps } from '../types';
-import { duration, ErrorNotice, Field, Form, fmtDate, fmtDateTime, SelectField } from '../ui';
+import { duration, ErrorNotice, Field, Form, fmtDate, fmtDateTime, fmtTime, SelectField } from '../ui';
 import { WorklogSheet, sheetColumn } from '../components/WorklogSheet';
+import { employmentStatusName } from '../components/EmployeeHeader';
 import { PageHeader } from '../components/PageHeader';
 import { SectionHeader } from '../components/SectionHeader';
 import { PersonalDetailsTabs, type PersonalDetailsModel } from './PersonalDetails';
@@ -34,6 +36,22 @@ interface Employee {
   employeeNo: string;
   employeeName: string;
   organizationName: string | null;
+  employmentStatus?: string;
+  scheduledMillis?: number | null;
+  confirmedWorkMillis?: number | null;
+  remainingMillis?: number | null;
+}
+interface CompanyAttendanceDay {
+  workDate: string;
+  scheduledMillis: number | null;
+  actualWorkMillis: number | null;
+  leaveDays: number | null;
+  paidLeaveMillis?: number | null;
+  status: string;
+  current: boolean;
+  attendanceLabel?: string | null;
+  effectiveIn?: string | null;
+  effectiveOut?: string | null;
 }
 interface CompanyAttendance {
   month: string;
@@ -46,16 +64,7 @@ interface CompanyAttendance {
   organizations: Organization[];
   employees: Employee[];
   selectedEmployee: Employee | null;
-  days: {
-    workDate: string;
-    scheduledMillis: number | null;
-    actualWorkMillis: number | null;
-    leaveDays: number | null;
-    paidLeaveMillis?: number | null;
-    status: string;
-    current: boolean;
-    attendanceLabel?: string | null;
-  }[];
+  days: CompanyAttendanceDay[];
 }
 interface CompanyRequests {
   scope?: "LEAVE" | "CORRECTION" | null;
@@ -99,12 +108,6 @@ const statuses: Record<string, string> = {
   CALCULATED: '산정됨',
   REVIEW_REQUIRED: '검토 필요',
   NO_SCHEDULED_WORK: '예정 근무 없음',
-};
-const effects: Record<string, string> = {
-  EFFECTIVE: '유효',
-  NONE: '효력 없음',
-  CANCELED: '취소됨',
-  SUPERSEDED: '대체됨',
 };
 type Query = Record<string, string | number | null>;
 function queryHref(path: string, values: Query) {
@@ -153,6 +156,43 @@ function ProfilePage({ details, identity }: {
     </div>
   );
 }
+function companyWorkDuration(value?: number | null, empty = '-') {
+  return value == null ? empty : duration(value).replace(/:\d{2}$/, '');
+}
+
+function durationColumn<T>(column: ColDef<T, number | null>, getMillis: (row: T) => number | null | undefined, empty = '-'): ColDef<T> {
+  return {
+    ...column,
+    valueGetter: ({ data }) => data ? getMillis(data) ?? null : null,
+    valueFormatter: ({ value }) => companyWorkDuration(value, empty),
+    filterValueGetter: ({ data }) => companyWorkDuration(data ? getMillis(data) : null, empty),
+    getQuickFilterText: ({ value }) => companyWorkDuration(value, empty),
+    cellClass: 'w-sheet-number',
+  };
+}
+
+function attendanceClockColumn(field: 'effectiveIn' | 'effectiveOut', headerName: string): ColDef<CompanyAttendanceDay> {
+  const shown = (day: CompanyAttendanceDay | undefined) => {
+    const instant = day?.[field];
+    if (!instant) return '-';
+    const [date, time] = fmtDateTime(instant).split(' ');
+    if (!time?.includes(':')) return '-';
+    return date === day.workDate ? fmtTime(time) : `${date.slice(5)} ${fmtTime(time)}`;
+  };
+  return {
+    field, headerName, cellClass: 'w-sheet-center', minWidth: 122,
+    comparator: (left, right) => {
+      const start = Date.parse(left ?? '');
+      const end = Date.parse(right ?? '');
+      return (Number.isFinite(start) ? start : Number.MIN_SAFE_INTEGER)
+        - (Number.isFinite(end) ? end : Number.MIN_SAFE_INTEGER);
+    },
+    valueFormatter: ({ data }) => shown(data),
+    filterValueGetter: ({ data }) => shown(data),
+    getQuickFilterText: ({ data }) => shown(data),
+  };
+}
+
 function CompanyAttendancePage({ model: m, canViewCheckout }: { model: CompanyAttendance; canViewCheckout: boolean }) {
   const [employeeId, setEmployeeId] = useState(m.employeeId ?? '');
   const values = { month: m.month, organizationId: m.organizationId, employeeId: m.employeeId, q: m.q };
@@ -161,7 +201,7 @@ function CompanyAttendancePage({ model: m, canViewCheckout }: { model: CompanyAt
       <PageHeader title="회사 근무현황" help={<>
         <p>사원을 선택해 해당 월의 일별 근무 결과를 확인하세요.</p>
         <p>조직은 서울 기준 오늘의 소속으로 조회합니다.</p>
-        <p>선택 사원의 검토용 결과입니다. 미확정·오래된 결과는 0시간으로 처리하지 않습니다.</p>
+        <p>월근로시간은 확정 실근로의 합계입니다. 잔여 필수 근무 시간에는 확정 실근로만 차감합니다.</p>
       </>} />
       {canViewCheckout && <CompanyAttendanceViews />}
       <Form
@@ -186,18 +226,24 @@ function CompanyAttendancePage({ model: m, canViewCheckout }: { model: CompanyAt
           title="대상 사원"
           rows={m.employees}
           getRowId={(employee) => employee.id}
+          rowNumberOffset={m.page * 50}
           scope="page"
           emptyMessage="조회할 사원이 없습니다."
           pagination={<Pagination path="/company/attendance" values={values} page={m.page} hasNext={m.hasNext} />}
           columns={[
+            { field: 'employeeNo', headerName: '사번', minWidth: 90, pinned: 'left' },
             sheetColumn<Employee>(
-              { colId: 'employee', headerName: '사번·이름', valueGetter: ({ data }) => data && `${data.employeeNo} · ${data.employeeName}`, minWidth: 200, pinned: 'left' },
+              { field: 'employeeName', headerName: '이름', minWidth: 132 },
               (employee) => <a
                 href={queryHref('/company/attendance', { ...values, employeeId: employee.id, page: m.page })}
                 aria-current={m.selectedEmployee?.id === employee.id ? 'true' : undefined}
-              >{employee.employeeNo} · {employee.employeeName}</a>,
+              >{employee.employeeName}</a>,
             ),
-            { colId: 'organizationName', headerName: '현재 소속', valueGetter: ({ data }) => data?.organizationName ?? '미배정', minWidth: 160 },
+            { colId: 'organizationName', headerName: '소속', headerTooltip: '서울 기준 현재 소속', valueGetter: ({ data }) => data?.organizationName ?? '미배정', minWidth: 134 },
+            { colId: 'employmentStatus', headerName: '재직여부', valueGetter: ({ data }) => employmentStatusName(data?.employmentStatus ?? 'UNKNOWN'), minWidth: 104 },
+            durationColumn<Employee>({ colId: 'scheduledMillis', headerName: '소정근로시간', headerTooltip: '당월 필수 근무시간', minWidth: 130 }, row => row.scheduledMillis),
+            durationColumn<Employee>({ colId: 'confirmedWorkMillis', headerName: '월근로시간', headerTooltip: '당월 확정 실근로 합계', minWidth: 118 }, row => row.confirmedWorkMillis),
+            durationColumn<Employee>({ colId: 'remainingMillis', headerName: '잔여 필수 근무 시간', headerTooltip: '소정근로시간에서 확정 실근로를 차감한 시간', minWidth: 164 }, row => row.remainingMillis),
           ]}
         />
       </section>
@@ -211,32 +257,28 @@ function CompanyAttendancePage({ model: m, canViewCheckout }: { model: CompanyAt
             title={`${m.selectedEmployee.employeeName} · ${m.month} 일별 현황`}
             rows={m.days}
             getRowId={(day) => day.workDate}
+            rowNumberOffset={0}
             scope="all"
             emptyMessage="조회된 일별 현황이 없습니다."
             columns={[
-              { colId: 'workDate', headerName: '근무일', valueGetter: ({ data }) => data && fmtDate(data.workDate), minWidth: 140, pinned: 'left' },
-              sheetColumn<CompanyAttendance['days'][number]>(
-                { colId: 'attendanceLabel', headerName: '근태', valueGetter: ({ data }) => data?.attendanceLabel ?? '', minWidth: 140 },
+              { colId: 'workDate', headerName: '근무일', valueGetter: ({ data }) => data && fmtDate(data.workDate), minWidth: 124, pinned: 'left' },
+              sheetColumn<CompanyAttendanceDay>(
+                { colId: 'attendanceLabel', headerName: '근태', valueGetter: ({ data }) => data?.attendanceLabel ?? '', minWidth: 132 },
                 (day) => day.attendanceLabel ? <AttendanceTag label={day.attendanceLabel} /> : null,
               ),
-              { colId: 'status', headerName: '상태·최신성', valueGetter: ({ data }) => data && `${statuses[data.status] ?? data.status} · ${data.current ? '최신' : '미산정·재집계 필요'}`, minWidth: 250 },
-              {
-                colId: 'scheduledMillis', headerName: '예정 근무',
-                valueGetter: ({ data }) => data?.current ? data.scheduledMillis : null,
-                valueFormatter: ({ value }) => duration(value),
-                filterValueGetter: ({ data }) => duration(data?.current ? data.scheduledMillis : null),
-                getQuickFilterText: ({ value }) => duration(value), minWidth: 230, cellClass: 'w-sheet-number',
-              },
-              {
-                colId: 'actualWorkMillis', headerName: '실근로',
-                valueGetter: ({ data }) => data?.current ? data.actualWorkMillis : null,
-                valueFormatter: ({ value }) => duration(value),
-                filterValueGetter: ({ data }) => duration(data?.current ? data.actualWorkMillis : null),
-                getQuickFilterText: ({ value }) => duration(value), minWidth: 220, cellClass: 'w-sheet-number',
-              },
-              { colId: 'leaveDays', headerName: '승인 휴가 (일)', valueGetter: ({ data }) => data?.leaveDays ?? '미확정', minWidth: 130, cellClass: 'w-sheet-number' },
-              { colId: 'paidLeaveMillis', headerName: '유급휴가 인정시간', valueGetter: ({ data }) => data?.paidLeaveMillis ?? null,
-                valueFormatter: ({ value }) => value == null ? '미확정' : duration(value), minWidth: 160, cellClass: 'w-sheet-number' },
+              ...(canViewCheckout ? [attendanceClockColumn('effectiveIn', '출근시각'), attendanceClockColumn('effectiveOut', '퇴근시각')] : []),
+              durationColumn<CompanyAttendanceDay>({
+                colId: 'scheduledMillis', headerName: '근무스케줄', headerTooltip: '예정 근무시간',
+                minWidth: 120,
+              }, day => day.current ? day.scheduledMillis : null),
+              durationColumn<CompanyAttendanceDay>({
+                colId: 'actualWorkMillis', headerName: '일근무시간', headerTooltip: '해당 일의 확정 실근로시간', minWidth: 118,
+              }, day => day.current ? day.actualWorkMillis : null),
+              { colId: 'leaveDays', headerName: '승인 휴가 (일)', valueGetter: ({ data }) => data?.leaveDays ?? '미확정', minWidth: 125, cellClass: 'w-sheet-number' },
+              durationColumn<CompanyAttendanceDay>({ colId: 'paidLeaveMillis', headerName: '유급휴가 인정시간', minWidth: 154 },
+                day => day.paidLeaveMillis, '미확정'),
+              { colId: 'status', headerName: '근태 처리 상태', valueGetter: ({ data }) => data && (statuses[data.status] ?? data.status), minWidth: 126 },
+              { colId: 'current', headerName: '최신성', valueGetter: ({ data }) => data && (data.current ? '최신' : '미산정·재집계 필요'), minWidth: 157 },
             ]}
           />
         )}
@@ -279,12 +321,14 @@ function CompanyRequestsPage({ model: m }: { model: CompanyRequests }) {
             hasNext={m.hasNext}
           />}
           columns={[
-            { colId: 'employee', headerName: '사번·이름', valueGetter: ({ data }) => data && `${data.employeeNo} · ${data.employeeName}`, minWidth: 200, pinned: 'left' },
+            { field: 'employeeNo', headerName: '사번', minWidth: 98, pinned: 'left' },
+            { field: 'employeeName', headerName: '이름', minWidth: 120 },
             { colId: 'organizationName', headerName: '현재 소속', valueGetter: ({ data }) => data?.organizationName ?? '미배정', minWidth: 150 },
             { colId: 'kind', headerName: '종류', valueGetter: ({ data }) => data && (data.kind==='ATTENDANCE_CORRECTION'?'기록 정정':requestKindName(data.kind,data.leavePart,data.companyLeaveName)), minWidth: 140 },
-            { colId: 'period', headerName: '기간', valueGetter: ({ data }) => data && `${fmtDate(data.fromDate)} ~ ${fmtDate(data.toDate)}`, minWidth: 250 },
-            { field: 'quantityDays', headerName: '조회연도 신청일량 (일)', minWidth: 220, cellClass: 'w-sheet-number' },
-            { colId: 'status', headerName: '상태·효력', valueGetter: ({ data }) => data && `${requestStatus({ status: data.status }).label} · ${effects[data.effectStatus] ?? data.effectStatus}`, minWidth: 190 },
+            { field: 'fromDate', headerName: '시작일', minWidth: 122 },
+            { field: 'toDate', headerName: '종료일', minWidth: 122 },
+            { field: 'quantityDays', headerName: '신청일수', headerTooltip: '조회연도에 해당하는 신청일수', minWidth: 106, cellClass: 'w-sheet-number' },
+            { colId: 'status', headerName: '상태', valueGetter: ({ data }) => data && requestStatus(data).label, minWidth: 164 },
             { colId: 'submittedAt', headerName: '제출 시각 (서울)', valueGetter: ({ data }) => data && fmtDateTime(data.submittedAt), minWidth: 240 },
           ]}
         />

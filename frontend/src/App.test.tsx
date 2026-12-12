@@ -228,7 +228,7 @@ describe('React 앱 탐색과 제출', () => {
     const guide = within(screen.getByRole('navigation', { name: '회사 초기 설정 순서' }));
     expect(guide.getAllByRole('link').map(link => link.getAttribute('href'))).toEqual([
       '/admin/organizations', '/admin/schedules?tab=codes', '/admin/schedules?tab=groups', '/admin/holidays',
-      '/admin/networks', '/admin/employees/import', '/admin/accounts', '/admin/employees/onboarding', '/admin/access?role=APPROVER',
+      '/admin/networks', '/admin/accounts', '/admin/employees/hiring', '/admin/employees/appointments', '/admin/access?role=APPROVER',
       '/admin/approval-routes', '/admin/request-forms',
     ]);
     fireEvent.change(role, { target: { value: 'EMPLOYEE' } });
@@ -324,9 +324,9 @@ describe('React 앱 탐색과 제출', () => {
     expect(view.container.querySelector('.t-location-breadcrumbs [aria-current="page"]')?.textContent).toBe(title);
   });
 
-  it('인사기본의 입사 예정 관리는 독립 페이지로 연다', async () => {
-    const path = '/admin/employees/onboarding';
-    const result: PageEnvelope = { page: 'org/onboarding', csrf, data: {
+  it('인사정보 일괄관리에서 채용자 등록은 독립 페이지로 연다', async () => {
+    const path = '/admin/employees/hiring';
+    const result: PageEnvelope = { page: 'org/hiring', csrf, data: {
       workspacePrincipal: employees.data.workspacePrincipal, workspaceEmployee: employees.data.workspaceEmployee,
       onboarding: { today: '2026-11-17', rows: [], page: 0, organizations: [], scheduleVersions: [], form: { commandId: 'cmd' } },
     } };
@@ -336,8 +336,8 @@ describe('React 앱 탐색과 제출', () => {
       employeeSheet: { commandId: 'sheet-command', reason: '', rows: [], latestRows: [], errors: [] },
     } }} />);
 
-    fireEvent.click(within(screen.getByRole('main')).getByRole('link', { name: '입사 예정 관리' }));
-    await screen.findByRole('heading', { name: '입사 예정 관리', level: 1 });
+    fireEvent.click(within(screen.getByRole('main')).getByRole('link', { name: '채용자 등록' }));
+    await screen.findByRole('heading', { name: '채용자 등록', level: 1 });
     expect(location.pathname).toBe(path);
     expect(screen.queryByRole('dialog')).toBeNull();
   });

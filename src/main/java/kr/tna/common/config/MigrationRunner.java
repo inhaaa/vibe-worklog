@@ -1,8 +1,11 @@
 package kr.tna.common.config;
 
 import java.net.URI;
+import java.sql.SQLException;
 import java.util.Map;
+import javax.sql.DataSource;
 import org.flywaydb.core.Flyway;
+import org.flywaydb.core.api.FlywayException;
 import org.flywaydb.core.api.configuration.FluentConfiguration;
 import org.flywaydb.core.api.output.MigrateResult;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
@@ -34,7 +37,30 @@ public final class MigrationRunner {
     }
 
     public static MigrateResult migrate(Map<String, String> environment) {
-        return configuration(environment).load().migrate();
+        var configuration = configuration(environment);
+        if (hasCodexV51(configuration.getDataSource())) {
+            configuration.resourceProvider(new CodexV51Resources());
+        }
+        return configuration.load().migrate();
+    }
+
+    private static boolean hasCodexV51(DataSource source) {
+        try (var connection = source.getConnection(); var statement = connection.createStatement()) {
+            try (var history = statement.executeQuery("SELECT to_regclass('public.flyway_schema_history') IS NOT NULL")) {
+                if (!history.next() || !history.getBoolean(1)) return false;
+            }
+            try (var query = connection.prepareStatement("""
+                    SELECT EXISTS (SELECT 1 FROM public.flyway_schema_history
+                    WHERE version = '51' AND success AND script = ?)
+                    """)) {
+                query.setString(1, CodexV51Resources.APPLIED_SCRIPT);
+                try (var rows = query.executeQuery()) {
+                    return rows.next() && rows.getBoolean(1);
+                }
+            }
+        } catch (SQLException error) {
+            throw new FlywayException("마이그레이션 이력을 확인할 수 없습니다.", error);
+        }
     }
 
     private static String required(Map<String, String> environment, String key) {

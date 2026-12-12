@@ -276,7 +276,7 @@ describe('개인 홈과 일정', () => {
   });
 
   it.each([
-    { dayKind: 'NON_WORKDAY', schedule: { workday: false, startTime: null, endTime: null, breaks: [] }, scheduleText: '소정 비근로일', calendarText: '확인된 비근로일', status: '휴일' },
+    { dayKind: 'NON_WORKDAY', schedule: { workday: false, startTime: null, endTime: null, breaks: [] }, scheduleText: '휴일', calendarText: '확인된 휴일', status: '휴일' },
     { dayKind: 'WORKDAY', schedule: null, scheduleText: '근무 일정 미배정', calendarText: '확인된 근로일', status: '미확인' },
   ])('$dayKind 날짜 칸에 $status 상태를 쓴다', ({ dayKind, schedule, scheduleText, calendarText, status }) => {
     const selected = { ...day, snapshot: { ...snapshot, dayKind, schedule }, scheduleText, calendarText };
@@ -393,7 +393,8 @@ describe('개인 홈과 일정', () => {
     expect(await view.findByRole('grid', { name: '최근 내 신청' })).toBeTruthy();
     expect((await view.findByRole('link', { name: '종일 연차' })).getAttribute('href')).toBe('/requests/request-1');
     const row = view.container.querySelector('[row-id="request-1"]')!;
-    expect(row.textContent).toContain('2026-10-26 ~ 2026-10-27');
+    expect(row.querySelector('[col-id="fromDate"]')?.textContent).toBe('2026-10-26');
+    expect(row.querySelector('[col-id="toDate"]')?.textContent).toBe('2026-10-27');
     expect(row.textContent).toContain('대기');
   });
 });

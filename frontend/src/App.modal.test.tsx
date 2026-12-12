@@ -111,7 +111,7 @@ describe('업무 모달 탐색', () => {
     await within(dialog).findByText(/저장은 완료.*목록/);
     const form = within(dialog).getByRole('button', { name: '역할 저장' }).closest('form')!;
     expect(new FormData(form).get('expectedVersion')).toBe('2');
-    expect((within(dialog).getByLabelText('승인자 (APPROVER)') as HTMLInputElement).checked).toBe(true);
+    expect(within(dialog).getByRole('checkbox', { name: '승인자' })).toMatchObject({ checked: true, value: 'APPROVER' });
   });
   it('권한 시트 저장 중 뒤로 가기가 저장 결과 확인 화면을 버리지 않는다', async () => {
     const current = '/admin/access?role=APPROVER';

@@ -88,7 +88,7 @@ public final class AccountService {
         identityGuard.requireMutable(actor, employeeId);
         if (form.roles() == null || !form.roles().contains("EMPLOYEE")
                 || form.roles().stream().anyMatch(role -> !SUPPORTED_ROLES.contains(role))) {
-            throw OrgException.invalid("직원 역할을 유지하고 지원하는 역할만 선택해 주세요.");
+            throw OrgException.invalid("공통 권한을 유지하고 지원하는 권한만 선택해 주세요.");
         }
         Set<String> selected = Set.copyOf(form.roles());
         boolean publicDemo = identityGuard.publicDemo();

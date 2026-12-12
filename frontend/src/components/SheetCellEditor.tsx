@@ -8,13 +8,14 @@ export interface SheetEditorField {
   label: string;
   onChange: (value: string) => void;
   onCancel?: () => void;
-  type?: 'text' | 'number' | 'date';
+  type?: 'text' | 'number' | 'date' | 'time';
   options?: readonly (readonly [string, string])[];
   disabled?: boolean;
   readOnly?: boolean;
   required?: boolean;
   maxLength?: number;
   min?: string | number;
+  max?: string;
   step?: number;
   changed?: boolean;
   error?: string;
@@ -32,13 +33,20 @@ export function validateSheetField(field: SheetEditorField): string | undefined 
     if (!Number.isFinite(number)) return '숫자를 입력하세요.';
     const min = field.min == null ? undefined : Number(field.min);
     if (min != null && number < min) return `${min} 이상으로 입력하세요.`;
+    if (field.max != null && number > Number(field.max)) return `${field.max} 이하로 입력하세요.`;
     const step = field.step ?? 1;
     if (step > 0 && Math.abs((number - (min ?? 0)) / step - Math.round((number - (min ?? 0)) / step)) > 1e-8) return `${step} 단위로 입력하세요.`;
+  }
+  if (field.type === 'time') {
+    if (!/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(field.value)) return '시각을 시:분으로 입력하세요.';
+    if (field.min != null && field.value < String(field.min)) return `${field.min} 이후로 입력하세요.`;
+    if (field.max != null && field.value > field.max) return `${field.max} 이전 또는 같은 시각을 입력하세요.`;
   }
   if (field.type === 'date') {
     const timestamp = Date.parse(`${field.value}T00:00:00Z`);
     if (!/^\d{4}-\d{2}-\d{2}$/.test(field.value) || !Number.isFinite(timestamp) || new Date(timestamp).toISOString().slice(0, 10) !== field.value) return '날짜를 확인하세요.';
     if (field.min != null && field.value < String(field.min)) return `${field.min} 이후로 입력하세요.`;
+    if (field.max != null && field.value > field.max) return `${field.max} 이전 또는 같은 날짜를 입력하세요.`;
   }
 }
 
@@ -100,7 +108,7 @@ export function SheetCellEditor<T>({ field: initialField, fieldKey, eventKey, on
       {!field.options.some(([key]) => key === value) && <option value={value}>{value || '선택하세요'}</option>}
       {field.options.map(([key, text]) => <option key={key} value={key}>{text}</option>)}
     </select> : <input {...shared} ref={node => { control.current = node; }} type={field.type ?? 'text'} maxLength={field.maxLength}
-      min={field.min} step={field.step} onChange={event => change(event.target.value)} />}
+      min={field.min} max={field.max} step={field.step} onChange={event => change(event.target.value)} />}
     {field.error && <span className="t-sr-only" id={errorId}>{field.error}</span>}
   </>;
 }

@@ -26,15 +26,17 @@ it('주별 실근로·인정 연장·상태 태그를 보이고 주간은 그 �
   expect(screen.getByText(/실근로 합계가 48시간 이상인 주를 보여 줍니다/)).toBeTruthy();
   const grid = await screen.findByRole('grid', { name: '주 52시간 점검 목록' });
   await waitFor(() => expect(within(grid).getByText('52시간 초과')).toBeTruthy());
-  expect(within(grid).getAllByRole('columnheader').map(h => h.textContent?.trim())).toEqual(
-    expect.arrayContaining(['사번', '이름', '주간', '실근로 합계', '인정 연장', '상태', '확인 전']));
+  expect(within(grid).getAllByRole('columnheader').map(h => h.textContent?.trim())).toEqual([
+    'No', '사번', '이름', '시작일', '종료일', '실근로 합계', '인정 연장', '상태', '확인 전',
+  ]);
+  for (const name of ['1', '2']) expect(within(grid).getByRole('gridcell', { name })).toBeTruthy();
   expect(within(grid).getByText('52시간 초과').className).toContain('red');
   expect(within(grid).getByText('임박').className).toContain('amber');
   expect(within(grid).getByText('53시간')).toBeTruthy();
   expect(within(grid).getByText('9시간')).toBeTruthy();
   expect(within(grid).getByText('49시간 30분')).toBeTruthy();
   expect(within(grid).getByText('1일')).toBeTruthy();
-  expect(within(grid).getByRole('link', { name: '10-05~10-11' }).getAttribute('href'))
+  expect(within(grid).getByRole('link', { name: '2026-10-05' }).getAttribute('href'))
     .toBe('/company/attendance?employeeId=employee-a&month=2026-10');
   expect(screen.getByRole('link', { name: '주 52시간' }).getAttribute('aria-current')).toBe('page');
 });

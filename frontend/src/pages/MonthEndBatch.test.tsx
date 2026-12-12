@@ -64,6 +64,9 @@ it('사원·날짜를 선택해 인접 월이 포함된 주와 현재 사유를 
   render(page());
   await screen.findByText('마감 전');
   expect(button('선택 재집계').disabled).toBe(true);
+  expect(within(screen.getByRole('table', { name: '월말 확인 사원과 근무일' })).getByRole('columnheader', { name: '현재 페이지 전체 선택' })
+    .contains(all())).toBe(true);
+  expect(screen.queryByText('현재 페이지 전체 선택')).toBeNull();
   fireEvent.click(checkbox('101 한사원 2026-10-01 선택'));
   expect(all().indeterminate).toBe(true);
   fireEvent.click(all());
@@ -75,9 +78,9 @@ it('사원·날짜를 선택해 인접 월이 포함된 주와 현재 사유를 
   expect(send).toHaveBeenCalledTimes(1);
   expect(send.mock.calls[0][0]).toBe(base + '/preview');
   expect(body(send, 0)).toEqual({ ...filters, rows: selected });
-  expect(review.getAllByRole('listitem')).toHaveLength(3);
+  expect(review.getAllByRole('row').slice(1)).toHaveLength(3);
   expect(review.getByText(/사원별 주간 집계 2건/)).toBeTruthy();
-  for (const row of review.getAllByRole('listitem')) {
+  for (const row of review.getAllByRole('row').slice(1)) {
     expect(row.textContent).toContain('2026-09-28');
     expect(row.textContent).toContain('2026-10-04');
   }
@@ -109,7 +112,7 @@ it('사원·날짜를 선택해 인접 월이 포함된 주와 현재 사유를 
   await act(async () => finish(json(receipt)));
   const result = within(await screen.findByRole('region', { name: '재집계 결과' }));
   expect(result.getByText(/사원별 주간 집계 2건/)).toBeTruthy();
-  const rows = result.getAllByRole('listitem');
+  const rows = result.getAllByRole('row').slice(1);
   expect(rows).toHaveLength(3);
   expect(rows[0].textContent).toContain('0시간');
   expect(rows[0].textContent).toContain('해소');
@@ -159,7 +162,8 @@ it('인접 월이 마감된 주는 열린 날짜만 계산한다고 안내하고
   render(page({ ...month, month: '2024-03', rows: [day] })); await start();
   const review = within(await screen.findByRole('region', { name: '재집계 미리보기' }));
   expect(review.getByText(/인접 월이 마감.*열린 날짜만/)).toBeTruthy();
-  expect(review.getByText('2024-03-01 ~ 2024-03-03')).toBeTruthy();
+  const cells = review.getAllByRole('cell');
+  expect(cells.slice(-2).map(cell => cell.textContent)).toEqual(['2024-03-01', '2024-03-03']);
 });
 
 it.each(['연결 중단', '서버 오류', '불완전한 결과'])('%s 뒤에는 같은 사유·명령·대상으로만 재시도한다', async failure => {
@@ -207,7 +211,7 @@ it('목록 갱신 중과 실패 후에는 이전 목록·페이지와 빈 목록
   const result = within(await screen.findByRole('region', { name: '재집계 결과' }));
   const onlyResults = () => {
     expect(result.getAllByRole('link', { name: '일 결과 상세' })).toHaveLength(3);
-    expect(screen.queryByRole('list', { name: '월말 확인 사원과 근무일' })).toBeNull();
+    expect(screen.queryByRole('table', { name: '월말 확인 사원과 근무일' })).toBeNull();
     expect(screen.queryByRole('navigation', { name: '확인 대상 페이지' })).toBeNull();
     expect(screen.queryByRole('checkbox', { name: '현재 페이지 전체 선택' })).toBeNull();
     expect(screen.queryByRole('link', { name: '근태 집계' })).toBeNull();
@@ -253,7 +257,7 @@ it.each(['미리보기', '실행'])('%s 중 재인증을 요청하는 503이 오
   if (stage === '실행') await execute();
   expect((await screen.findByRole('alert')).textContent).toMatch(/다시 로그인/);
   expect(screen.getByRole('link', { name: '다시 로그인' }).getAttribute('href')).toBe('/login');
-  expect(screen.queryByRole('list', { name: '월말 확인 사원과 근무일' })).toBeNull();
+  expect(screen.queryByRole('table', { name: '월말 확인 사원과 근무일' })).toBeNull();
   expect(screen.queryByRole('button', { name: '같은 요청 다시 보내기' })).toBeNull();
   expect(screen.queryByRole('button', { name: '다시 미리보기' })).toBeNull();
 });
@@ -264,7 +268,7 @@ it('결과 목록을 재조회할 때 권한이 회수되면 담당자 결과와
   stubOpenMonth(send);
   render(page()); await start(); await execute();
   expect((await screen.findByRole('alert')).textContent).toMatch(/권한/);
-  expect(screen.queryByRole('list', { name: '월말 확인 사원과 근무일' })).toBeNull();
+  expect(screen.queryByRole('table', { name: '월말 확인 사원과 근무일' })).toBeNull();
   expect(screen.queryByRole('heading', { name: '재집계 결과' })).toBeNull();
   expect(screen.queryByRole('button', { name: '재집계 실행' })).toBeNull();
 });

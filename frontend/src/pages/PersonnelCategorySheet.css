@@ -1,0 +1,12 @@
+.t-personnel-category-field {
+  display: grid;
+  gap: var(--space-xs);
+}
+
+.t-personnel-category-field :is(.t-input, .t-select) { inline-size: 100%; }
+
+.t-personnel-category-status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+}

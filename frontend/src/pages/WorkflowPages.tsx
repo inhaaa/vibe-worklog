@@ -3,7 +3,7 @@ import './RequestDetail.css';
 import './RequestWorkspace.css';
 import './RecordDetails.css';
 import './WorktimeWeekCards.css';
-import { ApprovalWorkspace } from './ApprovalWorkspace';
+import { ApprovalWorkspace, RequestRows } from './ApprovalWorkspace';
 import { requestKindName, leavePartNames, outsideRecordLabel, outsideWorkNames, type LeavePart } from './leavePart';
 import { requestStatus } from './requestStatus';
 import { LeaveOperationsPage, type LeaveOperations } from './LeaveOperationsPage';
@@ -14,9 +14,12 @@ import { employmentPath, type EmploymentLeaveModel } from './employmentLeaveType
 import { ledgerKindName, PersonalLeaveLedger } from './PersonalLeaveLedger';
 import type { AnnualCycleModel, PersonalLedger } from './annualLeaveTypes';
 import { SelectiveSettlements } from './SelectiveSettlements';
+import { MonthlyAttendancePage, type MonthlyAttendancePageProps } from './MonthlyAttendancePage';
+import { DailyWorkManagementPage, type DailyWorkManagementModel } from './DailyWorkManagementPage';
 import { SettlementBackLink } from './SettlementBackLink';
 import { selectiveHours, selectiveReasonLabels } from './selectiveSchedule';
 import { RequestBreakEditor } from '../components/RequestBreakEditor';
+import { RequestBreakTable } from './RequestBreakTable';
 import { RequestDateTimeInput } from '../components/RequestDateTimeInput';
 import type { CsrfToken, PageProps } from '../types';
 import { WorklogSheet, sheetColumn } from '../components/WorklogSheet';
@@ -97,12 +100,12 @@ function previousDay(iso: string): string {
   value.setUTCDate(value.getUTCDate() - 1);
   return value.toISOString().slice(0, 10);
 }
-function storedIntervals(value: string | null): string {
+function storedIntervals(value: string | null): React.ReactNode {
   if (value == null) return '미확인';
   try {
     const parsed: unknown = JSON.parse(value);
     if (!Array.isArray(parsed)) return '확인 필요';
-    const intervals: string[] = [];
+    const intervals: { start: string; end: string }[] = [];
     for (const interval of parsed as unknown[]) {
       if (
         typeof interval !== 'object' ||
@@ -122,29 +125,27 @@ function storedIntervals(value: string | null): string {
       const start = Date.parse(startAt),
         end = Date.parse(endAt);
       if (!Number.isFinite(start) || !Number.isFinite(end) || start >= end) return '확인 필요';
-      intervals.push(`${fmtDateTime(startAt)} ~ ${fmtDateTime(endAt)}`);
+      intervals.push({ start: fmtDateTime(startAt), end: fmtDateTime(endAt) });
     }
-    return intervals.length ? intervals.join('; ') : '입력된 휴게 없음';
+    return intervals.length ? <RequestBreakTable label="정정 휴게 구간" rows={intervals} /> : '입력된 휴게 없음';
   } catch {
     return '확인 필요';
   }
 }
 
-const requestName = (value: string, names: Record<string, string>) => names[value] ?? value;
-const requestEffectName = (effect: string) => requestName(effect, { EFFECTIVE: '반영', CANCELED: '취소', SUPERSEDED: '대체', NONE: '미반영' });
-const requestStateAndEffect = ({ status, effectStatus }: RequestView) =>
-  `${requestStatus({ status }).label} / ${requestEffectName(effectStatus)}`;
-
-function RequestRows({ requests, pagination }: { requests: RequestView[]; pagination?: React.ReactNode }) {
-  const columns = [
-    sheetColumn<RequestView>({ field: 'targetEmployeeName', headerName: '대상', minWidth: 170, pinned: 'left' }, request => request.targetEmployeeName),
-    sheetColumn<RequestView>({ field: 'kind', headerName: '종류', minWidth: 170, valueGetter: ({ data }) => data && requestKindName(data.kind,data.leavePart,data.companyLeaveName,data.outsideWorkKind) }, request => <a href={`/requests/${request.id}`}>{requestKindName(request.kind,request.leavePart,request.companyLeaveName,request.outsideWorkKind)}</a>),
-    sheetColumn<RequestView>({ field: 'fromDate', headerName: '기간', minWidth: 230, valueGetter: ({ data }) => data ? `${fmtDate(data.fromDate)} ~ ${fmtDate(data.toDate)}` : '' }, request => `${fmtDate(request.fromDate)} ~ ${fmtDate(request.toDate)}`),
-    sheetColumn<RequestView>({ colId: 'state', headerName: '상태·효력', minWidth: 190, valueGetter: ({ data }) => data ? requestStateAndEffect(data) : '' }, requestStateAndEffect),
-    sheetColumn<RequestView>({ field: 'approverName', headerName: '승인자', minWidth: 150, flex: 1 }, request => request.status === 'PENDING' && request.totalSteps ? `${request.approverName} · ${request.currentStep}/${request.totalSteps}단계` : request.approverName),
-  ];
-  return <WorklogSheet label="근태 신청 목록" rows={requests} columns={columns} getRowId={request => request.id} emptyMessage="신청이 없습니다." pagination={pagination} />;
+function BucketRows({ buckets, admin = false }: { buckets: Bucket[]; admin?: boolean }) {
+  return <WorklogSheet<Bucket> label={admin ? '기초 묶음' : '연차 잔여와 대기량'} rows={buckets} scope="all" getRowId={b => b.id}
+    columns={[
+      { field: 'usableFrom', headerName: '사용 시작일', minWidth: 128 },
+      { field: 'usableTo', headerName: '사용 종료일', minWidth: 128, valueFormatter: ({ value }) => value || '종료 없음' },
+      { field: 'balanceDays', headerName: '잔여', minWidth: 104, valueFormatter: ({ value }) => `${value}일` },
+      { field: 'availableDays', headerName: '사용 가능', minWidth: 104, valueFormatter: ({ value }) => `${value}일` },
+      { field: 'pendingDays', headerName: '대기', minWidth: 92, valueFormatter: ({ value }) => `${value}일` },
+      ...(admin ? [sheetColumn<Bucket>({ colId: 'ledger', headerName: '원장', minWidth: 110, sortable: false, filter: false },
+        bucket => <a href={`/admin/leave-balances/buckets/${bucket.id}`}>원장 보기</a>)] : []),
+    ]} />;
 }
+
 function Mine({ model: m }: { model: MineModel }) {
   const f = m.form;
   const [part, setPart] = useState<LeavePart>(f.leavePart ?? 'FULL');
@@ -158,21 +159,15 @@ function Mine({ model: m }: { model: MineModel }) {
       <section className="panel">
         <h2>연차 잔여와 대기량</h2>
         <p>담당자가 등록한 기초 잔여와 조정은 0.5일 단위입니다. 대기는 예약·차감하지 않습니다.</p>
-        <ul>
-          {m.buckets.map((b) => (
-            <li key={b.id}>
-              {bucketPeriod(b)} · 현재 잔여 {b.balanceDays} / 사용 가능 {b.availableDays} / 대기{' '}
-              {b.pendingDays}일
-            </li>
-          ))}
-        </ul>
+        <BucketRows buckets={m.buckets} />
       </section>
       <section className="panel">
         <h2>연차 신청</h2>
         <p><a href="/me/requests/new?kind=LEAVE_DAY">회사 휴가 종류 선택하기</a></p>
-        <Form action="/me/requests/leave" method="post" className="admin-form">
+        <Form action="/me/requests/leave" method="post" className="wl-form">
           {hidden('commandId', f.commandId)}
           {f.predecessorRequestId && hidden('predecessorRequestId', f.predecessorRequestId)}
+          <FormTable>
           <SelectField label="기초 묶음" name="bucketId" value={f.bucketId ?? ''} required>
             <option value="">선택하세요</option>
             {m.buckets.map((b) => (
@@ -187,6 +182,7 @@ function Mine({ model: m }: { model: MineModel }) {
           <Field label={part === 'FULL' ? '시작일' : '반차 사용일'} name="from" type="date" value={from} onChange={event => setFrom(event.target.value)} required />
           {part === 'FULL' ? <Field label="종료일 (포함)" name="to" type="date" value={f.to} required /> : hidden('to',from)}
           <Reason value={f.reason} />
+          </FormTable>
           <p className="hint">
             민감정보를 적지 마세요. 일정·휴일·유효기간은 승인 때 다시 검증합니다.
           </p>
@@ -212,8 +208,7 @@ function RequestDetailPage({ model: m }: { model: RequestDetailModel }) {
   const hasLeaveDecision = staffLeave && (r.status === 'APPROVED' || r.status === 'REJECTED');
   const label = (value: string, names: Record<string, string>) => Object.hasOwn(names, value) ? names[value] : value;
   const kindName = requestKindName(r.kind,r.leavePart,r.companyLeaveName,r.outsideWorkKind);
-  const status = requestStatus({ status: r.status });
-  const effectName = label(r.effectStatus, { NONE: '효력 없음', EFFECTIVE: '유효', CANCELED: overtime || outside ? '취소됨' : '효력 취소', SUPERSEDED: '후속 정정으로 대체' });
+  const status = requestStatus(r);
   const eventName = (value: string) => label(value, { SUBMITTED: '신청 제출', STEP_APPROVED: '중간 승인', APPROVED: '승인', REJECTED: '반려', WITHDRAWN: '신청 철회', REASSIGNED: '결재 담당 재할당' });
   const steps = d.steps ?? [];
   const activeStep = steps.find(step => step.status === 'ACTIVE');
@@ -223,7 +218,7 @@ function RequestDetailPage({ model: m }: { model: RequestDetailModel }) {
   const comparison = d.correctionComparison;
   const correctionTimes = (times: string[] | null) =>
     times == null ? '확인 필요' : times.length ? times.map(fmtDateTime).join(', ') : '미기록';
-  const zeroReason = (value: string) => label(value, { CONFIRMED_HOLIDAY: '확정 휴일', CONFIRMED_NON_WORKDAY: '확정 비근로일' });
+  const zeroReason = (value: string) => label(value, { CONFIRMED_HOLIDAY: '확정 휴일', CONFIRMED_NON_WORKDAY: '확정 휴일' });
   const hasActions = m.canDecide || m.canWithdraw || m.canCancel || m.canCancelException || (m.admin && r.status === 'PENDING');
   const completedApproval = m.ownRequest === false && m.workspacePrincipal?.roles.includes('APPROVER')
     && (r.status === 'APPROVED' || r.status === 'REJECTED' || (steps.length > 1 && !m.canDecide && !m.admin));
@@ -280,7 +275,6 @@ function RequestDetailPage({ model: m }: { model: RequestDetailModel }) {
             <div><h2 id="request-record-application-title">신청서</h2><p className="t-request-detail-person">{r.targetEmployeeName} · {kindName}</p></div>
             <span className="t-request-detail-status" data-status={status.code} aria-label="현재 상태">{status.label}</span>
           </div>
-          <p className="t-request-detail-effect">현재 효력 <strong>{effectName}</strong></p>
           <div className="t-request-detail-overview">
             <section className="t-request-detail-fact">
               <h3>신청 기간</h3>
@@ -301,7 +295,7 @@ function RequestDetailPage({ model: m }: { model: RequestDetailModel }) {
           </div>
           {r.kind === 'CANCEL_OVERTIME' && r.status === 'PENDING' && <Notice>취소 결재 중에는 원래 승인한 연장근무가 유효합니다.</Notice>}
           {r.kind === 'CANCEL_OUTSIDE_WORK' && r.status === 'PENDING' && <Notice>취소 결재 중에는 원래 승인한 사외 근무가 유효합니다.</Notice>}
-          {r.kind === 'CANCEL_LEAVE' && r.status === 'PENDING' && <Notice>{d.attendancePolicy?.deductionRule === 'NONE' ? '취소 심사 중에는 원신청의 승인 효력이 유지됩니다.' : '취소 심사 중에는 원승인·차감이 유지됩니다.'}</Notice>}
+          {r.kind === 'CANCEL_LEAVE' && r.status === 'PENDING' && <Notice>{d.attendancePolicy?.deductionRule === 'NONE' ? '취소 심사 중에는 원신청의 승인이 유지됩니다.' : '취소 심사 중에는 원승인·차감이 유지됩니다.'}</Notice>}
           {r.originalRequestId && <a className="t-btn t-request-detail-original" href={`/requests/${r.originalRequestId}${leaveReturn
             ? '?' + new URLSearchParams({ returnTo: leaveReturn }) : ''}`}>원신청 보기 </a>}
         </section>
@@ -335,11 +329,14 @@ function RequestDetailPage({ model: m }: { model: RequestDetailModel }) {
               </tbody>
             </table>}
             <dl className="wl-form-table">
-              <dt>출근</dt><dd>출근 {correctionAction(d.correction.inAction)}{d.correction.inAction === 'SET' && ` ${fmtDateTime(d.correction.requestedInAt)}`}</dd>
-              <dt>퇴근</dt><dd>퇴근 {correctionAction(d.correction.outAction)}{d.correction.outAction === 'SET' && ` ${fmtDateTime(d.correction.requestedOutAt)}`}</dd>
+              <dt>출근 처리</dt><dd>{correctionAction(d.correction.inAction)}</dd>
+              {d.correction.inAction === 'SET' && <><dt>제안 출근 시각</dt><dd>{fmtDateTime(d.correction.requestedInAt)}</dd></>}
+              <dt>퇴근 처리</dt><dd>{correctionAction(d.correction.outAction)}</dd>
+              {d.correction.outAction === 'SET' && <><dt>제안 퇴근 시각</dt><dd>{fmtDateTime(d.correction.requestedOutAt)}</dd></>}
               <dt>실제 근로 확인</dt><dd>{d.correction.presenceAsWork ? '확인' : '미확인'}</dd>
-              <dt>실제 휴게</dt><dd>{d.correction.breaksConfirmed ? storedIntervals(d.correction.actualBreaks) : '미확인'}</dd>
+              <dt>실제 휴게 확인</dt><dd>{d.correction.breaksConfirmed ? '확인' : '미확인'}</dd>
             </dl>
+            {d.correction.breaksConfirmed && storedIntervals(d.correction.actualBreaks)}
           </section>}
         </div>}
         <div className="t-request-detail-side">
@@ -361,7 +358,7 @@ function RequestDetailPage({ model: m }: { model: RequestDetailModel }) {
               <>
                 <Form action={`/requests/${r.id}/approve`} method="post" className="wl-form wl-decision-form" aria-label="승인 검토">
                   <h3>승인</h3>
-                  <p>{intermediate ? '승인하면 다음 결재자에게 전달됩니다. 신청은 최종 승인까지 대기로 남습니다.' : r.kind === 'LEAVE_DAY' && d.attendancePolicy?.deductionRule !== 'NONE' ? '승인하면 신청 상태와 실제 연차 차감이 함께 반영됩니다.' : '승인하면 신청한 내용의 효력이 반영됩니다.'}</p>
+                  <p>{intermediate ? '승인하면 다음 결재자에게 전달됩니다. 신청은 최종 승인까지 대기로 남습니다.' : r.kind === 'LEAVE_DAY' && d.attendancePolicy?.deductionRule !== 'NONE' ? '승인하면 신청 상태와 실제 연차 차감이 함께 반영됩니다.' : '승인하면 신청한 내용이 반영됩니다.'}</p>
                   {versionFields}
                   <FormTable><Reason label="승인 검토 사유" /></FormTable>
                   <div className="wl-form-actions"><button className="t-btn primary">승인하기</button></div>
@@ -565,15 +562,7 @@ function Balances({ model: m, csrf }: { model: BalancesModel; csrf: CsrfToken })
       </Form>
       <section className="wl-section">
         <h2>{m.employee.displayName} · 기초 묶음</h2>
-        <ul className="wl-rows">
-          {m.buckets.map((b) => (
-            <li key={b.id}>
-              <a href={`/admin/leave-balances/buckets/${b.id}`}>
-                {bucketPeriod(b)} / 잔여 {b.balanceDays}일 / 대기 {b.pendingDays}일
-              </a>
-            </li>
-          ))}
-        </ul>
+        <BucketRows buckets={m.buckets} admin />
       </section>
       <section className="wl-section">
         <h2>근거 있는 기초 등록</h2>
@@ -604,13 +593,14 @@ function Ledger({ model: m }: { model: LedgerModel }) {
       valueGetter: ({ data }) => data ? ledgerKindName(data.entryKind) : '' }, entry => ledgerKindName(entry.entryKind)),
     sheetColumn<LedgerEntry>({ field: 'signedQuantityDays', headerName: '일수 증감', minWidth: 135, cellClass: 'w-sheet-number', filter: 'agNumberColumnFilter' }, entry => entry.signedQuantityDays),
     sheetColumn<LedgerEntry>({ field: 'effectiveOn', headerName: '기준일', minWidth: 150 }, entry => fmtDate(entry.effectiveOn)),
-    sheetColumn<LedgerEntry>({ colId: 'basis', headerName: '근거·사유', minWidth: 280, flex: 1, valueGetter: ({ data }) => data ? `${data.sourceReference} · ${data.reason}` : '' }, entry => `${entry.sourceReference} · ${entry.reason}`),
+    sheetColumn<LedgerEntry>({ field: 'sourceReference', headerName: '근거', minWidth: 180, flex: 1 }, entry => entry.sourceReference),
+    sheetColumn<LedgerEntry>({ field: 'reason', headerName: '사유', minWidth: 180, flex: 1 }, entry => entry.reason),
   ];
   return (
     <>
       <PageHeader title="연차 원장" help={<>
         <p>분류는 원장 금액을 변경하지 않습니다.</p>
-        <p>추가한 이력은 덮어쓰지 않습니다. 사용·복원은 원효력을 참조합니다.</p>
+        <p>추가한 이력은 덮어쓰지 않습니다. 사용과 복원은 원신청을 참조합니다.</p>
       </>} actions={<a className="t-btn" href={`/admin/leave-balances/buckets/${m.bucketId}/attributions`}>귀속연도 관리</a>} />
       <section className="wl-section">
         <WorklogSheet label="연차 원장" title="원장 이력" rows={m.ledger} columns={columns} getRowId={entry => entry.id} scope="all" />
@@ -626,7 +616,7 @@ function Ledger({ model: m }: { model: LedgerModel }) {
           {hidden('commandId', f.commandId)}
           <FormTable>
             <Field label="조정 일수 (0.5일 단위, 감액은 음수)" name="quantityDays" type="number" min="-100000" max="100000" step="0.5" value={f.quantityDays ?? ''} required />
-            <Field label="효력 기준일" name="effectiveOn" type="date" value={f.effectiveOn} required />
+            <Field label="조정 기준일" name="effectiveOn" type="date" value={f.effectiveOn} required />
             <Field label="근거 참조" name="sourceReference" value={f.sourceReference} maxLength={500} required />
             <Reason label="조정 사유" value={f.reason} />
           </FormTable>
@@ -689,8 +679,9 @@ function Month({ model: m }: { model: MonthModel }) {
       day => (away(day) ? '' : day.approvedLeaveDays ? day.approvedLeaveDays : '-')),
   ];
   const weekColumns = [
-    sheetColumn<PeriodView>({ colId: 'week', headerName: '주간', minWidth: 210, pinned: 'left',
-      valueGetter: ({ data }) => (data ? `${data.from} ~ ${previousDay(data.to)}` : '') }, week => `${week.from} ~ ${previousDay(week.to)}`),
+    sheetColumn<PeriodView>({ field: 'from', headerName: '시작일', minWidth: 124, pinned: 'left' }, week => week.from),
+    sheetColumn<PeriodView>({ field: 'to', headerName: '종료일', minWidth: 124,
+      valueGetter: ({ data }) => data && previousDay(data.to) }, week => previousDay(week.to)),
     sheetColumn<PeriodView>({ colId: 'confirmedWorkMillis', field: 'result.confirmedWorkMillis', headerName: '실근로', minWidth: 120,
       cellClass: 'w-sheet-number', filter: 'agNumberColumnFilter',
       getQuickFilterText: ({ data }) => (data ? duration(data.result.confirmedWorkMillis) : '') }, week => duration(week.result.confirmedWorkMillis)),
@@ -715,6 +706,7 @@ function Month({ model: m }: { model: MonthModel }) {
       <PageHeader title="근로시간" actions={settlement ? <SettlementBackLink href={settlement} />
         : reviewDay && <AttendanceListBackLink href={returnTo} />} />
       <Form action={m.admin ? '/admin/attendance' : '/me/worktime'} method="get" className="wl-querybar">
+        {m.admin && hidden('view', 'detail')}
         <Field label="기준 월" name="month" type="month" value={view.month} required />
         {m.admin && (
           <SelectField label="대상 사원" name="employeeId" value={m.employeeId}>
@@ -764,7 +756,7 @@ function Month({ model: m }: { model: MonthModel }) {
         <WorklogSheet label="주간 근로시간" title="주간" rows={view.weeks} columns={weekColumns} getRowId={week => week.from} scope="all" />
       </section>}
       {m.admin && (
-        <section className="wl-section">
+        <section className="wl-section" id="attendance-export">
           <h2>수동 재집계·검토용 Excel</h2>
           <p>
             <a href={`/admin/work-policies?employeeId=${m.employeeId}`}>주 기산점·적용 대상 검토</a>{' '}
@@ -795,6 +787,18 @@ function Month({ model: m }: { model: MonthModel }) {
     </>
   );
 }
+function PolicyRows({ rows, label }: {
+  rows: (PoliciesModel['policies'][number] | PoliciesModel['assessments'][number])[];
+  label: string;
+}) {
+  return <WorklogSheet label={label} rows={rows} scope="all" getRowId={r => r.id} columns={[
+    { field: 'validFrom', headerName: '시작일', minWidth: 124 },
+    { field: 'validTo', headerName: '종료일 (제외)', minWidth: 146, valueFormatter: ({value}) => value || '종료 없음' },
+    { colId: 'review', headerName: '검토 상태', minWidth: 112, valueGetter: ({data}) => data &&
+      (('mondayWeekReviewed' in data ? data.mondayWeekReviewed : data.generalRuleReviewed) ? '검토 완료' : '미확인') },
+    { field: 'basis', headerName: '근거', minWidth: 230, flex: 1, tooltipField: 'basis' },
+  ]}/>;
+}
 function Policies({ model: m }: { model: PoliciesModel }) {
   const p = m.policyForm,
     a = m.assessmentForm;
@@ -811,16 +815,7 @@ function Policies({ model: m }: { model: PoliciesModel }) {
       </Form>
       <section className="wl-section">
         <h2>사업장 주 기산점</h2>
-        <ul className="wl-rows">
-          {m.policies.map((r) => (
-            <li key={r.id}>
-              <div className="wl-rows-main">
-                <h3>v{r.revision} · {fmtDate(r.validFrom)} ~ {r.validTo == null ? '종료 없음' : fmtDate(r.validTo)}</h3>
-                <p>월요일 일치검토 {String(r.mondayWeekReviewed)} · {r.basis}</p>
-              </div>
-            </li>
-          ))}
-        </ul>
+        <PolicyRows label="주 기산점 이력" rows={m.policies} />
         <Form action="/admin/work-policies" method="post" className="wl-form">
           {hidden('commandId', p.commandId)}
           <FormTable>
@@ -837,16 +832,7 @@ function Policies({ model: m }: { model: PoliciesModel }) {
       </section>
       <section className="wl-section">
         <h2>사원별 일반 규정 적용 검토</h2>
-        <ul className="wl-rows">
-          {m.assessments.map((r) => (
-            <li key={r.id}>
-              <div className="wl-rows-main">
-                <h3>v{r.revision} · {fmtDate(r.validFrom)} ~ {r.validTo == null ? '종료 없음' : fmtDate(r.validTo)}</h3>
-                <p>일반규정 검토 {String(r.generalRuleReviewed)} · {r.basis}</p>
-              </div>
-            </li>
-          ))}
-        </ul>
+        <PolicyRows label="규정 적용 이력" rows={m.assessments} />
         <Form action="/admin/work-assessments" method="post" className="wl-form">
           {hidden('employeeId', a.employeeId)}
           {hidden('commandId', a.commandId)}
@@ -869,14 +855,22 @@ function Policies({ model: m }: { model: PoliciesModel }) {
     </>
   );
 }
-function EventTable({ events, label, outside }: { events: ClockEvent[] | null; label: string; outside?: Record<string, string> }) {
-  const kind = (event: ClockEvent) => [event.kind, outsideRecordLabel(outside?.[event.id])].filter(Boolean).join(' · ');
-  const columns = [
-    sheetColumn<ClockEvent>({ field: 'id', headerName: '사건 ID', minWidth: 200, pinned: 'left' }, event => event.id),
-    sheetColumn<ClockEvent>({ field: 'kind', headerName: '종류', minWidth: 100, valueGetter: ({ data }) => data ? kind(data) : '' }, kind),
-    sheetColumn<ClockEvent>({ field: 'occurredAt', headerName: '발생 시각 (서울)', minWidth: 240, flex: 1, valueGetter: ({ data }) => data ? fmtDateTime(data.occurredAt) : '' }, event => fmtDateTime(event.occurredAt)),
-  ];
-  return <WorklogSheet label={label} rows={events ?? []} columns={columns} getRowId={event => event.id} scope="all" />;
+function EventTable({ events, label, outside, times, title }: {
+  events: ClockEvent[] | null;
+  label: string;
+  outside?: Record<string, string>;
+  times?: Record<string, string>;
+  title?: string;
+}) {
+  const hasOutside = events?.some(event => outsideRecordLabel(outside?.[event.id]));
+  return <WorklogSheet<ClockEvent> title={title} label={label} rows={events ?? []} getRowId={event => event.id} scope="all"
+    columns={[
+      { field: 'kind', headerName: '구분', minWidth: 100, pinned: 'left', valueGetter: ({ data }) => data && eventName(data.kind) },
+      { field: 'occurredAt', headerName: '시각 (서울)', minWidth: 200, flex: 1,
+        valueGetter: ({ data }) => data && (times?.[data.id] ?? fmtDateTime(data.occurredAt)) },
+      { colId: 'outsideKind', headerName: '사외 근무', minWidth: 114, hide: !hasOutside,
+        valueGetter: ({ data }) => data && (outsideRecordLabel(outside?.[data.id]) ?? '—') },
+    ]} />;
 }
 function FrozenClock({ clock: c, outside }: { clock: DaySnapshot; outside?: Record<string, string> }) {
   const confirmation = c.confirmation;
@@ -884,27 +878,20 @@ function FrozenClock({ clock: c, outside }: { clock: DaySnapshot; outside?: Reco
     <>
       <section className="wl-section">
         <h2>당시 일정·휴일</h2>
-        <dl className="wl-form-table">
-          <dt>일정 버전 ID</dt>
-          <dd>{c.scheduleVersionId ?? '일정 미확인'}</dd>
-          <dt>휴일 캘린더 버전 ID</dt>
-          <dd>{c.calendarVersionId ?? '캘린더 미확인'}</dd>
-          <dt>일자 종류</dt>
-          <dd>{c.dayKind}</dd>
-        </dl>
+        {!c.scheduleVersionId && <p>일정 미확인</p>}
+        {!c.calendarVersionId && <p>캘린더 미확인</p>}
         {c.schedule && (
           <>
-            <p>{c.schedule.workday ? '소정 근무일' : '소정 비근무일'}</p>
+            <p>{c.schedule.workday ? '소정 근무일' : '휴일'}</p>
             {c.schedule.workMode === 'SELECTIVE' ? <p>{selectiveHours(c.schedule)}</p>
-              : <p>예정 시작·종료 {fmtTime(c.schedule.startTime)} / {fmtTime(c.schedule.endTime)}</p>}
+              : <dl className="wl-form-table">
+                  <dt>예정 시작</dt><dd>{fmtTime(c.schedule.startTime)}</dd>
+                  <dt>예정 종료</dt><dd>{fmtTime(c.schedule.endTime)}</dd>
+                </dl>}
             <h3>예정 휴게</h3>
-            <ul>
-              {c.schedule.breaks.map((b, i) => (
-                <li key={i}>
-                  {fmtTime(b.startTime)} ~ {fmtTime(b.endTime)}
-                </li>
-              ))}
-            </ul>
+            {c.schedule.breaks.length ? <RequestBreakTable label="예정 휴게" rows={c.schedule.breaks.map(b => ({
+              start: fmtTime(b.startTime), end: fmtTime(b.endTime),
+            }))} /> : <p>예정 휴게 없음</p>}
             <p>예정 휴게를 실제 확인 휴게로 자동 간주하지 않습니다.</p>
           </>
         )}
@@ -925,27 +912,17 @@ function FrozenClock({ clock: c, outside }: { clock: DaySnapshot; outside?: Reco
         {confirmation ? (
           <>
             <dl className="wl-form-table">
-              <dt>확인 ID</dt>
-              <dd>{confirmation.id}</dd>
-              <dt>확인 대상 사실·검토 개정</dt>
-              <dd>
-                {confirmation.confirmedInputRevision} / {confirmation.reviewRevision}
-              </dd>
-              <dt>실제 근로·휴게 일치 판단</dt>
-              <dd>
-                {String(confirmation.presenceAsWork)} / {String(confirmation.breaksMatch)}
-              </dd>
+              <dt>실제 근로</dt>
+              <dd>{confirmation.presenceAsWork ? '확인' : '미확인'}</dd>
+              <dt>휴게 일치</dt>
+              <dd>{confirmation.breaksMatch ? '일치' : '불일치'}</dd>
               <dt>확인 시각</dt>
               <dd>{fmtDateTime(confirmation.confirmedAt)}</dd>
             </dl>
             {confirmation.breaks.length === 0 && <p>확인된 휴게 구간 없음</p>}
-            <ul>
-              {confirmation.breaks.map((b, i) => (
-                <li key={i}>
-                  {fmtDateTime(b.startAt)} ~ {fmtDateTime(b.endAt)}
-                </li>
-              ))}
-            </ul>
+            {confirmation.breaks.length > 0 && <RequestBreakTable label="실제 휴게" rows={confirmation.breaks.map(b => ({
+              start: fmtDateTime(b.startAt), end: fmtDateTime(b.endAt),
+            }))} />}
           </>
         ) : (
           <p>저장된 실제 근로·휴게 확인 근거 없음</p>
@@ -972,7 +949,7 @@ function Result({ model: m }: { model: ResultModel }) {
   return (
     <section className="t-record-detail" aria-label="계산 근거 상세">
       <PageHeader title="계산 근거 상세" help={<>
-        <p>이 결과 ID에 저장된 계산 당시의 근거입니다. 현재 입력으로 바꾸거나 재집계하지 않습니다. 법률·급여 확정 자료가 아닌 검토용 결과입니다.</p>
+        <p>계산 당시 저장한 근거입니다. 현재 입력으로 바꾸거나 재집계하지 않습니다. 법률·급여 확정 자료가 아닌 검토용 결과입니다.</p>
         <p>시각 기준: Asia/Seoul (UTC+09:00) · 시간량: 시:분:초. 날짜와 실제 발생 시각은 구분합니다.</p>
       </>} actions={<>
         <SettlementBackLink href={m.settlementReturn} />
@@ -987,18 +964,8 @@ function Result({ model: m }: { model: ResultModel }) {
         </p>
         <p>사번·이름은 현재 사원 정보이며 아래 업무 근거는 계산 당시 값입니다.</p>
         <dl className="wl-form-table">
-          <dt>결과 ID</dt>
-          <dd>{day.id}</dd>
-          <dt>결과 개정·규칙</dt>
-          <dd>
-            v{day.resultRevision} · {day.ruleVersion}
-          </dd>
           <dt>상태</dt>
           <dd>{day.result.status}</dd>
-          <dt>사실·검토 개정</dt>
-          <dd>
-            {day.result.inputRevision} / {day.result.reviewRevision}
-          </dd>
           <dt>계산 시각</dt>
           <dd>{fmtDateTime(day.calculatedAt)}</dd>
         </dl>
@@ -1029,7 +996,7 @@ function Result({ model: m }: { model: ResultModel }) {
         <Summary entries={times} />
         <dl className="wl-form-table">
           <dt>승인 휴가</dt>
-          <dd>{day.result.leaveDays} DAY</dd>
+          <dd>{day.result.leaveDays}일</dd>
           <dt>유급휴가 인정시간</dt>
           <dd>{duration(day.result.paidLeaveMillis)}</dd>
         </dl>
@@ -1041,26 +1008,15 @@ function Result({ model: m }: { model: ResultModel }) {
         <section className="wl-section">
           <h2>계산 실행</h2>
           <dl className="wl-form-table">
-            <dt>실행 ID</dt>
-            <dd>{run.id}</dd>
-            <dt>실행 상태·엔진</dt>
-            <dd>
-              {run.status} · {run.engineVersion}
-            </dd>
-            <dt>요청한 기간 (양끝 포함)</dt>
-            <dd>
-              {fmtDate(run.fromDate)} ~ {fmtDate(run.toDate)}
-            </dd>
-            <dt>경계 주 포함 기간 (양끝 포함)</dt>
-            <dd>
-              {fmtDate(run.expandedFrom)} ~ {fmtDate(run.expandedTo)}
-            </dd>
-            <dt>요청 계정 ID</dt>
-            <dd>{run.requestedBy ?? '시스템'}</dd>
-            <dt>실행 시작·종료 시각</dt>
-            <dd>
-              {fmtDateTime(run.startedAt)} / {fmtDateTime(run.finishedAt)}
-            </dd>
+            <dt>실행 상태</dt><dd>{run.status}</dd>
+            <dt>요청 시작일</dt><dd>{fmtDate(run.fromDate)}</dd>
+            <dt>요청 종료일 (포함)</dt><dd>{fmtDate(run.toDate)}</dd>
+            <dt>경계 주 포함 시작일</dt><dd>{fmtDate(run.expandedFrom)}</dd>
+            <dt>경계 주 포함 종료일 (포함)</dt><dd>{fmtDate(run.expandedTo)}</dd>
+            <dt>요청 주체</dt>
+            <dd>{run.requestedBy ? '사용자' : '시스템'}</dd>
+            <dt>실행 시작 시각</dt><dd>{fmtDateTime(run.startedAt)}</dd>
+            <dt>실행 종료 시각</dt><dd>{fmtDateTime(run.finishedAt)}</dd>
           </dl>
         </section>
       )}
@@ -1079,9 +1035,6 @@ function Result({ model: m }: { model: ResultModel }) {
           <>
             <h3>주 기산점 검토</h3>
             <p>
-              {d.policy.id} · v{d.policy.revision}
-            </p>
-            <p>
               {fmtDate(d.policy.validFrom)} ~{' '}
               {d.policy.validTo == null ? '종료일 없음' : fmtDate(d.policy.validTo)} (종료일이
               있으면 미포함)
@@ -1096,9 +1049,6 @@ function Result({ model: m }: { model: ResultModel }) {
         {d.assessment ? (
           <>
             <h3>일반 규정 적용 검토</h3>
-            <p>
-              {d.assessment.id} · v{d.assessment.revision}
-            </p>
             <p>
               {fmtDate(d.assessment.validFrom)} ~{' '}
               {d.assessment.validTo == null ? '종료일 없음' : fmtDate(d.assessment.validTo)}{' '}
@@ -1127,21 +1077,9 @@ function Result({ model: m }: { model: ResultModel }) {
         )}
       </section>
       <section className="wl-section">
-        <h2>당시 신청·효력 참조</h2>
-        <h3>승인 휴가 효력 ID</h3>
-        {d.leaveEffects.length === 0 && <p>저장된 승인 휴가 참조 없음 또는 근거 확인 필요</p>}
-        <ul>
-          {d.leaveEffects.map((id) => (
-            <li key={id}>{id}</li>
-          ))}
-        </ul>
-        <h3>대기 정정 신청 ID</h3>
-        {d.pendingCorrections.length === 0 && <p>저장된 대기 정정 참조 없음 또는 근거 확인 필요</p>}
-        <ul>
-          {d.pendingCorrections.map((id) => (
-            <li key={id}>{id}</li>
-          ))}
-        </ul>
+        <h2>당시 신청 내역</h2>
+        <p>{d.leaveEffects.length ? `승인 휴가 ${d.leaveEffects.length}건` : '저장된 승인 휴가 참조 없음 또는 근거 확인 필요'}</p>
+        <p>{d.pendingCorrections.length ? `대기 정정 ${d.pendingCorrections.length}건` : '저장된 대기 정정 참조 없음 또는 근거 확인 필요'}</p>
       </section>
     </section>
   );
@@ -1150,9 +1088,8 @@ function Result({ model: m }: { model: ResultModel }) {
 function Audit({ model: m }: { model: AuditModel }) {
   const columns = [
     sheetColumn<AuditRow>({ field: 'at', headerName: '서울 시각', minWidth: 230, pinned: 'left', valueGetter: ({ data }) => data ? fmtDateTime(data.at) : '' }, row => fmtDateTime(row.at)),
-    sheetColumn<AuditRow>({ field: 'action', headerName: '행위·상세', minWidth: 180 }, row => <a href={`/admin/audit/${row.id}`}>{row.action}</a>),
-    sheetColumn<AuditRow>({ colId: 'target', headerName: '대상', minWidth: 260, valueGetter: ({ data }) => data ? `${data.targetKind} · ${data.targetId}` : '' }, row => `${row.targetKind} · ${row.targetId}`),
-    sheetColumn<AuditRow>({ field: 'actorAccountId', headerName: '처리 계정', minWidth: 220 }, row => row.actorAccountId),
+    sheetColumn<AuditRow>({ field: 'action', headerName: '행위', minWidth: 180 }, row => <a href={`/admin/audit/${row.id}`}>{row.action}</a>),
+    sheetColumn<AuditRow>({ field: 'targetKind', headerName: '대상', minWidth: 140 }, row => row.targetKind),
     sheetColumn<AuditRow>({ field: 'reason', headerName: '사유', minWidth: 240, flex: 1 }, row => row.reason),
   ];
   return (
@@ -1234,7 +1171,7 @@ function AuditDetailPage({ audit: a }: { audit: AuditDetail }) {
 const eventName = (kind: string) => (kind === 'IN' ? '출근' : kind === 'OUT' ? '퇴근' : kind);
 function scheduleLine(day: DaySnapshot) {
   if (day.schedule == null) return null;
-  const head = day.dayKind === 'HOLIDAY' ? '휴일' : day.dayKind === 'NON_WORKDAY' || !day.schedule.workday ? '비근무일'
+  const head = day.dayKind === 'HOLIDAY' || day.dayKind === 'NON_WORKDAY' || !day.schedule.workday ? '휴일'
     : day.schedule.workMode === 'SELECTIVE' ? selectiveHours(day.schedule)
     : `예정 ${fmtTime(day.schedule.startTime)}~${fmtTime(day.schedule.endTime)}`;
   const pauseLabel = day.schedule.workMode === 'SELECTIVE' ? '예정 휴게' : '휴게';
@@ -1247,12 +1184,6 @@ export function AttendanceRecord({ data, showSchedule = true }: { data: Record<s
   const correctionHref = m.settlementReturn ? '/me/requests/correction?' + new URLSearchParams({
     date: d.workDate, mode: 'full', settlementReturn: m.settlementReturn,
   }) : `/me/requests/new?year=${d.workDate.slice(0, 4)}&kind=ATTENDANCE_CORRECTION&date=${d.workDate}`;
-  const time = (event: ClockEvent) => m.eventTimes?.[event.id] ?? fmtDateTime(event.occurredAt);
-  const kindLabel = (event: ClockEvent) => [eventName(event.kind), outsideRecordLabel(m.outsideEvents?.[event.id])].filter(Boolean).join(' · ');
-  const columns = [
-    sheetColumn<ClockEvent>({ field: 'kind', headerName: '구분', minWidth: 120, pinned: 'left', valueGetter: ({ data }) => data ? kindLabel(data) : '' }, kindLabel),
-    sheetColumn<ClockEvent>({ field: 'occurredAt', headerName: '시각', minWidth: 200, flex: 1, valueGetter: ({ data }) => data ? time(data) : '' }, time),
-  ];
   const effective = d.effectiveEvents ?? d.events;
   const changedEvents =
     d.effectiveEvents != null &&
@@ -1267,14 +1198,11 @@ export function AttendanceRecord({ data, showSchedule = true }: { data: Record<s
     <section className="wl-section">
       {d.schedule == null ? <p className="notice">근무 일정 미배정</p> : showSchedule && <p className="t-muted">{scheduleLine(d)}</p>}
       <div className="t-sheet-compact">
-        <WorklogSheet title="출퇴근 기록" label="출퇴근 기록" rows={d.events} columns={columns} getRowId={event => event.id} scope="all" />
+        <EventTable title="출퇴근 기록" label="출퇴근 기록" events={d.events} times={m.eventTimes} outside={m.outsideEvents} />
       </div>
       {changedEvents && (
-        <div className="notice">
-          <h3>정정 반영 기록</h3>
-          <ul>
-            {d.effectiveEvents?.map(e => <li key={e.id}>{eventName(e.kind)} · {time(e)}</li>)}
-          </ul>
+        <div className="t-sheet-compact">
+          <EventTable title="정정 반영 기록" label="정정 반영 기록" events={effective} times={m.eventTimes} outside={m.outsideEvents} />
         </div>
       )}
       {d.confirmation && (
@@ -1337,6 +1265,12 @@ export function WorkflowPages(props: PageProps): React.ReactNode | null {
     case 'request/personal-ledger':
       content = <PersonalLeaveLedger ledger={data.ledger as PersonalLedger} />;
       break;
+    case 'worktime/monthly-aggregation': {
+      const monthly = data.monthlyAttendance as Omit<MonthlyAttendancePageProps, 'csrf'>;
+      return <MonthlyAttendancePage key={monthly.month} {...monthly} csrf={props.csrf} />;
+    }
+    case 'worktime/daily-management':
+      return <DailyWorkManagementPage model={data.dailyWorkManagement as DailyWorkManagementModel} />;
     case 'worktime/month':
       content = <Month model={data as unknown as MonthModel} />;
       break;

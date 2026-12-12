@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import { fetchPage, PageRequestError } from '../transport';
 import type { CsrfToken } from '../types';
 import { CheckoutFollowUpForm } from './CheckoutFollowUpForm';
@@ -55,6 +55,7 @@ export function canManageMonthEnd(data: Record<string, unknown>) {
 
 interface EmployeeDayProps {
   row: ReviewRow;
+  rowNumber: number;
   returnTo: string;
   canRequest: boolean;
   csrf: CsrfToken;
@@ -67,7 +68,7 @@ interface EmployeeDayProps {
   followUpLocked: boolean;
 }
 
-function EmployeeDay({ row, returnTo, canRequest, csrf, reload, active, setActive, selected, onSelect,
+function EmployeeDay({ row, rowNumber, returnTo, canRequest, csrf, reload, active, setActive, selected, onSelect,
   selectionLocked, followUpLocked }: EmployeeDayProps) {
   const trigger = useRef<HTMLButtonElement>(null);
   const key = dayKey(row);
@@ -77,30 +78,43 @@ function EmployeeDay({ row, returnTo, canRequest, csrf, reload, active, setActiv
     && (!followUp || followUp.status === 'RESOLVED');
   const back = new URLSearchParams({ returnTo });
   const worktime = new URLSearchParams({ employeeId: row.employeeId, month: row.workDate.slice(0, 7), workDate: row.workDate, returnTo });
-  return <li className="month-review-row" aria-label={row.workDate + ' ' + row.employeeNo + ' ' + row.employeeName}>
-    {canRequest ? <label className="month-review-select">
-      <input type="checkbox" aria-label={[row.employeeNo, row.employeeName, row.workDate, '선택'].join(' ')}
-        checked={selected} disabled={selectionLocked} onChange={onSelect} />
-      <time dateTime={row.workDate}>{row.workDate}</time>
-    </label> : <time dateTime={row.workDate}>{row.workDate}</time>}
-    <div><strong>{row.employeeNo} · {row.employeeName}</strong><small>{row.organizationName ?? '소속 미등록'}</small></div>
-    <div className="month-review-reasons">
-      {row.reasons.filter(reason => !followUp || monthEndReasons[reason] !== followUpStatusNames[followUp.status])
-        .map(reason => <span key={reason}>{monthEndReasons[reason]}</span>)}
-      {followUp && <><strong className="checkout-follow-up-state">{followUpStatusNames[followUp.status]}</strong>
-        <span className="checkout-follow-up-note">{followUp.reason}</span></>}
-    </div>
-    <div className="actions">
-      <a className="t-btn" href={'/admin/attendance?' + worktime}>근태 집계</a>
-      {row.resultId && <a className="t-btn" href={'/worktime/results/' + encodeURIComponent(row.resultId) + '?' + back}>계산 근거</a>}
-      {requestId && <a className="t-btn" href={'/requests/' + encodeURIComponent(requestId) + '?' + back}>
-        {followUp?.status === 'REQUESTED' && !row.pendingRequestId ? '이전 정정 상세' : '정정 상세'}</a>}
-      {eligible && <button className="t-btn" type="button" ref={trigger} aria-expanded={active === key}
-        disabled={active !== null || followUpLocked} onClick={() => setActive(key)}>보완 요청</button>}
-    </div>
-    {eligible && active === key && <CheckoutFollowUpForm employee={row} csrf={csrf} reload={reload}
-      close={() => { setActive(null); requestAnimationFrame(() => trigger.current?.focus()); }} />}
-  </li>;
+  const correctionLabel = followUp?.status === 'REQUESTED' && !row.pendingRequestId ? '이전 정정 상세' : '정정 상세';
+  const followUpState = followUp && followUpStatusNames[followUp.status];
+  const reasons = row.reasons.map(reason => monthEndReasons[reason]).filter(reason => reason !== followUpState);
+  return <>
+    <tr aria-label={row.workDate + ' ' + row.employeeNo + ' ' + row.employeeName}>
+      <td className="month-review-number">{rowNumber}</td>
+      {canRequest && <td className="month-review-action-cell"><label className="month-review-select">
+        <input type="checkbox" aria-label={[row.employeeNo, row.employeeName, row.workDate, '선택'].join(' ')}
+          checked={selected} disabled={selectionLocked} onChange={onSelect} />
+      </label></td>}
+      <td><time dateTime={row.workDate}>{row.workDate}</time></td>
+      <td>{row.employeeNo}</td>
+      <td>{row.employeeName}</td>
+      <td>{row.organizationName ?? '소속 미등록'}</td>
+      <td className="month-review-reasons">{reasons.map((reason, index) => (
+        <Fragment key={reason}>{index > 0 && ' · '}<span>{reason}</span></Fragment>
+      ))}
+        {reasons.length === 0 && '–'}
+      </td>
+      <td>{followUpState ? <strong>{followUpState}</strong> : '–'}</td>
+      <td className="month-review-reasons">{followUp?.reason || '–'}</td>
+      <td className="month-review-action-cell"><a className="month-review-icon" href={'/admin/attendance?' + worktime}
+        aria-label="근태 집계" title="근태 집계" aria-haspopup="dialog"><span aria-hidden="true">📊</span></a></td>
+      <td className="month-review-action-cell">{row.resultId ? <a className="month-review-icon"
+        href={'/worktime/results/' + encodeURIComponent(row.resultId) + '?' + back}
+        aria-label="계산 근거" title="계산 근거" aria-haspopup="dialog"><span aria-hidden="true">📄</span></a> : '–'}</td>
+      <td className="month-review-action-cell">{requestId ? <a className="month-review-icon"
+        href={'/requests/' + encodeURIComponent(requestId) + '?' + back} aria-label={correctionLabel}
+        title={correctionLabel} aria-haspopup="dialog"><span aria-hidden="true">📝</span></a> : '–'}</td>
+      {canRequest && <td className="month-review-action-cell">{eligible ? <button className="t-btn" type="button" ref={trigger}
+        aria-expanded={active === key} disabled={active !== null || followUpLocked} onClick={() => setActive(key)}>보완 요청</button> : '–'}</td>}
+    </tr>
+    {eligible && active === key && <tr className="month-review-extra"><td colSpan={13}>
+      <CheckoutFollowUpForm employee={row} csrf={csrf} reload={reload}
+        close={() => { setActive(null); requestAnimationFrame(() => trigger.current?.focus()); }} />
+    </td></tr>}
+  </>;
 }
 
 export function MonthEndReviewPage({ model, canRequest, csrf, reload }: {
@@ -184,23 +198,23 @@ export function MonthEndReviewPage({ model, canRequest, csrf, reload }: {
   return <>
     <PageHeader title="회사 근무현황" />
     <CompanyAttendanceViews active="month-end" />
-    <Form action={path} method="get" className="wl-querybar" onChange={event => {
+    <Form action={path} method="get" className="wl-querybar month-review-filters" onChange={event => {
       const fields = new FormData(event.currentTarget);
       setQueryChanged(fields.get('month') !== m.month || (fields.get('organizationId') || null) !== m.organizationId
         || String(fields.get('q') ?? '').trim() !== m.q || fields.get('reason') !== m.reason);
       setSelection(new Set());
     }}>
       <input type="hidden" name="view" value="month-end" />
-      <Field label="조회 월" name="month" type="month" value={m.month} max={m.latestMonth} disabled={filterLocked} required />
-      <SelectField label="근무일 당시 소속" name="organizationId" value={m.organizationId} disabled={filterLocked}>
+      <div><Field label="조회 월" name="month" type="month" value={m.month} max={m.latestMonth} disabled={filterLocked} required /></div>
+      <div><SelectField label="근무일 당시 소속" name="organizationId" value={m.organizationId} disabled={filterLocked}>
         <option value="">전체 조직</option>
         {m.options.map(org => <option key={org.id} value={org.id}>{org.code} · {org.name}</option>)}
-      </SelectField>
-      <Field label="사번 또는 이름" name="q" value={m.q} maxLength={100} disabled={filterLocked} />
-      <SelectField label="확인 사유" name="reason" value={m.reason} disabled={filterLocked}>
+      </SelectField></div>
+      <div><Field label="사번 또는 이름" name="q" value={m.q} maxLength={100} disabled={filterLocked} /></div>
+      <div><SelectField label="확인 사유" name="reason" value={m.reason} disabled={filterLocked}>
         <option value="ALL">전체 사유</option>
         {Object.entries(monthEndReasons).map(([key,label]) => <option key={key} value={key}>{label}</option>)}
-      </SelectField>
+      </SelectField></div>
       <div className="wl-querybar-actions"><button className="t-btn wl-query-submit" type="submit" disabled={filterLocked}>조회</button></div>
     </Form>
     {queryChanged && <p className="t-subtle" role="status">변경한 조건으로 조회해 주세요. 현재 목록은 {m.month} 기준입니다.</p>}
@@ -215,27 +229,38 @@ export function MonthEndReviewPage({ model, canRequest, csrf, reload }: {
       {closureList === 'failed' && <><ErrorNotice message="최신 월말 확인 대상 목록을 불러오지 못했습니다. 다시 조회해 주세요." />
         <button className="t-btn" type="button" onClick={() => setClosureList('loading')}>월말 목록 다시 조회</button></>}
       {m.month === m.latestMonth && <p className="t-subtle">이번 달은 어제 근무일까지 조회합니다.</p>}
-      {listCurrent && canRequest && m.rows.length > 0 && <div className="month-review-selection">
-        <label className="month-review-select"><input ref={selectAll} type="checkbox" checked={all} disabled={selectionLocked}
-          onChange={() => setSelection(all ? new Set() : new Set(m.rows.map(dayKey)))} />현재 페이지 전체 선택</label>
-        {!target && <>
-          <span role="status">선택 {chosen.length}건</span>
-          <button ref={trigger} className="t-btn primary" type="button" disabled={selectionLocked || !chosen.length}
-            onClick={() => setTarget({ month: m.month, organizationId: m.organizationId, q: m.q, reason: m.reason, page: m.page,
-              rows: chosen.map(({ employeeId, workDate }) => ({ employeeId, workDate })) })}>선택 재집계</button>
-        </>}
+      {listCurrent && canRequest && m.rows.length > 0 && !target && <div className="month-review-selection">
+        <span role="status">{chosen.length > 0 && `선택 ${chosen.length}건`}</span>
+        <button ref={trigger} className="t-btn primary" type="button" disabled={selectionLocked || !chosen.length}
+          onClick={() => setTarget({ month: m.month, organizationId: m.organizationId, q: m.q, reason: m.reason, page: m.page,
+            rows: chosen.map(({ employeeId, workDate }) => ({ employeeId, workDate })) })}>선택 재집계</button>
       </div>}
       {canRequest && target && <MonthEndBatch target={target} csrf={token} returnTo={returnTo}
         close={closeBatch} onCalculated={() => setListCurrent(false)} refresh={refresh} deny={deny} reload={reload} />}
-      {listCurrent && (m.rows.length === 0 ? <p>선택한 조건에 해당하는 월말 확인 대상이 없습니다.</p> : <>
-        <div className="month-review-row month-review-columns" aria-hidden="true"><span>근무일</span><span>사원·당시 소속</span><span>확인 사유</span><span>상세</span></div>
-        <ul className="month-review-list" aria-label="월말 확인 사원과 근무일">
-          {m.rows.map(row => <EmployeeDay key={dayKey(row)} row={row} returnTo={returnTo}
-            canRequest={canRequest} csrf={token} reload={reload} active={active} setActive={setActive}
-            selected={selection.has(dayKey(row))} onSelect={() => toggle(row)} selectionLocked={selectionLocked}
-            followUpLocked={selectionLocked || chosen.length > 0} />)}
-        </ul>
-      </>)}
+      {listCurrent && (m.rows.length === 0 ? <p>선택한 조건에 해당하는 월말 확인 대상이 없습니다.</p> :
+        <div className="t-sheet-compact month-review-sheet" role="region" aria-label="월말 확인 대상 시트" tabIndex={0}>
+          <table className="month-review-table" aria-label="월말 확인 사원과 근무일">
+            <thead><tr>
+              <th className="month-review-number" scope="col">No</th>
+              {canRequest && <th className="month-review-action-cell" scope="col" aria-label="현재 페이지 전체 선택">
+                <label className="month-review-select"><input ref={selectAll} type="checkbox" checked={all} disabled={selectionLocked}
+                  aria-label="현재 페이지 전체 선택" onChange={() => setSelection(all ? new Set() : new Set(m.rows.map(dayKey)))} /></label>
+              </th>}
+              <th className="month-review-date" scope="col">근무일</th>
+              <th className="month-review-employee-no" scope="col">사번</th><th scope="col">이름</th>
+              <th scope="col">당시 소속</th><th scope="col">확인 사유</th>
+              <th scope="col">보완 상태</th><th scope="col">보완 사유</th>
+              <th className="month-review-action-cell" scope="col">근태 집계</th>
+              <th className="month-review-action-cell" scope="col">계산 근거</th>
+              <th className="month-review-action-cell" scope="col">정정 상세</th>
+              {canRequest && <th className="month-review-action-cell" scope="col">보완 요청</th>}
+            </tr></thead>
+            <tbody>{m.rows.map((row, index) => <EmployeeDay key={dayKey(row)} row={row} rowNumber={m.page * 50 + index + 1} returnTo={returnTo}
+              canRequest={canRequest} csrf={token} reload={reload} active={active} setActive={setActive}
+              selected={selection.has(dayKey(row))} onSelect={() => toggle(row)} selectionLocked={selectionLocked}
+              followUpLocked={selectionLocked || chosen.length > 0} />)}</tbody>
+          </table>
+        </div>)}
       {listCurrent && (m.hasPrevious || m.hasNext) && <nav className="actions pagination" aria-label="확인 대상 페이지">
         {m.hasPrevious && (filterLocked ? <span aria-disabled="true">이전</span> : <a href={listHref(m,m.page - 1,source)}>이전</a>)}
         <span>{m.page + 1}페이지</span>

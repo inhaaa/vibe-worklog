@@ -48,17 +48,17 @@ export function Form({ method = 'post', children, onChange, autoQueryDates = tru
   );
 }
 
-/** 문서형 표(설계 7.8). 안의 Field·SelectField·TextAreaField는 항목명·값 칸 한 행으로 그린다. */
+/** 단건 입력 시트. 필드의 실제 label과 폼 전송 순서를 유지한다. */
 const FormTableContext = createContext(false);
 export function FormTable({ columns = 1, children }: { columns?: 1 | 2; children: ReactNode }) {
   return (
     <FormTableContext value={true}>
-      <div className="wl-form-table" data-columns={columns === 2 ? 2 : undefined}>{children}</div>
+      <div className="wl-form-table wl-input-sheet" data-columns={columns === 2 ? 2 : undefined}>{children}</div>
     </FormTableContext>
   );
 }
 
-/** 문서형 표의 한 행. htmlFor가 없으면 값 칸을 항목명으로 이름 붙인 group으로 둔다(묶음·체크 항목). */
+/** 단일 컨트롤은 label로, 여러 선택지 등은 이름 있는 group으로 연결한다. */
 export function FormRow({
   label,
   htmlFor,
@@ -196,6 +196,8 @@ export function ErrorNotice({ message }: { message?: string | null }) {
     </p>
   ) : null;
 }
+const seoulDate = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul' });
+export const seoulToday = () => seoulDate.format(new Date());
 export const fmtDate = (value?: string | null) => (value ? value.slice(0, 10) : '미지정');
 export function fmtTime(value?: string | null) {
   if (!value) return '미확인';

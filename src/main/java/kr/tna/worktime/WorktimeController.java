@@ -3,6 +3,7 @@ package kr.tna.worktime;
 import java.time.*;
 import java.util.*;
 import java.util.function.Supplier;
+import kr.tna.common.auth.LocalDemoLogin;
 import kr.tna.common.auth.TnaPrincipal;
 import kr.tna.org.OrgCommands;
 import kr.tna.org.OrgException;
@@ -21,17 +22,27 @@ import org.springframework.web.util.UriComponentsBuilder;
 public class WorktimeController {
     private final WorktimeService worktime;private final OrgCommands commands;
     private final SelectiveSettlementReturn settlements;
-    public WorktimeController(WorktimeService worktime, OrgCommands commands, SelectiveSettlementReturn settlements) {
+    private final LocalDemoLogin demo;
+    public WorktimeController(WorktimeService worktime, OrgCommands commands, SelectiveSettlementReturn settlements, LocalDemoLogin demo) {
         this.worktime = worktime;
         this.commands = commands;
         this.settlements = settlements;
+        this.demo = demo;
     }
     @GetMapping("/admin/attendance")
     ModelAndView overview(@AuthenticationPrincipal TnaPrincipal a, @RequestParam(required=false) UUID employeeId,
             @RequestParam(required=false) @DateTimeFormat(pattern="uuuu-MM") YearMonth month,
             @RequestParam(required=false) @DateTimeFormat(iso=DateTimeFormat.ISO.DATE) LocalDate workDate,
-            @RequestParam(required=false) String returnTo, @RequestParam(required=false) String settlementReturn) {
-        YearMonth shownMonth = month == null ? YearMonth.from(commands.today()) : month;
+            @RequestParam(required=false) String returnTo, @RequestParam(required=false) String settlementReturn,
+            @RequestParam(required=false) String view) {
+        YearMonth latestMonth = YearMonth.from(commands.today());
+        if (employeeId == null && workDate == null && returnTo == null && settlementReturn == null && !"detail".equals(view)) {
+            YearMonth shownMonth = month == null ? latestMonth.minusMonths(1) : month;
+            if (shownMonth.getYear() < 1 || shownMonth.getYear() > 9999) throw OrgException.invalid("조회 월을 확인해 주세요.");
+            return new ModelAndView("worktime/monthly-aggregation").addObject("monthlyAttendance",
+                    Map.of("month", shownMonth, "latestMonth", latestMonth, "canExecute", !demo.publicDemo()));
+        }
+        YearMonth shownMonth = month == null ? latestMonth : month;
         UUID target = employeeId == null ? a.employeeId() : employeeId;
         return reviewContext(monthPage(a, target, shownMonth, true), workDate, shownMonth, returnTo,
                 settlements.admin(a, settlementReturn, target, workDate));

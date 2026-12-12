@@ -46,6 +46,7 @@ import tools.jackson.databind.json.JsonMapper;
 @Service
 public final class WorktimeService {
     static final String RULE_VERSION="CALC-4";
+    private static final int MONTHLY_EMPLOYEE_BATCH = 50;
     private static final Logger LOG=LoggerFactory.getLogger(WorktimeService.class);
     private static final ZoneId SEOUL=ZoneId.of("Asia/Seoul");
     private static final DateTimeFormatter EXPORT_INSTANT=DateTimeFormatter.ofPattern("uuuu-MM-dd'T'HH:mm:ss.SSSXXX",Locale.ROOT).withZone(SEOUL);
@@ -170,6 +171,91 @@ public final class WorktimeService {
         return companyAccess.read(actor,()->readMonthDays(actor.tenantId(),employee(actor.tenantId(),employeeId),month.atDay(1),month.atEndOfMonth()).days());
     }
 
+    public CompanyMonth companyMonth(TnaPrincipal actor, List<UUID> employeeIds, UUID selectedEmployee, YearMonth month) {
+        if (employeeIds.size() > 51 || month == null || month.getYear() < 1 || month.getYear() > 9999)
+            throw OrgException.invalid("대상 사원과 조회 월을 확인해 주세요.");
+        return companyAccess.read(actor, () -> {
+            if (employeeIds.isEmpty()) return new CompanyMonth(Map.of(), List.of());
+            var tenant = actor.tenantId();
+            var from = month.atDay(1);
+            var to = month.atEndOfMonth();
+            var today = LocalDate.now(clock.withZone(SEOUL));
+            var people = new HashMap<UUID, Employee>();
+            for (var employee : employees.getMany(tenant, employeeIds)) people.put(employee.id(), employee);
+            var stored = latestCompanyDays(tenant, employeeIds, from, to);
+            boolean closed = !mapper.closedMonths(tenant, from, to).isEmpty();
+            var byEmployee = new HashMap<UUID, List<MonthDay>>();
+            for (var row : mapper.companyMonthDays(tenant, employeeIds, from, to)) {
+                var employee = people.get(row.employeeId());
+                if (employee == null) continue;
+                var result = stored.getOrDefault(employee.id(), Map.of()).get(row.workDate());
+                byEmployee.computeIfAbsent(employee.id(), id -> new ArrayList<>()).add(monthDay(employee, row, result, today, closed));
+            }
+            var totals = new HashMap<UUID, CompanyTotals>();
+            byEmployee.forEach((id, days) -> totals.put(id, companyTotals(days)));
+            var selected = byEmployee.getOrDefault(selectedEmployee, List.of()).stream()
+                    .map(day -> new CompanyDay(day.view(), effectiveTime(day.snapshot(), "IN"), effectiveTime(day.snapshot(), "OUT")))
+                    .toList();
+            return new CompanyMonth(Map.copyOf(totals), selected);
+        });
+    }
+
+    public record DailyCompanyDay(DayView day, Instant effectiveIn, Instant effectiveOut, boolean inProgress) { }
+
+    public List<DailyCompanyDay> companyDay(TnaPrincipal actor, List<UUID> employeeIds, LocalDate date) {
+        if (actor == null || !actor.roles().contains("ATTENDANCE_ADMIN")) throw OrgException.forbidden();
+        if (employeeIds.size() > 50 || date == null) throw OrgException.invalid("대상 사원과 근무일을 확인해 주세요.");
+        return administration.read(actor, () -> {
+            if (employeeIds.isEmpty()) return List.of();
+            var tenant = actor.tenantId();
+            var today = LocalDate.now(clock.withZone(SEOUL));
+            var people = new HashMap<UUID, Employee>();
+            for (var employee : employees.getMany(tenant, employeeIds)) people.put(employee.id(), employee);
+            var stored = new HashMap<UUID, WorktimeMapper.ResultRow>();
+            for (var result : mapper.companyLatestDays(tenant, employeeIds, date, date)) stored.put(result.employeeId(), result);
+            boolean closed = !mapper.closedMonths(tenant, date, date).isEmpty();
+            var days = new ArrayList<DailyCompanyDay>();
+            for (var row : mapper.companyMonthDays(tenant, employeeIds, date, date)) {
+                var employee = people.get(row.employeeId());
+                if (employee == null) continue;
+                var day = monthDay(employee, row, stored.get(employee.id()), today, closed);
+                var snapshot = day.snapshot();
+                var in = effectiveTime(snapshot, "IN");
+                var out = effectiveTime(snapshot, "OUT");
+                boolean inProgress = today.equals(date) && in != null && snapshot.effectiveEvents().size() == 1
+                        && date.equals(in.atZone(SEOUL).toLocalDate()) && !day.facts().pendingCorrection()
+                        && day.facts().approvedLeaveDays() < 1;
+                days.add(new DailyCompanyDay(day.view(), in, out, inProgress));
+            }
+            return List.copyOf(days);
+        });
+    }
+
+    private CompanyTotals companyTotals(List<MonthDay> days) {
+        var employed = days.stream().filter(day -> day.view().employed()).toList();
+        var scheduled = employed.stream().map(this::companyScheduledMillis).filter(java.util.Objects::nonNull)
+                .mapToLong(Long::longValue).summaryStatistics();
+        var confirmed = employed.stream().map(MonthDay::view).filter(DayView::current)
+                .map(day -> day.result().actualWorkMillis()).filter(java.util.Objects::nonNull)
+                .mapToLong(Long::longValue).summaryStatistics();
+        Long planned = !employed.isEmpty() && scheduled.getCount() == employed.size() ? scheduled.getSum() : null;
+        Long actual = confirmed.getCount() > 0 ? confirmed.getSum() : null;
+        return new CompanyTotals(planned, actual, planned == null || actual == null ? null : Math.max(0L, planned - actual));
+    }
+
+    private Long companyScheduledMillis(MonthDay day) {
+        return switch (day.facts().dayKind()) {
+            case UNCONFIRMED -> null;
+            case NON_WORKDAY, HOLIDAY -> 0L;
+            case WORKDAY -> calculator.day(day.facts()).scheduledMillis();
+        };
+    }
+
+    private static Instant effectiveTime(ClockData.DaySnapshot day, String kind) {
+        var events = day.effectiveEvents().stream().filter(event -> kind.equals(event.kind())).limit(2).toList();
+        return events.size() == 1 ? events.getFirst().occurredAt() : null;
+    }
+
     public record LeaveAttendanceDay(LocalDate date, boolean scheduled, boolean attended, boolean leave,
             boolean unresolved, double absenceDays, String source, UUID resultId, long resultRevision) { }
 
@@ -206,7 +292,7 @@ public final class WorktimeService {
         boolean own = employeeId.equals(actor.employeeId());
         if (!own && !actor.roles().contains("ATTENDANCE_ADMIN")) return false;
         Supplier<Boolean> matches = () -> {
-            var employee = employees.get(actor.tenantId(), employeeId);
+            var employee = employees.attendanceEmployee(actor.tenantId(), employeeId);
             if (employee == null) return false;
             var today = LocalDate.now(clock.withZone(SEOUL));
             return mapper.settlementDays(actor.tenantId(), employeeId, date, date).stream()
@@ -315,6 +401,45 @@ public final class WorktimeService {
         return administration.execute(actor,commandId,action,"CALCULATION_RUN",fingerprint(action,target,from,to,checked),checked,()->
                 calculate(actor,employee(actor.tenantId(),target),from,to));
     }
+
+    record MonthlyCounts(int dayCount, int checkedDayCount) { }
+
+    /** Call inside the audited monthly command after acquiring its exclusive tenant lock. */
+    MonthlyCounts calculateMonthly(TnaPrincipal actor, List<Employee> people, LocalDate from, LocalDate through) {
+        range(from, through);
+        var today = LocalDate.now(clock.withZone(SEOUL));
+        if (!through.isBefore(today) || !YearMonth.from(from).equals(YearMonth.from(through))) {
+            throw OrgException.invalid("해당 월의 지난 근무일만 집계할 수 있습니다.");
+        }
+        int checkedDays = 0, savedDays = 0;
+        var tenant = actor.tenantId();
+        for (int start = 0; start < people.size(); start += MONTHLY_EMPLOYEE_BATCH) {
+            var batch = people.subList(start, Math.min(people.size(), start + MONTHLY_EMPLOYEE_BATCH));
+            var byId = new HashMap<UUID, Employee>();
+            for (var person : batch) byId.put(person.id(), person);
+            var ids = batch.stream().map(Employee::id).toList();
+            var stored = latestCompanyDays(tenant, ids, from, through);
+            var pending = new HashMap<UUID, List<LocalDate>>();
+            for (var row : mapper.companyMonthDays(tenant, ids, from, through)) {
+                var person = byId.get(row.employeeId());
+                var date = row.workDate();
+                if (person == null || date.isBefore(from) || date.isAfter(through) || !employed(person, date)) continue;
+                checkedDays++;
+                var result = stored.getOrDefault(person.id(), Map.of()).get(date);
+                if (!freshAtEnd(date, today, result) || !monthDay(person, row, result, today, false).view().current()) {
+                    pending.computeIfAbsent(person.id(), id -> new ArrayList<>()).add(date);
+                }
+            }
+            for (var person : batch) {
+                var dates = pending.get(person.id());
+                if (dates == null) continue;
+                var window = new CalculationWindow(dates.getFirst(), dates.getLast());
+                storeRun(actor, person, window.start(), window.end(), window, dates);
+                savedDays += dates.size();
+            }
+        }
+        return new MonthlyCounts(savedDays, checkedDays);
+    }
     /**
      * 퇴근 기록(자동 확인) 또는 본인 근무 확인 직후 그날이 속한 주(월~일)를 계산한다. 주 40시간 초과는 7일이 모두 현재 결과여야 나오므로 기록 없는 휴무일도 함께 계산한다.
      * 같은 퇴근·확인 명령을 다시 보내도 계산은 한 번이다. 퇴근·확인 트랜잭션이 커밋된 뒤 별도로 호출한다.
@@ -330,17 +455,23 @@ public final class WorktimeService {
     private Change calculate(TnaPrincipal actor,Employee employee,LocalDate from,LocalDate to) {
         var weeks=CalculationWindow.weeks(from,to);
         var window=weeks.openDates(from,to,mapper.closedMonths(actor.tenantId(),weeks.start(),weeks.end()));
-        LocalDate start=window.start(),end=window.end();
-        UUID target=employee.id(),runId=UUID.randomUUID();
-        changed(mapper.insertRun(actor.tenantId(),runId,target,actor.accountId(),from,to,start,end));int count=0;
-        for(LocalDate date=start;!date.isAfter(end);date=date.plusDays(1)) {
+        var dates = window.start().datesUntil(window.end().plusDays(1)).toList();
+        var runId = storeRun(actor, employee, from, to, window, dates);
+        return new Change(runId,null,Map.of("employeeId",employee.id(),"from",from,"to",to,"expandedFrom",window.start(),
+                "expandedTo",window.end(),"dayCount",dates.size(),"ruleVersion",RULE_VERSION));
+    }
+
+    private UUID storeRun(TnaPrincipal actor, Employee employee, LocalDate from, LocalDate to, CalculationWindow window,
+            List<LocalDate> dates) {
+        UUID tenant = actor.tenantId(), target = employee.id(), runId = UUID.randomUUID();
+        changed(mapper.insertRun(tenant, runId, target, actor.accountId(), from, to, window.start(), window.end()));
+        for (LocalDate date : dates) {
             // 직원 확인 버튼이 없으므로 재집계가 지난 미확인일을 자동 확인한다(미래·마감·조건 미달은 그대로). 호출하는 명령이 이미 쓰기 잠금을 잡았다.
-            clocks.autoConfirm(actor.tenantId(),target,date,null);
-            storeResult(actor.tenantId(),runId,employee,date);
-            count++;
+            clocks.autoConfirm(tenant, target, date, null);
+            storeResult(tenant, runId, employee, date);
         }
-        changed(mapper.completeRun(actor.tenantId(),runId));
-        return new Change(runId,null,Map.of("employeeId",target,"from",from,"to",to,"expandedFrom",start,"expandedTo",end,"dayCount",count,"ruleVersion",RULE_VERSION));
+        changed(mapper.completeRun(tenant, runId));
+        return runId;
     }
     private void storeResult(UUID tenant,UUID runId,Employee employee,LocalDate date) {
         UUID target=employee.id();
@@ -382,11 +513,9 @@ public final class WorktimeService {
         var todo=new ArrayList<LocalDate>();
         for(LocalDate d:targets) {
             var in=input(tenant,employee,d);var saved=stored.get(d);
-            Instant dayEnd=d.plusDays(1).atStartOfDay(SEOUL).toInstant();
             // CALC-1 결과나 날이 끝나기 전에 계산된 결과는 결근 판정이 빠져 있으므로 다시 계산한다.
-            boolean fresh=saved!=null&&RULE_VERSION.equals(saved.ruleVersion())
-                    &&current(in.clock(),in.source(),saved.inputRevision(),saved.reviewRevision(),saved.sourceFingerprint())
-                    &&(d.equals(today)||!saved.calculatedAt().isBefore(dayEnd));
+            boolean fresh=freshAtEnd(d,today,saved)
+                    &&current(in.clock(),in.source(),saved.inputRevision(),saved.reviewRevision(),saved.sourceFingerprint());
             if(!fresh)todo.add(d);
         }
         if(todo.isEmpty())return 0;
@@ -396,6 +525,11 @@ public final class WorktimeService {
         for(LocalDate d:todo) storeResult(tenant,runId,employee,d);
         changed(mapper.completeRun(tenant,runId));
         return todo.size();
+    }
+
+    private static boolean freshAtEnd(LocalDate date, LocalDate today, WorktimeMapper.ResultRow saved) {
+        return saved != null && RULE_VERSION.equals(saved.ruleVersion())
+                && (date.equals(today) || !saved.calculatedAt().isBefore(date.plusDays(1).atStartOfDay(SEOUL).toInstant()));
     }
     /**
      * 결재 처리 직후 신청 기간 안의 대상 사원 재집계 필요 날짜를 계산한다. 실패해도 결재는 유지되고 그날은 '재집계 필요'로 남는다.
@@ -584,6 +718,14 @@ public final class WorktimeService {
         for (var row : mapper.latest(tenant, employee.id(), from, to)) stored.put(row.workDate(), row);
         return stored;
     }
+    private Map<UUID, Map<LocalDate, WorktimeMapper.ResultRow>> latestCompanyDays(UUID tenant, List<UUID> ids,
+            LocalDate from, LocalDate through) {
+        var stored = new HashMap<UUID, Map<LocalDate, WorktimeMapper.ResultRow>>();
+        for (var result : mapper.companyLatestDays(tenant, ids, from, through)) {
+            stored.computeIfAbsent(result.employeeId(), id -> new HashMap<>()).put(result.workDate(), result);
+        }
+        return stored;
+    }
     private List<DayView> readDays(UUID tenant,Employee employee,LocalDate from,LocalDate to) {
         var stored = latestDays(tenant, employee, from, to);
         var closedMonths = Set.copyOf(mapper.closedMonths(tenant, from, to));
@@ -596,6 +738,7 @@ public final class WorktimeService {
         }return List.copyOf(days);
     }
     private record MonthDays(List<DayView> days, Set<LocalDate> reviewedWeekDates) { }
+    private record MonthDay(ClockData.DaySnapshot snapshot, DayInput facts, String source, DayView view) { }
     private MonthDays readMonthDays(UUID tenant, Employee employee, LocalDate from, LocalDate through) {
         return readMonthDays(tenant, employee, from, through, null);
     }
@@ -607,33 +750,40 @@ public final class WorktimeService {
         var reviewedWeekDates = new HashSet<LocalDate>();
         var today = LocalDate.now(clock.withZone(SEOUL));
         for (var row : mapper.monthDays(tenant, employee.id(), from, through)) {
-            var snapshot = MonthEndReviewQueries.snapshot(clocks, row);
-            var effects = MonthEndReviewQueries.list(row.leaveEffects(), WorktimeMapper.LeaveEffect[].class);
-            var pending = MonthEndReviewQueries.list(row.pendingCorrections(), String[].class);
             var date = row.workDate();
-            var facts = dayInput(snapshot, row.generalRuleReviewed() && employed(employee, date), !pending.isEmpty(),
-                    WorktimeMapper.LeaveEffect.totalDays(effects), WorktimeMapper.LeaveEffect.paidDays(effects), row.businessTrip());
-            var source = source(snapshot, employee.joinedOn(), employee.leftOn(), row.policyId(), row.assessmentId(),
-                    effects.stream().map(WorktimeMapper.LeaveEffect::id).toList(), pending);
-            var day = dayView(employee, snapshot, facts, source, stored.get(date), today, closed.contains(date.withDayOfMonth(1)));
+            var monthDay = monthDay(employee, row, stored.get(date), today, closed.contains(date.withDayOfMonth(1)));
+            var snapshot = monthDay.snapshot();
+            var day = monthDay.view();
             days.add(day);
             if (attendance != null) {
                 boolean known = snapshot.schedule() != null && snapshot.calendarVersionId() != null
                         && !"UNCONFIRMED".equals(snapshot.dayKind());
                 boolean scheduled = known && snapshot.schedule().workday() && "WORKDAY".equals(snapshot.dayKind());
-                boolean attended = scheduled && day.current() && pending.isEmpty()
+                boolean attended = scheduled && day.current() && !monthDay.facts().pendingCorrection()
                         && day.result().actualWorkMillis() != null && day.result().actualWorkMillis() > 0;
                 // 판정 불가는 최신 결과가 없거나 최신이 아닌 소정근로일이다. 결근으로 확정된 날은 판정한 날이다(설계 2026-11-27 §4).
                 boolean resolved = day.current() && day.result().actualWorkMillis() != null;
-                boolean unresolved = !known || scheduled && (!pending.isEmpty() || day.approvedLeaveDays() < 1 && !resolved);
+                boolean unresolved = !known || scheduled && (monthDay.facts().pendingCorrection() || day.approvedLeaveDays() < 1 && !resolved);
                 String absence = scheduled && day.current() ? day.result().attendance().absence() : null;
                 double absenceDays = "FULL".equals(absence) ? 1 : "HALF".equals(absence) ? 0.5 : 0;
                 attendance.add(new LeaveAttendanceDay(date, scheduled, attended, scheduled && day.approvedLeaveDays() > 0,
-                        unresolved, absenceDays, source, day.id(), day.resultRevision()));
+                        unresolved, absenceDays, monthDay.source(), day.id(), day.resultRevision()));
             }
             if (row.mondayWeekReviewed()) reviewedWeekDates.add(date);
         }
         return new MonthDays(List.copyOf(days), Set.copyOf(reviewedWeekDates));
+    }
+
+    private MonthDay monthDay(Employee employee, WorktimeMapper.MonthDayRow row, WorktimeMapper.ResultRow stored,
+            LocalDate today, boolean closed) {
+        var snapshot = MonthEndReviewQueries.snapshot(clocks, row);
+        var effects = MonthEndReviewQueries.list(row.leaveEffects(), WorktimeMapper.LeaveEffect[].class);
+        var pending = MonthEndReviewQueries.list(row.pendingCorrections(), String[].class);
+        var facts = dayInput(snapshot, row.generalRuleReviewed() && employed(employee, row.workDate()), !pending.isEmpty(),
+                WorktimeMapper.LeaveEffect.totalDays(effects), WorktimeMapper.LeaveEffect.paidDays(effects), row.businessTrip());
+        var source = source(snapshot, employee.joinedOn(), employee.leftOn(), row.policyId(), row.assessmentId(),
+                effects.stream().map(WorktimeMapper.LeaveEffect::id).toList(), pending);
+        return new MonthDay(snapshot, facts, source, dayView(employee, snapshot, facts, source, stored, today, closed));
     }
     private DayView dayView(Employee employee, ClockData.DaySnapshot snapshot, DayInput facts, String source,
             WorktimeMapper.ResultRow stored, LocalDate today, boolean closed) {
@@ -797,7 +947,7 @@ public final class WorktimeService {
         return own?commands.read(actor,locked):administration.read(actor,locked);
     }
     private UUID target(TnaPrincipal actor,UUID id) {if(actor==null)throw OrgException.forbidden();return id==null?actor.employeeId():id;}
-    private Employee employee(UUID tenant,UUID id) {var employee=employees.get(tenant,id);if(employee==null)throw OrgException.notFound();return employee;}
+    private Employee employee(UUID tenant,UUID id) {var employee=employees.attendanceEmployee(tenant,id);if(employee==null)throw OrgException.notFound();return employee;}
     private static List<UUID> ids(List<DayView> days) {return days.stream().map(DayView::id).filter(java.util.Objects::nonNull).toList();}
     private static int pendingDays(List<DayView> days) {return (int)days.stream().filter(DayView::pending).count();}
     private static List<Object> row(Object... values) {return Arrays.asList(values);}

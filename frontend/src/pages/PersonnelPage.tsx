@@ -5,6 +5,7 @@ import { employmentStatusName } from '../components/EmployeeHeader';
 import { PageHeader } from '../components/PageHeader';
 import { PersonalDetailsEditor, PersonalDetailsTabs, type PersonalDetailsModel } from './PersonalDetails';
 import { AdminPersonnelPage } from './AdminPersonnelPage';
+import { jobChoices } from './PersonnelTabEditor';
 export interface PersonnelForm {
   birthDate: string | null; gradeName: string | null; positionName: string | null; jobName: string | null;
   employmentStatus: string; effectiveFrom: string; expectedVersion: number; reason: string;
@@ -22,7 +23,8 @@ export function PersonnelPage(props: PageProps) {
   const details = data.personalDetails as PersonalDetailsModel | undefined;
   const header = data.employeeHeader as { employeeName: string; joinedOn: string; birthDate?: string | null } | undefined;
   const today = data.today as string ?? personnel.today;
-  return <PersonnelDraftBoundary><PersonnelEditor model={{ ...personnel, today }} error={data.error as string | undefined} busy={busy} />
+  return <PersonnelDraftBoundary><PersonnelEditor model={{ ...personnel, today }} error={data.error as string | undefined} busy={busy}
+    jobOptions={(data.jobOptions as string[] | undefined) ?? []} />
     {details && <><PersonalDetailsEditor model={details} today={today} busy={busy} />
       {header && <PersonalDetailsTabs model={details} identity={header} />}</>}
   </PersonnelDraftBoundary>;
@@ -54,7 +56,7 @@ function PersonnelDraftBoundary({ children }: { children: React.ReactNode }) {
   </div>;
 }
 
-function PersonnelEditor({ model: m, error, busy }: { model: PersonnelModel; error?: string; busy: boolean }) {
+function PersonnelEditor({ model: m, error, busy, jobOptions }: { model: PersonnelModel; error?: string; busy: boolean; jobOptions: string[] }) {
   const [reset, setReset] = useState(0);
   const f = reset ? m.currentForm ?? m.form : m.form;
   const [version, setVersion] = useState(f.expectedVersion), [command, setCommand] = useState(f.commandId);
@@ -105,7 +107,7 @@ function PersonnelEditor({ model: m, error, busy }: { model: PersonnelModel; err
             <Field label="생년월일" name="birthDate" type="date" value={f.birthDate} max={m.today} />
             <Field label="직급" name="gradeName" value={f.gradeName} maxLength={120} placeholder="예: 선임" />
             <Field label="직책" name="positionName" value={f.positionName} maxLength={120} placeholder="예: 팀장" />
-            <Field label="직무" name="jobName" value={f.jobName} maxLength={120} placeholder="예: 제품 개발" />
+            <SelectField label="직무" name="jobName" value={f.jobName}>{jobChoices(jobOptions, f.jobName)}</SelectField>
           </FormTable>
         </section>
         <section className="wl-section t-personnel-section"><h2>재직 상태</h2><p className="hint">적용일부터 표시됩니다. 계정 활성 여부와 근무·결재 권한은 각각 관리합니다.</p>

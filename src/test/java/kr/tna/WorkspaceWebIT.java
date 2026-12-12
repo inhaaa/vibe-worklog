@@ -5,6 +5,7 @@ import static org.hamcrest.Matchers.not;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -22,14 +23,17 @@ import java.time.temporal.TemporalAdjusters;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
+import javax.sql.DataSource;
 import kr.tna.clock.ClockData.DaySnapshot;
 import kr.tna.common.auth.PasswordPolicy;
 import kr.tna.common.auth.TnaPrincipal;
+import kr.tna.org.OrgException;
 import kr.tna.workspace.WorkspaceTeamAttendance;
 import kr.tna.workspace.WorkspaceAnniversaries;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.mock.web.MockHttpSession;
@@ -49,6 +53,7 @@ class WorkspaceWebIT {
     private String companyCode;
     @Autowired MockMvc mvc;
     @Autowired WorkspaceTeamAttendance teamAttendance;
+    @Autowired @Qualifier("dataSource") DataSource applicationSource;
     @Autowired WorkspaceAnniversaries anniversaries;
 
     @DynamicPropertySource
@@ -116,17 +121,30 @@ class WorkspaceWebIT {
     }
 
     @Test
-    void homeTeamIsLimitedToCurrentDirectOrganizationAndLiveReadAuthority() {
+    void teamReadRejectsMissingRoleAndForgedTenantAndReleasesTheTenantContext() {
+        var now = java.time.Instant.now();
+        var today = now.atZone(ZoneId.of("Asia/Seoul")).toLocalDate();
+        var staff = new TnaPrincipal(tenantId, accountId, employeeId, 1L, Set.of("EMPLOYEE"), now);
+        var withoutRole = new TnaPrincipal(tenantId, accountId, employeeId, 1L, Set.of(), now);
+        var otherTenant = new TnaPrincipal(DatabaseFixture.TENANT_B, accountId, employeeId, 1L, staff.roles(), now);
+        var app = new JdbcTemplate(applicationSource);
+        for (var invalid : java.util.List.of(withoutRole, otherTenant)) {
+            assertEquals(403, assertThrows(OrgException.class, () -> teamAttendance.forHome(invalid, today)).status());
+            assertNull(app.queryForObject("SELECT nullif(current_setting('app.tenant_id',true),'')", String.class));
+            assertTrue(teamAttendance.forHome(staff, today).entries().isEmpty());
+            assertEquals(0, app.queryForObject("SELECT count(*) FROM tna.employee", Integer.class));
+        }
+    }
+
+    @Test
+    void homeTeamIsLimitedToCurrentDirectOrganizationAndLiveReadAuthority() throws Exception {
         var now = java.time.Instant.now();
         var today = now.atZone(ZoneId.of("Asia/Seoul")).toLocalDate();
         var ordinary = new TnaPrincipal(tenantId, accountId, employeeId, 1L, Set.of("EMPLOYEE"), now);
         var approver = new TnaPrincipal(tenantId, accountId, employeeId, 1L, Set.of("EMPLOYEE", "APPROVER"), now);
-        assertNull(teamAttendance.forHome(ordinary, today));
-        assertNull(teamAttendance.forHome(approver, today));
+        assertTrue(teamAttendance.forHome(ordinary, today).entries().isEmpty());
 
         var db = new JdbcTemplate(DatabaseFixture.start().adminDataSource());
-        db.update("INSERT INTO tna.role_grant(tenant_id,account_id,role) VALUES (?,?,'ATTENDANCE_ADMIN')", tenantId, accountId);
-        var admin = new TnaPrincipal(tenantId, accountId, employeeId, 1L, Set.of("EMPLOYEE", "ATTENDANCE_ADMIN"), now);
         UUID team = organization(db, "TEAM", null), child = organization(db, "CHILD", team);
         assign(db, employeeId, team, today.minusDays(4), null);
         UUID peer = teamEmployee(db, "TEAM-2", "같은 팀원", today);
@@ -136,13 +154,27 @@ class WorkspaceWebIT {
         assign(db, teamEmployee(db, "PAST-1", "이전 팀원", today.minusDays(5)), team, today.minusDays(4), today);
         assign(db, teamEmployee(db, "FUTURE-1", "미래 발령 직원", today), team, today.plusDays(1), null);
 
-        var result = teamAttendance.forHome(admin, today);
+        var result = teamAttendance.forHome(ordinary, today);
         assertEquals(Set.of("합성 워크스페이스 직원", "같은 팀원"), result.entries().stream()
                 .map(WorkspaceTeamAttendance.Entry::employeeName).collect(java.util.stream.Collectors.toSet()));
         var json = tools.jackson.databind.json.JsonMapper.builder().build().valueToTree(result);
         assertEquals(4, json.at("/entries/0").size());
         assertTrue(json.at("/entries/0/employeeId").isMissingNode());
         assertTrue(json.at("/entries/0/inRecordedAt").isMissingNode());
+        var session = login();
+        var page = mvc.perform(get("/me/home").session(session)
+                        .param("tenantId", DatabaseFixture.TENANT_B.toString())
+                        .param("employeeId", childEmployee.toString()).param("organizationId", child.toString()))
+                .andExpect(status().isOk()).andReturn();
+        assertEquals(json, ReactPageAssertions.envelope(page).at("/data/homeTeamAttendance"));
+        mvc.perform(get("/company/attendance").session(session)).andExpect(status().isForbidden());
+        mvc.perform(get("/admin/attendance").session(session)).andExpect(status().isForbidden());
+
+        db.update("INSERT INTO tna.role_grant(tenant_id,account_id,role) VALUES (?,?,'APPROVER')", tenantId, accountId);
+        assertEquals(result, teamAttendance.forHome(approver, today));
+        db.update("INSERT INTO tna.role_grant(tenant_id,account_id,role) VALUES (?,?,'ATTENDANCE_ADMIN')", tenantId, accountId);
+        var admin = new TnaPrincipal(tenantId, accountId, employeeId, 1L, Set.of("EMPLOYEE", "ATTENDANCE_ADMIN"), now);
+        assertEquals(result, teamAttendance.forHome(admin, today));
         var birthMonth = LocalDate.of(2000, today.getMonth(), 1);
         var matchingBirthday = birthMonth.withDayOfMonth(birthMonth.lengthOfMonth());
         var anotherMonthBirthday = birthMonth.plusMonths(1);
@@ -160,11 +192,13 @@ class WorkspaceWebIT {
         assertEquals(java.util.List.of(ownBirthday), anniversaries.forHome(ordinary, today));
 
         db.update("UPDATE tna.role_grant SET active=false WHERE tenant_id=? AND account_id=? AND role='ATTENDANCE_ADMIN'", tenantId, accountId);
-        assertNull(teamAttendance.forHome(admin, today));
+        assertEquals(3, teamAttendance.forHome(admin, today).entries().size());
         assertEquals(java.util.List.of(ownBirthday), anniversaries.forHome(admin, today));
         db.update("UPDATE tna.employee_personnel SET birth_date=? WHERE tenant_id=? AND employee_id=?",
                 anotherMonthBirthday, tenantId, employeeId);
         assertTrue(anniversaries.forHome(ordinary, today).isEmpty());
+        db.update("UPDATE tna.role_grant SET active=false WHERE tenant_id=? AND account_id=? AND role='EMPLOYEE'", tenantId, accountId);
+        assertEquals(403, assertThrows(OrgException.class, () -> teamAttendance.forHome(ordinary, today)).status());
     }
 
     private UUID organization(JdbcTemplate db, String code, UUID parent) {

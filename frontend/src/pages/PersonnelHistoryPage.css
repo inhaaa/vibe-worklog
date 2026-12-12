@@ -1,0 +1,37 @@
+.w-sheet-grid button.t-personnel-history-detail-button {
+  max-inline-size: 100%;
+  min-block-size: var(--h-ctl);
+  padding-inline: 0;
+  border: 0;
+  background: transparent;
+  color: var(--link);
+  font: inherit;
+  text-align: start;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow: hidden;
+  cursor: pointer;
+}
+
+.w-sheet-grid button.t-personnel-history-detail-button:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.t-personnel-history-reason-text {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.t-personnel-history-changes.t-sheet-compact > table {
+  min-inline-size: 0;
+  table-layout: fixed;
+}
+
+.t-personnel-history-changes.t-sheet-compact > table :is(th, td) {
+  padding-block: var(--space-xs);
+  vertical-align: top;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

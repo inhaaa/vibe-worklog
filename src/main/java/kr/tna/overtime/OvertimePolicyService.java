@@ -57,7 +57,7 @@ public final class OvertimePolicyService {
         else if (!policy.group()) reason = "기존 고정배정에는 연장근무 신청 기준이 없습니다.";
         else if ("HOLIDAY".equals(kind)) reason = "회사 휴일에는 연장근무 사전신청을 할 수 없습니다.";
         else if (!snapshot.schedule().workday() || "NON_WORKDAY".equals(kind))
-            reason = "비근로일에는 연장근무 사전신청을 할 수 없습니다.";
+            reason = "휴일에는 연장근무 사전신청을 할 수 없습니다.";
         else if (!"WORKDAY".equals(kind) || snapshot.calendarVersionId() == null)
             reason = "근무일의 회사 캘린더를 확인해 주세요.";
         else if ("SELECTIVE".equals(policy.workMode()))

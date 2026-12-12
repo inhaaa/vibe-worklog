@@ -1,7 +1,7 @@
 import { useRef, useState, type FormEvent } from 'react';
 import { flushSync } from 'react-dom';
 import type { CsrfToken } from '../types';
-import { ErrorNotice, Form, TextAreaField } from '../ui';
+import { ErrorNotice, Form, FormTable, TextAreaField } from '../ui';
 
 interface Props {
   employee: { employeeId: string; employeeNo: string; employeeName: string; workDate: string };
@@ -63,8 +63,10 @@ export function CheckoutFollowUpForm({ employee, csrf, reload, close }: Props) {
   return <Form action="/admin/attendance/follow-ups" aria-label="퇴근 누락 보완 요청" className="wl-form checkout-follow-up-form"
     data-unsaved-changes={phase === 'editing' && Boolean(text)} data-modal-busy={phase === 'sending'} onSubmit={send}>
     <strong>{employee.employeeNo} · {employee.employeeName} · {employee.workDate}</strong>
-    <TextAreaField label="보완 사유" name="reason" required rows={2} maxLength={500}
-      autoFocus readOnly={phase !== 'editing'} value={reason} onChange={event => setReason(event.currentTarget.value)} />
+    <FormTable>
+      <TextAreaField label="보완 사유" name="reason" required rows={2} maxLength={500}
+        autoFocus readOnly={phase !== 'editing'} value={reason} onChange={event => setReason(event.currentTarget.value)} />
+    </FormTable>
     <ErrorNotice message={error} />
     {phase === 'saved' && <p role="status">보완을 요청했습니다.</p>}
     <div className="actions">

@@ -45,6 +45,7 @@ interface TypeVersion {
   createdAt: string; createdBy?: string; createdByName?: string | null;
 }
 interface TypeModel { today: string; q: string; page: number; hasNext: boolean; types: Entry[]; versions: TypeVersion[]; sheet: Sheet }
+interface JobModel { q: string; page: number; hasNext: boolean; jobs: Entry[]; sheet: Sheet }
 interface Field {
   key: string; label: string; kind?: 'check' | 'number' | 'date' | 'select';
   max?: number; required?: boolean; choices?: [string, string][];
@@ -54,6 +55,12 @@ const commonFields: Field[] = [
   { key: 'name', label: '이름', max: 120, required: true },
   { key: 'description', label: '설명', max: 500 },
   { key: 'sortOrder', label: '정렬', kind: 'number', required: true },
+  { key: 'active', label: '사용', kind: 'check' },
+];
+const jobFields: Field[] = [
+  { key: 'code', label: '직무 코드', max: 40, required: true },
+  { key: 'name', label: '직무명', max: 120, required: true },
+  { key: 'sortOrder', label: '순서', kind: 'number', required: true },
   { key: 'active', label: '사용', kind: 'check' },
 ];
 const typeFields: Field[] = [
@@ -67,6 +74,10 @@ const typeFields: Field[] = [
   { key: 'enabled', label: '신규 신청 허용', kind: 'check' },
   { key: 'basis', label: '정책 근거', max: 500, required: true },
 ];
+function display(value: Value, field: Field) {
+  if (field.kind === 'check') return value ? '사용' : '미사용';
+  return field.choices?.find(([key]) => key === value)?.[1] ?? String(value ?? '');
+}
 function href(values: Record<string, string | number | null>, path = '/admin/common-codes') {
   const query = new URLSearchParams();
   Object.entries(values).forEach(([key, value]) => { if (value != null) query.set(key, String(value)); });
@@ -82,13 +93,14 @@ function useUnloadGuard(dirty: boolean) {
     return () => window.removeEventListener('beforeunload', guard);
   }, [dirty]);
 }
-function CodeSheet({ title, heading, action, model, fields, context, today, group, error, pagination, busy = false }: {
+function CodeSheet({ title, heading, action, model, fields, context, today, group, error, pagination, busy = false, readOnly = false }: {
   title: string; heading?: ReactNode; action: string; model: Sheet; fields: Field[];
   context: Record<string, string | number | null>; today?: string; group?: Entry | null; error?: string | null;
-  pagination?: ReactNode; busy?: boolean;
+  pagination?: ReactNode; busy?: boolean; readOnly?: boolean;
 }) {
   const attendance = Boolean(today);
   const detail = action === '/admin/common-codes/bulk';
+  const job = action === '/admin/jobs/bulk';
   const [rows, setRows] = useState(model.rows);
   const [reason, setReason] = useState(model.reason);
   const [commandId, setCommandId] = useState(model.commandId);
@@ -109,7 +121,7 @@ function CodeSheet({ title, heading, action, model, fields, context, today, grou
   const conflicts = dirty.filter(row => row.id && latest.has(row.id) && row.expectedVersion !== latest.get(row.id)!.version);
   const unsaved = dirty.length > 0 || reason.length > 0;
   const reasonError = errors.find(item => item.field === 'reason')?.message;
-  const lockedGroup = detail && (!group || group.systemOwned === true);
+  const lockedGroup = detail && (readOnly || !group || (group.systemOwned === true && group.code !== 'APPOINTMENT_TYPE'));
   useUnloadGuard(unsaved);
   const renew = () => setCommandId(crypto.randomUUID());
   function update(rowId: string, key: string, value: Value) {
@@ -175,10 +187,6 @@ function CodeSheet({ title, heading, action, model, fields, context, today, grou
     setErrors(current => current.filter(item => item.field !== 'reason'));
     renew();
   }
-  function display(value: Value, field: Field) {
-    if (field.kind === 'check') return value ? '사용' : '미사용';
-    return field.choices?.find(([key]) => key === value)?.[1] ?? String(value ?? '');
-  }
   function editorField(row: Row, index: number, field: Field): SheetEditorField {
     const original = row.id ? latest.get(row.id) : undefined;
     const rowError = errors.find(item => item.clientRowId === row.clientRowId && item.field === field.key);
@@ -211,11 +219,13 @@ function CodeSheet({ title, heading, action, model, fields, context, today, grou
       disabled={state.disabled} checked={Boolean(row[field.key])} data-changed={String(state.changed)}
       aria-invalid={Boolean(state.error)} onChange={event => update(row.clientRowId, field.key, event.target.checked)} />;
   }
-  function protection(row: Row) {
+  function applicationHint(row: Row) {
+    if (!row.systemKind && row.recognitionRule !== 'COMPANY_LEAVE') return '계산·차감 계약 미지원 · 신청 불가';
     const original = row.id ? latest.get(row.id) : undefined;
-    const supported = row.systemKind || row.recognitionRule === 'COMPANY_LEAVE';
-    return attendance ? <><strong>{systemText(row.systemKind, row.recognitionRule)}</strong><small className="t-code-help">{supported ? row.enabled ? '이 버전 신청 허용' : '이 버전 신규 신청 미사용' : '계산·차감 계약 미지원 · 신청 불가'}</small>{original && original.recognitionRule === row.recognitionRule && <small className="t-code-help">{original.capabilityMessage}</small>}<small className="t-code-help">{original ? `최신 등록 v${original.revision}` : '신규'}</small></>
-      : <>{original?.systemOwned ? <span className="t-tag gray">시스템 보호</span> : '사용자 관리'}{!detail && row.id && <a href={href({ ...context, groupId: row.id, codePage: 0 })}>상세코드 보기</a>}</>;
+    return original?.recognitionRule === row.recognitionRule ? original?.capabilityMessage || '—' : '—';
+  }
+  function ownership(row: Row) {
+    return row.id && latest.get(row.id)?.systemOwned ? '시스템 보호' : '사용자 관리';
   }
   const columns = [
     sheetStateColumn<Row>(row => sheetStateOf(row, changed(row))),
@@ -228,15 +238,27 @@ function CodeSheet({ title, heading, action, model, fields, context, today, grou
       width: field.kind === 'check' || field.kind === 'number' ? 110 : undefined,
       filter: field.kind === 'number' ? 'agNumberColumnFilter' : 'agTextColumnFilter',
       cellClass: field.kind === 'number' ? 'w-sheet-number' : field.kind === 'check' ? 'w-sheet-center' : undefined,
+      ...(job && field.key === 'code' ? { minWidth: 140, width: 176, flex: 0, cellClass: 'wl-job-code' } : {}),
       valueGetter: ({ data }) => data ? field.kind === 'number' ? data[field.key] : display(data[field.key], field) : '',
       };
       return field.kind === 'check'
         ? sheetColumn<Row>(column, (row, index) => checkCell(row, index, field))
         : sheetEditorColumn<Row>(column, (row, index) => editorField(row, index, field));
     }),
-    sheetColumn<Row>({ colId: 'protection', headerName: attendance ? '유형·신청 가능' : '보호·상세', minWidth: attendance ? 280 : 180,
-      valueGetter: ({ data }) => data ? attendance ? `${systemText(data.systemKind, data.recognitionRule)} ${data.id ? latest.get(data.id)?.capabilityMessage ?? '' : ''}` : data.id && latest.get(data.id)?.systemOwned ? '시스템 보호' : '사용자 관리' : '',
-    }, row => protection(row)),
+    ...(job ? [] : attendance ? [
+      sheetColumn<Row>({ colId: 'type', headerName: '유형', minWidth: 140,
+        valueGetter: ({ data }) => data && systemText(data.systemKind, data.recognitionRule),
+      }, row => systemText(row.systemKind, row.recognitionRule)),
+      sheetColumn<Row>({ colId: 'applicationHint', headerName: '신청 조건', minWidth: 240,
+        valueGetter: ({ data }) => data && applicationHint(data),
+      }, applicationHint),
+    ] : [
+      sheetColumn<Row>({ colId: 'protection', headerName: '관리 구분', minWidth: 130,
+        valueGetter: ({ data }) => data && ownership(data),
+      }, ownership),
+      ...(detail ? [] : [sheetColumn<Row>({ colId: 'detail', headerName: '상세코드', minWidth: 138, sortable: false, filter: false },
+        row => row.id && <a href={href({ ...context, groupId: row.id, codePage: 0 })}>상세코드 보기</a>)]),
+    ]),
   ];
   const fieldErrors = errors.some(item => fields.some(field => field.key === item.field));
   return <div className="t-org-sheet" ref={sheetElement} data-unsaved-changes={String(unsaved)}>
@@ -249,7 +271,7 @@ function CodeSheet({ title, heading, action, model, fields, context, today, grou
         <p>{error ?? '입력을 확인하세요. 편집 내용은 보존되어 있습니다.'}</p>
         {errors.filter(item => !fields.some(field => field.key === item.field)).map((item, index) => <p key={index}>{item.message}</p>)}
       </div>}
-      <WorklogSheet ref={sheet} label={`${title} 편집 시트`} title={heading ?? title} rows={rows} columns={columns} getRowId={row => row.clientRowId}
+      <WorklogSheet ref={sheet} compact={job} label={`${title} 편집 시트`} title={heading ?? title} rows={rows} columns={columns} getRowId={row => row.clientRowId}
         selectedIds={selected} onSelectionChange={setSelected}
         selectionLabel={(_row, index) => `${title} ${index + 1}행 선택`}
         isRowSelectable={row => !lockedGroup && !(row.id && latest.get(row.id)?.systemOwned)}
@@ -284,7 +306,7 @@ function Pagination({ title, page, hasNext, values, path }: { title: string; pag
     {hasNext && <a href={href({ ...values, [title === '상세코드' ? 'codePage' : 'page']: page + 1 }, path)}>다음</a>}
   </nav>;
 }
-function CommonCodes({ model: m, error, busy }: { model: CommonModel; error?: string | null; busy?: boolean }) {
+function CommonCodes({ model: m, error, busy, publicDemo }: { model: CommonModel; error?: string | null; busy?: boolean; publicDemo: boolean }) {
   const context = { q: m.q, page: m.page, groupId: m.groupId, codeQ: m.codeQ, codePage: m.codePage };
   const selected = m.selectedGroup ?? m.groups.find(group => group.id === m.groupId) ?? null;
   return <section className="t-code-management">
@@ -304,7 +326,7 @@ function CommonCodes({ model: m, error, busy }: { model: CommonModel; error?: st
         <label htmlFor="common-code-q">상세코드 검색</label><input id="common-code-q" className="t-input" name="codeQ" type="search" maxLength={120} defaultValue={m.codeQ} placeholder="코드 또는 이름" /><div className="wl-querybar-actions"><button className="t-btn wl-query-submit" type="submit">조회</button></div>
       </form>
       {selected?.active === false && <p className="notice">비활성 그룹입니다. 상세코드와 과거 참조는 보존됩니다.</p>}
-      <CodeSheet title="상세코드" heading={selected ? `상세코드 · ${selected.name}` : '상세코드'} action="/admin/common-codes/bulk" model={m.codeSheet} fields={commonFields} context={context} group={selected} error={m.codeSheet.errors.length ? error : undefined} busy={busy}
+      <CodeSheet title="상세코드" heading={selected ? `상세코드 · ${selected.name}` : '상세코드'} action="/admin/common-codes/bulk" model={m.codeSheet} fields={commonFields} context={context} group={selected} readOnly={publicDemo && selected?.code === 'APPOINTMENT_TYPE'} error={m.codeSheet.errors.length ? error : undefined} busy={busy}
         pagination={<Pagination title="상세코드" page={m.codePage} hasNext={m.codeHasNext} values={context} />} />
     </section>
     {error && !m.groupSheet.errors.length && !m.codeSheet.errors.length && <p className="notice error" role="alert" tabIndex={-1} data-error-focus="true">{error}</p>}
@@ -321,20 +343,24 @@ function AttendanceTypeHistory({ types, history, query }: { types: Entry[]; hist
   function period(version: TypeVersion) {
     const nextDate = versions.map(item => item.effectiveFrom).filter(date => date > version.effectiveFrom).sort()[0];
     const latestRevision = Math.max(...versions.filter(item => item.effectiveFrom === version.effectiveFrom).map(item => item.revision));
-    return latestRevision > version.revision ? `동일 적용일의 v${latestRevision}로 대체` : nextDate ? `${fmtDate(nextDate)} 전까지` : '다음 적용일 전까지 · 현재 종료 미정';
+    return latestRevision > version.revision ? `동일 적용일의 v${latestRevision}로 대체` : nextDate ? `${fmtDate(nextDate)} 전까지` : '종료 미정';
   }
   const versionColumns: ColDef<TypeVersion>[] = [
-    sheetColumn<TypeVersion>({ colId: 'code', headerName: '코드·이름', minWidth: 180, pinned: 'left', valueGetter: ({ data }) => data ? `${data.code} ${data.name}` : '' },
-      version => <>{version.code}<small className="t-code-help">{version.name}</small></>),
-    sheetColumn<TypeVersion>({ field: 'revision', headerName: '버전', minWidth: 100, width: 100, flex: 0, cellClass: 'w-sheet-number', filter: 'agNumberColumnFilter' }, version => `v${version.revision}`),
-    sheetColumn<TypeVersion>({ colId: 'effectiveFrom', headerName: '적용 기간', minWidth: 240, valueGetter: ({ data }) => data ? `${fmtDate(data.effectiveFrom)}부터 ${period(data)}` : '' },
-      version => <>{fmtDate(version.effectiveFrom)}부터<small className="t-code-help">{period(version)}</small></>),
-    { colId: 'enabled', headerName: '신청', minWidth: 100, valueGetter: ({ data }: { data: TypeVersion | undefined }) => data?.enabled ? '사용' : '미사용' },
-    { colId: 'unit', headerName: '단위·유급', minWidth: 180, valueGetter: ({ data }: { data: TypeVersion | undefined }) => data ? `${typeFields[3].choices?.find(([value]) => value === data.unit)?.[1]} · ${typeFields[4].choices?.find(([value]) => value === data.payKind)?.[1]}` : '' },
-    { colId: 'deductionRule', headerName: '차감·처리 방식', minWidth: 190, valueGetter: ({ data }) => data ? `${data.deductionRule === 'LEAVE_DAY' ? '승인 시 연차 차감' : '차감 없음'} · ${data.recognitionRule === 'COMPANY_LEAVE' ? '회사 휴가' : '기본 정책·초안'}` : '' },
+    { field: 'code', headerName: '코드', minWidth: 110, pinned: 'left' },
+    { field: 'name', headerName: '이름', minWidth: 160 },
+    sheetColumn<TypeVersion>({ field: 'revision', headerName: '버전', minWidth: 88, width: 88, flex: 0, cellClass: 'w-sheet-number', filter: 'agNumberColumnFilter' }, version => `v${version.revision}`),
+    { field: 'effectiveFrom', headerName: '적용 시작일', minWidth: 132, valueGetter: ({ data }) => data && fmtDate(data.effectiveFrom) },
+    { colId: 'effectiveTo', headerName: '적용 종료일', minWidth: 206, valueGetter: ({ data }) => data && period(data) },
+    { colId: 'enabled', headerName: '신청', minWidth: 100, valueGetter: ({ data }) => data?.enabled ? '사용' : '미사용' },
+    ...(['unit', 'payKind', 'deductionRule', 'recognitionRule'] as const).map((key): ColDef<TypeVersion> => {
+      const field = typeFields.find(item => item.key === key)!;
+      return { colId: key, headerName: field.label, minWidth: key === 'deductionRule' ? 195 : 150,
+        valueGetter: ({ data }) => data && display(data[key], field) };
+    }),
     { field: 'basis', headerName: '정책 근거', minWidth: 220 },
-    sheetColumn<TypeVersion>({ colId: 'createdAt', headerName: '변경 사유·등록자·시각 (서울)', minWidth: 250, valueGetter: ({ data }) => data ? `${data.reason} ${data.createdByName ?? '시스템 기초'} ${fmtDateTime(data.createdAt)}` : '' },
-      version => <>{version.reason}<small className="t-code-help">{version.createdByName ?? '시스템 기초'}</small><small className="t-code-help">{fmtDateTime(version.createdAt)}</small></>),
+    { field: 'reason', headerName: '변경 사유', minWidth: 200 },
+    { field: 'createdByName', headerName: '등록자', minWidth: 130, valueGetter: ({ data }) => data?.createdByName ?? '시스템 기초' },
+    { field: 'createdAt', headerName: '등록 시각 (서울)', minWidth: 180, valueGetter: ({ data }) => data && fmtDateTime(data.createdAt) },
   ];
   return <section className="wl-section t-code-versions">
     <div className="wl-querybar">
@@ -367,8 +393,19 @@ function AttendanceTypes({ model: m, error, busy }: { model: TypeModel; error?: 
     <AttendanceTypeHistory key={`${m.page}:${m.q}`} types={m.types} history={m.versions} query={m.q} />
   </section>;
 }
+function Jobs({ model: m, error, busy }: { model: JobModel; error?: string | null; busy?: boolean }) {
+  return <section className="t-code-management wl-job-management">
+    <PageHeader title="직무관리" help="인사정보의 직무 선택 목록을 관리합니다. 기존 행 삭제는 이력을 보존하는 비활성 처리입니다." />
+    <section className="wl-section">
+      <form action="/admin/jobs" method="get" className="wl-querybar" role="search" aria-label="직무 검색"><label htmlFor="job-q">직무 검색</label><input id="job-q" className="t-input" type="search" name="q" maxLength={120} defaultValue={m.q} placeholder="직무 코드 또는 직무명" /><div className="wl-querybar-actions"><button className="t-btn wl-query-submit" type="submit">조회</button></div></form>
+      <CodeSheet title="직무" action="/admin/jobs/bulk" model={m.sheet} fields={jobFields} context={{ q: m.q, page: m.page }} error={error} busy={busy}
+        pagination={<Pagination title="직무" page={m.page} hasNext={m.hasNext} values={{ q: m.q }} path="/admin/jobs" />} />
+    </section>
+  </section>;
+}
 export function CodePages({ page, data, busy }: PageProps) {
-  if (page === 'org/common-codes') return <CommonCodes model={data.commonCodes as CommonModel} error={data.error as string | undefined} busy={busy} />;
+  if (page === 'org/common-codes') return <CommonCodes publicDemo={data.workspacePublicDemo === true} model={data.commonCodes as CommonModel} error={data.error as string | undefined} busy={busy} />;
   if (page === 'org/attendance-types') return <AttendanceTypes model={data.attendanceTypes as TypeModel} error={data.error as string | undefined} busy={busy} />;
+  if (page === 'org/jobs') return <Jobs model={data.jobs as JobModel} error={data.error as string | undefined} busy={busy} />;
   return null;
 }

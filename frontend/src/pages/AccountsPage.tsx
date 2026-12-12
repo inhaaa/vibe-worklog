@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { PageHeader } from '../components/PageHeader';
 import type { CsrfToken } from '../types';
+import { FormRow, FormTable } from '../ui';
 
 export interface AccountItem { employeeId: string; employeeNo: string; displayName: string; organizationName: string | null; state: string; label: string; self: boolean }
 export interface AccountDirectory { items: AccountItem[]; q: string; status: string; page: number; hasNext: boolean; statuses: { value: string; label: string }[] }
@@ -95,10 +96,12 @@ export function AccountsPage({ model, csrf, reload }: { model: AccountDirectory;
         {model.page > 0 && <a href={pageUrl(model.page - 1)}>이전</a>}
         {model.hasNext && <a href={pageUrl(model.page + 1)}>다음</a>}
       </nav>
-      <div className="wl-save-reason">
-        <label htmlFor="account-reason" className="wl-required">처리 사유</label>
-        <textarea id="account-reason" value={reason} maxLength={500} onChange={event => { setReason(event.target.value); setCommandId(crypto.randomUUID()); }} />
-      </div>
+      <FormTable>
+        <FormRow label="처리 사유" htmlFor="account-reason" required>
+          <textarea id="account-reason" className="t-input" rows={4} maxLength={500} required value={reason}
+            onChange={event => { setReason(event.target.value); setCommandId(crypto.randomUUID()); }} />
+        </FormRow>
+      </FormTable>
       <div className="wl-form-actions" aria-busy={busy}>
         <span>{`선택 ${chosen.length}명`}</span>
         <button type="button" className="t-btn primary" disabled={!canCreate} onClick={() => run('create')}>계정 생성</button>

@@ -290,6 +290,8 @@ $env:TNA_MIGRATION_DB_PASSWORD = [System.Net.NetworkCredential]::new('', $migrat
 .\mvnw.cmd -B flyway:migrate
 ```
 
+기존 Codex V51 (`V51__organization_master_data.sql`)이 적용된 전용 DB는 패키징한 앱의 `java -jar target/vibe-attendance-0.0.1-SNAPSHOT.jar migrate`로 이관한다. 실행기는 기존 V51 이력과 체크섬을 검증하고 호환 버전 V51.1과 조직도 V52를 순서대로 적용한다.
+
 Flyway 성공을 확인한 뒤 migration 자격증명을 현재 터미널에서 제거하고 앱에 필요한 일반 업무·인증 역할만 설정한다.
 
 ```powershell

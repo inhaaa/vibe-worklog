@@ -2,26 +2,24 @@ package kr.tna.org;
 
 import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
-import kr.tna.common.auth.TnaPrincipal;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.servlet.ModelAndView;
+import org.springframework.web.servlet.view.RedirectView;
 
 @Controller
 class EmployeeImportController {
     private static final String HEADER = "사번,이름,입사일,생년월일,조직코드,직급,직책\r\n";
-    private final EmployeeImportService imports;
-
-    EmployeeImportController(EmployeeImportService imports) { this.imports = imports; }
-
     @GetMapping("/admin/employees/import")
-    ModelAndView page(@AuthenticationPrincipal TnaPrincipal actor) {
-        return new ModelAndView("org/employee-import").addObject("employeeImport", imports.page(actor));
+    ModelAndView page() {
+        var redirect = new RedirectView("/admin/employees/bulk-edit", true);
+        redirect.setStatusCode(HttpStatus.SEE_OTHER);
+        return new ModelAndView(redirect);
     }
 
     @GetMapping("/admin/employees/import/template")

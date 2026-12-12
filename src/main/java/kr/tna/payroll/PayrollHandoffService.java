@@ -52,9 +52,13 @@ final class PayrollHandoffService {
         this.json = json;
     }
 
+    private YearMonth selectedMonth(String rawMonth) {
+        return rawMonth == null ? YearMonth.from(administration.today()).minusMonths(1) : AttendanceMonthCloseService.month(rawMonth);
+    }
+
     Preview preview(TnaPrincipal actor, String rawMonth) {
         return read(actor, ADMIN, () -> {
-            var month = rawMonth == null ? YearMonth.from(administration.today()) : AttendanceMonthCloseService.month(rawMonth);
+            var month = selectedMonth(rawMonth);
             var prepared = prepare(actor, month);
             var event = prepared.event();
             var history = summaries(actor.tenantId(), month.atDay(1), null, PAGE_SIZE, 0);
@@ -100,7 +104,7 @@ final class PayrollHandoffService {
     Inbox inbox(TnaPrincipal actor, String rawMonth, String rawStatus, int page) {
         return read(actor, REVIEWER, () -> {
             if (page < 0 || page > 100_000) throw OrgException.invalid("조회 페이지를 확인해 주세요.");
-            var month = rawMonth == null || rawMonth.isBlank() ? null : AttendanceMonthCloseService.month(rawMonth);
+            var month = rawMonth != null && rawMonth.isBlank() ? null : selectedMonth(rawMonth);
             Status status = parseStatus(rawStatus);
             var rows = summaries(actor.tenantId(), month == null ? null : month.atDay(1), status, PAGE_SIZE + 1, page * PAGE_SIZE);
             return new Inbox(month == null ? null : month.toString(), status, page, rows.size() > PAGE_SIZE,

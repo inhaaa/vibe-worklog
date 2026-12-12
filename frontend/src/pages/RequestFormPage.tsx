@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { PageHeader } from '../components/PageHeader';
 import { ErrorNotice, Field, Form, FormRow, FormTable, fmtDateTime } from '../ui';
+import { sheetColumn, WorklogSheet } from '../components/WorklogSheet';
 import { fetchPage } from '../transport';
 import './RequestFormPage.css';
 
@@ -102,13 +103,23 @@ function Editor({model,draft}:{model:Model;draft?:Draft}) {
         edited={!row || routeId !== (row.routeVersionId ?? '') || enabled !== row.enabled}/>
       <button type="submit" className="t-btn t-btn-primary">저장</button>
     </Form>
-    {model.history.length>0 && <section><h3>적용 이력</h3><ol className="rf-history">{model.history.map((v,i)=>{
-      const newer=model.history[i-1];const route=model.routes.find(r=>r.id===v.routeVersionId);
-      const end=newer?(newer.effectiveFrom===v.effectiveFrom?'같은 날 대체됨':newer.effectiveFrom+' 전까지'):'다음 변경까지';
-      return <li key={v.id}><strong>{v.name} · {v.enabled?'사용':'사용 중지'}</strong>
-        <div>{v.effectiveFrom==='0001-01-01'?'기초 설정':v.effectiveFrom} ~ {end}</div>
-        <div>{route?routeLabel(route):'기존 배정 사용'} · {v.changedBy??'시스템'} · {fmtDateTime(v.createdAt)}</div><div>{v.reason}</div></li>;
-    })}</ol></section>}
+    {model.history.length>0 && <WorklogSheet label="신청서 적용 이력" title="적용 이력"
+      rows={model.history.map((v,i) => {
+        const newer=model.history[i-1];
+        const route=model.routes.find(r=>r.id===v.routeVersionId);
+        const end=newer?(newer.effectiveFrom===v.effectiveFrom?'같은 날 대체됨':newer.effectiveFrom):'다음 변경까지';
+        return { ...v, end, routeName: route?.name ?? '기존 배정 사용', routeRevision: route?.revision };
+      })} getRowId={v=>v.id} scope="all" columns={[
+        { field:'name', headerName:'신청서명', minWidth:155 },
+        { field:'enabled', headerName:'사용 상태', minWidth:120, valueGetter:({data})=>data?.enabled?'사용':'사용 중지' },
+        { field:'effectiveFrom', headerName:'시작일', minWidth:125, valueFormatter:({value})=>value==='0001-01-01'?'기초 설정':value },
+        { field:'end', headerName:'종료일 (제외)', minWidth:145 },
+        { field:'routeName', headerName:'결재선', minWidth:155 },
+        { field:'routeRevision', headerName:'결재선 버전', minWidth:130, valueFormatter:({value})=>value ? `v${value}` : '—' },
+        { field:'changedBy', headerName:'등록자', minWidth:118, valueFormatter:({value})=>value ?? '시스템' },
+        { field:'createdAt', headerName:'등록 시각', minWidth:186, valueFormatter:({value})=>fmtDateTime(value) },
+        { field:'reason', headerName:'변경 사유', minWidth:190, flex:1, tooltipField:'reason' },
+      ]} />}
   </section>;
 }
 
@@ -122,12 +133,23 @@ export function RequestFormPage({data}:{data:Record<string,unknown>}) {
   return <><PageHeader title="신청서코드 관리" actions={<a className="t-btn" href={href(model.q,{new:'1'})}>신청서코드 등록</a>}/>
     <ErrorNotice message={data.error as string|undefined}/>{(data.flags as {saved?:boolean})?.saved && <p role="status">신청서 설정을 저장했습니다.</p>}
     <div className="rf-layout" data-editor={showEditor}>
-      <section className="rf-list" aria-label="신청서 목록">
-        <Form method="get" action={path} className="rf-search"><Field label="신청서 검색" name="q" value={model.q} placeholder="코드 또는 이름"/><button className="t-btn">조회</button></Form>
-        <ul>{model.forms.map(r=><li key={r.id} aria-current={selected===r.id?'true':undefined}>
-          <a href={href(model.q,{id:r.id})}>{r.code} {r.name}</a><span>{kinds[r.kind]} · {r.enabled?'사용':'사용 중지'}</span>
-          <span>{r.routeName?r.routeName+' v'+r.routeRevision:'기존 배정 사용'}{r.nextFrom?' · 다음 적용 '+r.nextFrom:''}</span>
-        </li>)}</ul>{!model.forms.length && <p>검색 조건에 맞는 신청서가 없습니다.</p>}
+      <section className="rf-list">
+        <Form method="get" action={path} className="wl-querybar">
+          <Field label="신청서 검색" name="q" value={model.q} placeholder="코드 또는 이름"/>
+          <div className="wl-querybar-actions"><button className="t-btn wl-query-submit">조회</button></div>
+        </Form>
+        <WorklogSheet<Row> label="신청서 목록" title="신청서 목록" rows={model.forms} getRowId={row=>row.id}
+          emptyMessage="검색 조건에 맞는 신청서가 없습니다." find={false}
+          columns={[
+            { field:'code', headerName:'신청서코드', minWidth:126 },
+            sheetColumn<Row>({ field:'name', headerName:'신청서명', minWidth:160, flex:1 },
+              row=><a href={href(model.q,{id:row.id})} aria-current={selected===row.id?'true':undefined} aria-label={row.code+' '+row.name}>{row.name}</a>),
+            { field:'kind', headerName:'업무 종류', minWidth:130, valueGetter:({data})=>data && kinds[data.kind] },
+            { field:'enabled', headerName:'사용 상태', minWidth:116, valueGetter:({data})=>data?.enabled?'사용':'사용 중지' },
+            { field:'routeName', headerName:'결재선', minWidth:150, valueFormatter:({value})=>value || '기존 배정 사용' },
+            { field:'routeRevision', headerName:'결재선 버전', minWidth:130, valueFormatter:({value})=>value ? `v${value}` : '—' },
+            { field:'nextFrom', headerName:'다음 적용일', minWidth:138, valueFormatter:({value})=>value || '—' },
+          ]}/>
       </section>
       {showEditor?<Editor key={(model.selected?.id??'new')+'-'+(model.selected?.version??0)+'-'+(draft?.commandId??'')} model={model} draft={draft}/>:
         <p className="rf-empty">조회하거나 편집할 신청서를 선택해 주세요.</p>}

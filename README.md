@@ -32,9 +32,13 @@ WorkLog는 고정 근무를 운영하는 국내 중소기업을 위한 멀티테
 
 공개 데모에서 **WorkLog 시작하기**를 누르면 가상 근태 담당자 계정으로 입장합니다. 네 화면은 2026년 12월 9일 공개 데모의 차콜 테마에서 캡처했습니다. 여러 방문자가 공유하는 가상 자료이므로 실제 개인정보는 입력하지 마세요. [데모 진입·계정 전환 검증](docs/design/worklog-landing.md)
 
+**근태 운영 → 회사 현황 → [월 근태·근무 집계](https://worklog.inhaaa.com/admin/attendance)**를 열면 지난달의 마감 상태와 처리 이력을 바로 확인할 수 있습니다. 업무 시트는 메뉴에 맞는 기간으로 처음 조회하며 시작일과 종료일, 사번과 이름을 각각 별도 열에 표시합니다. [업무 시트와 최초 조회 기준](docs/design/sheet-standard.md)
+
 ### 인사기본
 
 **인사관리 → 사원 → 인사기본**에서 사원의 소속, 직급, 재직 상태와 입사 정보를 확인합니다. 탭에서 발령 이력 등 상세 인사정보를 볼 수 있습니다.
+
+**조직관리**에서는 시작일별로 조직도를 관리하고 조직장과 조직원을 확인합니다. 조직장 배정 기간은 시작일과 종료일을 나눠 시트에 입력합니다. [조직관리 설계](docs/superpowers/specs/2026-12-02-organization-tree-management-design.md) · [조직도 버전 설계](docs/superpowers/specs/2026-12-03-organization-chart-versions-design.md)
 
 ![WorkLog 인사기본 화면. 가상 사원의 소속·직급·재직 상태와 기본사항 탭이 표시된다.](docs/screenshots/worklog-personnel.jpg)
 
@@ -54,7 +58,7 @@ WorkLog는 고정 근무를 운영하는 국내 중소기업을 위한 멀티테
 
 | 영역 | 기술 | 적용 |
 | --- | --- | --- |
-| 프런트엔드 | React 19.3.1 · TypeScript 6.0.3 · Vite 8.3.5 | 역할별 업무 화면, 신청·결재 폼, 캘린더와 표 |
+| 프런트엔드 | React 19.3.1 · TypeScript 6.0.3 · Vite 8.3.5 | 역할별 업무 화면, 신청·결재 시트와 캘린더 |
 | 백엔드 | Java 25 · Spring Boot 4.1.2 · Spring Security | 인증·인가, 근태 규칙과 업무 트랜잭션 |
 | 데이터 | PostgreSQL 18.6 · MyBatis · Flyway | 업무 SQL, 테넌트 격리, 별도 스키마 마이그레이션 |
 | 빌드·검증 | Maven Wrapper · JUnit · Testcontainers · Vitest | 계산 회귀, PostgreSQL 통합 테스트, 화면 테스트 |
@@ -78,6 +82,8 @@ flowchart LR
 
 | 검증 사례 | 결과 |
 | --- | --- |
+| **업무 시트와 11월 마감** · 2026.12.13 | 가상 사원 **105명**의 11월 근무일 합계 **2,204일**을 확인하고 11월을 마감했습니다. 12월은 열어 두었습니다. [공개 배포와 검증](docs/quality/sheet-standard-20261212.md) |
+| **홈과 주간 근로시간** · 2026.12.12 | 홈에서 내 조직의 근태를 조회하고 12월 7일 주의 52시간 도달·초과 사례를 확인했습니다. [홈 화면 배포](docs/quality/public-home-redesign-deploy-20261209.md) · [주간 근무 예시 검증](docs/quality/public-home-weekly-20261212.md) |
 | **공개 데모에서 실제 결재** · 2026.11.03 | 가상 직원의 1일 연차 신청 후 대기 중 잔여는 **12일**, 별도 계정이 승인한 후 **11일**이었습니다. [공개 결재 검증](docs/quality/public-approval-workspace-deploy-20261103.md) |
 | **데이터 격리와 동시 처리** · 2026.10.25 | 로컬 PostgreSQL에서 회사 간 접근 차단, 커넥션 재사용 시 격리, 중복 요청·동시 승인, 합성 데이터 논리 복원을 확인했습니다. [로컬 품질 검증](docs/quality/phase6-report.md) |
 | **로컬 혼합 부하** · 2026.10.27 | 합성 3개 회사 × 300명, 18개 세션에서 33분간 **15,471건**을 처리했습니다. 예상 밖 오류와 업무 검증 실패는 **0건**, 응답시간 p95는 **약 253ms**였습니다. [측정 조건과 결과](docs/quality/no-xml-soak.md) |

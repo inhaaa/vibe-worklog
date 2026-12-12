@@ -1,0 +1,65 @@
+.t-appointment-matrix {
+  --appointment-type-width: 116px;
+  overscroll-behavior-inline: contain;
+  scroll-padding-inline-start: var(--appointment-type-width);
+}
+
+.t-appointment-matrix.t-sheet-compact { max-inline-size: 64rem; }
+
+.t-appointment-matrix.t-sheet-compact > table {
+  border-collapse: separate;
+  border-spacing: 0;
+  table-layout: fixed;
+}
+
+.t-appointment-matrix-type { box-sizing: border-box; width: var(--appointment-type-width); }
+
+.t-appointment-matrix.t-sheet-compact > table :is(th, td) {
+  padding-inline: 4px;
+  white-space: normal;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+.t-appointment-matrix.t-sheet-compact > table th.t-appointment-matrix-type {
+  position: sticky;
+  inset-inline-start: 0;
+  z-index: 1;
+  border-inline-end: var(--compact-sheet-line);
+}
+
+.t-appointment-matrix.t-sheet-compact > table tbody th.t-appointment-matrix-type { background: var(--g0); }
+
+.t-appointment-matrix.t-sheet-compact > table .t-appointment-matrix-group ~ .t-appointment-matrix-group {
+  border-inline-start: var(--compact-sheet-line);
+}
+
+.t-appointment-matrix.t-sheet-compact > table :is(.t-appointment-matrix-group, .t-appointment-matrix-column, .t-appointment-matrix-toggle) {
+  text-align: center;
+}
+
+.t-appointment-matrix.t-sheet-compact > table .t-appointment-matrix-na { color: var(--g700); }
+.t-appointment-matrix.t-sheet-compact > table .t-appointment-matrix-toggle { padding: 0; }
+.t-appointment-matrix-toggle[data-changed] { background: var(--brand-tint); }
+
+.t-appointment-matrix-toggle label {
+  display: grid;
+  place-items: center;
+  min-block-size: 32px;
+  margin: 0;
+}
+
+.t-appointment-matrix-toggle label:has(input:enabled) { cursor: pointer; }
+.t-appointment-matrix-toggle input {
+  inline-size: 16px;
+  block-size: 16px;
+  margin: 0;
+  accent-color: var(--brand);
+}
+
+@media (max-width: 600px) {
+  .t-appointment-matrix { --appointment-type-width: 88px; }
+}
+@media (max-width: 600px), (pointer: coarse) {
+  .t-appointment-matrix-toggle label { min-block-size: 44px; }
+}

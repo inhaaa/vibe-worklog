@@ -142,6 +142,20 @@ describe('관리 React 페이지', () => {
     expect(html).toContain('value="김직원"');
   });
 
+  it('신규 사원의 입사일은 서울 오늘, 미정인 마지막 재직일은 빈 날짜로 표시한다', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(new Date('2026-12-31T15:00:00Z'));
+      const html = await render('org/employees', {
+        employees: [], options: [], page: 0, q: '', hasNext: false,
+        form: { ...employeeForm, joinedOn: null, leftOn: null },
+      });
+      const page = new DOMParser().parseFromString(html, 'text/html');
+      expect(page.querySelector<HTMLInputElement>('input[name="joinedOn"]')?.value).toBe('2027-01-01');
+      expect(page.querySelector<HTMLInputElement>('input[name="leftOn"]')?.value).toBe('');
+    } finally { vi.useRealTimers(); }
+  });
+
   it('사원 수정과 소속 이동의 독립 명령·버전을 유지한다', async () => {
     const html = await render('org/employee', {
       employee,
@@ -366,9 +380,13 @@ describe('관리 React 페이지', () => {
     });
     expect(html).toContain('action="/admin/schedules/s-1/versions"');
     expect(html).toContain('버전 2');
-    expect(html).toContain('비근로일');
+    expect(html).toContain('휴일');
+    expect(html).not.toContain('비근로일');
     expect(html).toContain('해당 없음');
+    expect(html).toContain('휴게 1 시작');
+    expect(html).toContain('휴게 1 종료');
     expect(html).toContain('12:00');
+    expect(html).toContain('13:00');
     expect(html).toContain('readonly=""');
     expect(html).toContain('role="grid"');
     expect(html).toContain('row-id="v-1:1"');
@@ -422,6 +440,10 @@ describe('관리 React 페이지', () => {
       pageCommand: 'close-command',
       form: { ...command, network: '', label: '', wideConfirmed: false },
     });
+    const history = new DOMParser().parseFromString(html, 'text/html').querySelector('table[aria-label="허용망 이력"]');
+    expect(Array.from(history!.querySelectorAll('thead th'), th => th.textContent)).toEqual(
+      ['명칭', '허용 IP', '시작 시각 (서울)', '종료 시각 (서울)', '종료 사유', '관리']);
+    expect(history!.querySelectorAll('tbody tr')).toHaveLength(2);
     expect(html).toContain('action="/admin/networks/n-1/close"');
     expect(html).not.toContain('action="/admin/networks/n-2/close"');
     expect(html).toContain('value="close-command"');
@@ -472,7 +494,7 @@ describe('관리 React 페이지', () => {
     expect(submitted.get('expectedVersion')).toBe('7');
   });
 
-  it('역할 체크 변경은 고정 직원 역할과 새 선택값만 제출한다', () => {
+  it('역할 체크 변경은 고정 공통 역할과 새 선택값만 제출한다', () => {
     const props: PageProps = {
       page: 'org/access',
       data: {
@@ -489,8 +511,8 @@ describe('관리 React 페이지', () => {
       reload: () => {},
     };
     const view = renderDom(<AdminPages {...props} />);
-    fireEvent.click(view.getByLabelText('승인자 (APPROVER)'));
-    fireEvent.click(view.getByLabelText('근태 담당자 (ATTENDANCE_ADMIN)'));
+    fireEvent.click(view.getByLabelText('승인자'));
+    fireEvent.click(view.getByLabelText('근태 담당자'));
     const form = view.container.querySelector(
       'form[action="/admin/employees/e-1/roles"]',
     ) as HTMLFormElement;
@@ -508,7 +530,7 @@ describe('관리 React 페이지', () => {
       reload: () => {},
     };
     const view = renderDom(<AdminPages {...props} />);
-    fireEvent.click(view.getByLabelText('대표 (COMPANY_REPRESENTATIVE)'));
+    fireEvent.click(view.getByLabelText('대표'));
     const form = view.container.querySelector('form[action="/admin/employees/e-1/roles"]') as HTMLFormElement;
     expect(new FormData(form).getAll('roles')).toEqual(['EMPLOYEE', 'APPROVER', 'COMPANY_REPRESENTATIVE']);
   });
@@ -523,12 +545,12 @@ describe('관리 React 페이지', () => {
       csrf: { token: '', parameterName: '_csrf', headerName: 'X-CSRF-TOKEN' }, reload: () => {},
     };
     const view = renderDom(<AdminPages {...props} />);
-    const checkbox = view.getByRole('checkbox', { name: '급여 담당 (PAYROLL_REVIEWER)' });
+    const checkbox = view.getByRole('checkbox', { name: '급여 담당' });
     const form = view.container.querySelector('form[action="/admin/employees/e-1/roles"]') as HTMLFormElement;
     expect(new FormData(form).getAll('roles')).toEqual(['EMPLOYEE', 'PAYROLL_REVIEWER']);
     fireEvent.click(checkbox);
     expect(new FormData(form).getAll('roles')).toEqual(['EMPLOYEE']);
     view.rerender(<AdminPages {...props} data={{ ...props.data, workspacePublicDemo: true }} />);
-    expect(view.queryByRole('checkbox', { name: '급여 담당 (PAYROLL_REVIEWER)' })).toBeNull();
+    expect(view.queryByRole('checkbox', { name: '급여 담당' })).toBeNull();
   });
 });

@@ -93,13 +93,127 @@ class OrgBulkWebIT {
         var location = java.net.URI.create(saved.getResponse().getRedirectedUrl());
         var mapping = result(command);
         mvc.perform(authenticated(get(location), manager)).andExpect(status().isOk())
-                .andExpect(model().attribute("organizations", List.of()))
                 .andExpect(ReactPageAssertions.data("/createdOrganizations/0/clientRowId", first.get("clientRowId")))
                 .andExpect(ReactPageAssertions.data("/createdOrganizations/0/id", mapping.at("/rows/0/id").asString()))
                 .andExpect(ReactPageAssertions.data("/createdOrganizations/0/code", year + "0002"))
                 .andExpect(ReactPageAssertions.data("/createdOrganizations/1/code", year + "0003"))
                 .andExpect(result -> assertEquals(2, ReactPageAssertions.envelope(result).at("/data/createdOrganizations").size()));
         assertEquals("ROOT", database.queryForObject("SELECT code FROM tna.organization WHERE id=?", String.class, existing));
+    }
+
+    @Test
+    void newParentsAndChildrenSaveInOneRequestWhateverTheRowOrder() throws Exception {
+        var parent = organizationRow(null, "", "신규 본부", null, "CREATE", null);
+        var child = organizationRow(null, "", "신규 팀", null, "CREATE", null);
+        child.put("parentClientRowId", parent.get("clientRowId"));
+        child.put("sortOrder", 7);
+        var grandchild = organizationRow(null, "", "신규 파트", null, "CREATE", null);
+        grandchild.put("parentClientRowId", child.get("clientRowId"));
+        mvc.perform(bulk("organizations", manager, UUID.randomUUID(), List.of(grandchild, child, parent)))
+                .andExpect(status().isSeeOther());
+        UUID parentId = organizationNamed("신규 본부"), childId = organizationNamed("신규 팀"), grandchildId = organizationNamed("신규 파트");
+        assertNull(organizationParent(parentId));
+        assertEquals(parentId, organizationParent(childId));
+        assertEquals(childId, organizationParent(grandchildId));
+        assertEquals(7, sortOrder(childId));
+        assertEquals(0, sortOrder(parentId));
+    }
+
+    @Test
+    void newParentReferencesNameOnlyAnotherCreateRowOfTheSameRequest() throws Exception {
+        UUID existing = organization("ROOT", null);
+        var created = organizationRow(null, "", "신규", null, "CREATE", null);
+        var both = organizationRow(null, "", "두 상위 지정", existing, "CREATE", null);
+        both.put("parentClientRowId", created.get("clientRowId"));
+        rejectedParent(List.of(created, both), both);
+        var update = organizationRow(existing, "ROOT", "원본 ROOT", null, "UPDATE", 0L);
+        var pointingAtUpdate = organizationRow(null, "", "기존 행 지정", null, "CREATE", null);
+        pointingAtUpdate.put("parentClientRowId", update.get("clientRowId"));
+        rejectedParent(List.of(update, pointingAtUpdate), pointingAtUpdate);
+        var missing = organizationRow(null, "", "없는 행 지정", null, "CREATE", null);
+        missing.put("parentClientRowId", UUID.randomUUID().toString());
+        rejectedParent(List.of(missing), missing);
+        var self = organizationRow(null, "", "자기 지정", null, "CREATE", null);
+        self.put("parentClientRowId", self.get("clientRowId"));
+        rejectedParent(List.of(self), self);
+        assertEquals(1, count("tna.organization"));
+        assertEquals(0, count("tna.org_audit_event"));
+    }
+
+    @Test
+    void aNewChildCannotBeCreatedUnderAParentDeactivatedInTheSameRequest() throws Exception {
+        UUID parent = organization("P", null);
+        var deactivate = organizationRow(parent, "P", "원본 P", null, "DEACTIVATE", 0L);
+        deactivate.put("active", false);
+        var child = organizationRow(null, "", "신규 하위", parent, "CREATE", null);
+        mvc.perform(bulk("organizations", manager, UUID.randomUUID(), List.of(deactivate, child)))
+                .andExpect(status().is(422));
+        assertEquals(1, count("tna.organization"));
+    }
+
+    @Test
+    void sortOrderIsValidatedStoredAndKeptWhenOmitted() throws Exception {
+        UUID id = organization("S", null);
+        for (int invalid : List.of(1_000_000, -1)) {
+            var row = organizationRow(id, "S", "원본 S", null, "UPDATE", 0L);
+            row.put("sortOrder", invalid);
+            mvc.perform(bulk("organizations", manager, UUID.randomUUID(), List.of(row))).andExpect(status().is(422))
+                    .andExpect(ReactPageAssertions.data("/organizationSheet/errors/0/field", "sortOrder"));
+        }
+        var ordered = organizationRow(id, "S", "원본 S", null, "UPDATE", 0L);
+        ordered.put("sortOrder", 7);
+        mvc.perform(bulk("organizations", manager, UUID.randomUUID(), List.of(ordered))).andExpect(status().isSeeOther());
+        var renamed = organizationRow(id, "S", "이름만 바꾼 S", null, "UPDATE", 1L);
+        mvc.perform(bulk("organizations", manager, UUID.randomUUID(), List.of(renamed))).andExpect(status().isSeeOther());
+        assertEquals(7, sortOrder(id));
+        mvc.perform(authenticated(get("/admin/organizations"), manager).accept("application/vnd.worklog.page+json"))
+                .andExpect(status().isOk()).andExpect(ReactPageAssertions.data("/organizationSheet/rows/0/sortOrder", 7));
+    }
+
+    @Test
+    void omittedApprovalUnitsArePreservedAndTheApprovalUnitScreenSavesAndReturnsToItself() throws Exception {
+        UUID id = organization("T", null);
+        database.update("UPDATE tna.organization SET approval_unit='TEAM' WHERE tenant_id=? AND id=?", tenant, id);
+        mvc.perform(bulk("organizations", manager, UUID.randomUUID(), List.of(organizationRow(id, "T", "이름만 바꾼 팀", null, "UPDATE", 0L))))
+                .andExpect(status().isSeeOther());
+        assertEquals("TEAM", approvalUnit(id));
+        var office = organizationRow(id, "T", "이름만 바꾼 팀", null, "UPDATE", 1L);
+        office.put("approvalUnit", "OFFICE");
+        mvc.perform(bulk("organizations", manager, UUID.randomUUID(), List.of(office)).param("view", "approval-units"))
+                .andExpect(status().isSeeOther()).andExpect(redirectedUrl("/admin/approval-units?saved"));
+        assertEquals("OFFICE", approvalUnit(id));
+        var stale = organizationRow(id, "T", "이름만 바꾼 팀", null, "UPDATE", 1L);
+        stale.put("approvalUnit", "TEAM");
+        mvc.perform(bulk("organizations", manager, UUID.randomUUID(), List.of(stale)).param("view", "approval-units"))
+                .andExpect(status().isConflict()).andExpect(view().name("org/approval-units"))
+                .andExpect(ReactPageAssertions.data("/organizationSheet/latestRows/0/approvalUnit", "OFFICE"));
+        mvc.perform(bulk("organizations", manager, UUID.randomUUID(), List.of(stale)).param("view", "other"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(authenticated(get("/admin/approval-units"), manager).accept("application/vnd.worklog.page+json"))
+                .andExpect(status().isOk()).andExpect(view().name("org/approval-units"))
+                .andExpect(ReactPageAssertions.data("/organizationSheet/rows/0/approvalUnit", "OFFICE"));
+    }
+
+    @Test
+    void theOrganizationScreenLoadsTheWholeTreeAndSelectsTheFirstActiveRoot() throws Exception {
+        UUID inactiveRoot = organization("A-INACTIVE", null);
+        database.update("UPDATE tna.organization SET active=false WHERE tenant_id=? AND id=?", tenant, inactiveRoot);
+        UUID later = organization("B-LATER", null);
+        UUID first = organization("C-FIRST", null);
+        database.update("UPDATE tna.organization SET sort_order=2 WHERE tenant_id=? AND id=?", tenant, later);
+        database.update("UPDATE tna.organization SET sort_order=1 WHERE tenant_id=? AND id=?", tenant, first);
+        for (int index = 0; index < 55; index++) organization("Z" + index, first);
+        var result = mvc.perform(authenticated(get("/admin/organizations"), manager).accept("application/vnd.worklog.page+json"))
+                .andExpect(status().isOk()).andExpect(view().name("org/organizations"))
+                .andExpect(ReactPageAssertions.data("/selectedOrganizationId", first.toString()))
+                .andExpect(ReactPageAssertions.data("/organizationPanel/organizationId", first.toString())).andReturn();
+        assertEquals(58, ReactPageAssertions.envelope(result).at("/data/organizationSheet/rows").size());
+        mvc.perform(authenticated(get("/admin/organizations"), manager).accept("application/vnd.worklog.page+json")
+                        .param("organizationId", later.toString()))
+                .andExpect(ReactPageAssertions.data("/selectedOrganizationId", later.toString()));
+        mvc.perform(authenticated(get("/admin/organizations"), manager).accept("application/vnd.worklog.page+json")
+                        .param("organizationId", UUID.randomUUID().toString()))
+                .andExpect(ReactPageAssertions.data("/selectedOrganizationId", first.toString()));
     }
 
     @Test
@@ -684,6 +798,24 @@ class OrgBulkWebIT {
         database.update("INSERT INTO tna.organization(tenant_id,id,code,name,parent_id,created_by,updated_by) VALUES (?,?,?,?,?,?,?)",
                 tenant, id, code, "원본 " + code, parent, manager.accountId(), manager.accountId());
         return id;
+    }
+
+    private void rejectedParent(List<Map<String, Object>> rows, Map<String, Object> failed) throws Exception {
+        mvc.perform(bulk("organizations", manager, UUID.randomUUID(), rows)).andExpect(status().is(422))
+                .andExpect(ReactPageAssertions.data("/organizationSheet/errors/0/clientRowId", failed.get("clientRowId")))
+                .andExpect(ReactPageAssertions.data("/organizationSheet/errors/0/field", "parentId"));
+    }
+
+    private UUID organizationNamed(String name) {
+        return database.queryForObject("SELECT id FROM tna.organization WHERE tenant_id=? AND name=?", UUID.class, tenant, name);
+    }
+
+    private int sortOrder(UUID id) {
+        return database.queryForObject("SELECT sort_order FROM tna.organization WHERE tenant_id=? AND id=?", Integer.class, tenant, id);
+    }
+
+    private String approvalUnit(UUID id) {
+        return database.queryForObject("SELECT approval_unit FROM tna.organization WHERE tenant_id=? AND id=?", String.class, tenant, id);
     }
 
     private UUID organizationParent(UUID id) {

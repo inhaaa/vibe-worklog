@@ -65,7 +65,11 @@ it('결재자는 정정 상세에서 원천, 유효, 제안 시각과 실제 근
   expect(table.getByRole('row', { name:/현재 유효 기록.*09:00:00.*17:30:00/ })).toBeTruthy();
   expect(table.getByRole('row', { name:/제안 기록.*09:00:00.*18:00:00/ })).toBeTruthy();
   expect(view.getByText('실제 근로 확인')).toBeTruthy();
-  expect(view.getByText(/12:00:00.*13:00:00/)).toBeTruthy();
+  const breaks = within(view.getByRole('table', { name: '정정 휴게 구간' }));
+  expect(breaks.getAllByRole('columnheader').map(cell => cell.textContent)).toEqual(['휴게 시작', '휴게 종료']);
+  const [start, end] = breaks.getAllByRole('cell');
+  expect(start.textContent).toContain('12:00:00');
+  expect(end.textContent).toContain('13:00:00');
   expect(view.getByRole('form', { name:'승인 검토' })).toBeTruthy();
 });
 

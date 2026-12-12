@@ -45,6 +45,12 @@
   width: 100%; min-width: 0; overflow: hidden; line-height: normal;
 }
 .w-sheet-grid .ag-root-wrapper { border: 0; border-top: 2px solid var(--g800); border-bottom: 1px solid var(--g200); border-radius: 0; }
+.w-sheet-grid-compact.ag-theme-quartz {
+  --ag-font-size: 12.5px;
+  --ag-cell-horizontal-padding: 8px;
+  --ag-auto-height-min-body-height: 60px;
+}
+.w-sheet-grid-compact .ag-root-wrapper { border-top-width: 1px; }
 .t-sheet-compact .w-sheet-grid.ag-theme-quartz {
   --ag-auto-height-min-body-height: 52px;
   --ag-cell-horizontal-padding: 10px;
@@ -102,6 +108,12 @@
 }
 .w-sheet-grid input[type=checkbox] { width: 16px; min-width: 16px; height: 16px; min-height: 16px; margin: 0; padding: 0; accent-color: var(--brand); }
 .w-sheet-grid button { min-height: 28px; margin: 0; padding: 4px 8px; border: 1px solid var(--g300); border-radius: var(--r-ctl); background: var(--g0); color: var(--g800); box-shadow: none; font: 600 12.5px/1.2 var(--font-ui); }
+.w-sheet-grid button.t-sheet-organization {
+  max-inline-size: 100%; padding-inline: 0; border: 0; background: transparent; color: var(--link);
+  font: inherit; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; vertical-align: middle;
+}
+.w-sheet-grid button.t-sheet-organization:hover:not(:disabled) { text-decoration: underline; text-underline-offset: 3px; }
+.w-sheet-grid button.t-sheet-organization:disabled { color: var(--g600); }
 .w-sheet-grid :is(input, select, textarea, button, a):focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
 .w-sheet-grid :is(.ag-filter, .ag-menu) :is(.ag-input-field-input, .ag-picker-field-wrapper) { border-radius: var(--r-ctl); box-shadow: none; }
 .w-sheet-grid :is(.ag-filter, .ag-menu) .ag-input-field-input { border-color: var(--field-line); }
