@@ -45,5 +45,5 @@ public final class AnnualRequestData {
             AttendancePolicy policy,ApprovalPreview approval,boolean eligible,String message) { }
     public record Compose(String mode,String kind,LeaveForm leaveForm,CorrectionForm correctionForm,
             ClockData.DaySnapshot day,UUID currentCorrectionRequestId,Preview preview,ApprovalPreview approval,boolean conflict,
-            List<LeaveTypeOption> leaveTypes) { }
+            List<LeaveTypeOption> leaveTypes,boolean monthClosed) { }
 }

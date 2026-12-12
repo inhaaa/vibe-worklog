@@ -18,6 +18,7 @@ import { DailyWorkManagementPage, type DailyWorkManagementModel } from './DailyW
 import { SettlementBackLink } from './SettlementBackLink';
 import { selectiveHours, selectiveReasonLabels } from './selectiveSchedule';
 import { RequestBreakEditor } from '../components/RequestBreakEditor';
+import { closedCorrectionMessage, correctionConfirmationError } from './correctionValidation';
 import { RequestDateTimeInput } from '../components/RequestDateTimeInput';
 import type { CsrfToken, PageProps } from '../types';
 import { WorklogSheet, sheetColumn } from '../components/WorklogSheet';
@@ -460,6 +461,10 @@ function Correction({ model: m }: { model: CorrectionModel }) {
   const [requestedInAt, setRequestedInAt] = useState(f.requestedInAt);
   const [requestedOutAt, setRequestedOutAt] = useState(f.requestedOutAt);
   const [breaks, setBreaks] = useState(f.actualBreaks ?? '');
+  const [presenceAsWork, setPresenceAsWork] = useState(f.presenceAsWork);
+  const [breaksConfirmed, setBreaksConfirmed] = useState(f.breaksConfirmed);
+  const confirmationError = correctionConfirmationError(presenceAsWork, breaksConfirmed);
+  const confirmationErrorId = useId();
   const [dirty, setDirty] = useState(Boolean(f.reason));
   const checkout = m.checkoutOnly === true;
   const events = checkout || m.exceptional ? m.day.effectiveEvents ?? m.day.events : m.day.events;
@@ -468,9 +473,9 @@ function Correction({ model: m }: { model: CorrectionModel }) {
   return (
     <div className="t-correction-workspace">
       <PageHeader title={m.editEmployee ? '일근무 수정' : checkout ? '퇴근 누락 정정 신청' : '출퇴근·실제 휴게 정정 신청'}
-        help="확인한 기록과 실제 근로 내용을 입력해 주세요."
+        help={m.monthClosed ? undefined : '확인한 기록과 실제 근로 내용을 입력해 주세요.'}
         actions={<><SettlementBackLink href={m.settlementReturn} />
-          {checkout && !m.pendingCorrectionId && <a className="t-btn" href={`/me/requests/correction?${new URLSearchParams({
+          {checkout && !m.monthClosed && !m.pendingCorrectionId && <a className="t-btn" href={`/me/requests/correction?${new URLSearchParams({
             date: f.workDate, mode: 'full', ...(m.settlementReturn && { settlementReturn: m.settlementReturn }),
           })}`}>일반 정정 양식</a>}</>} />
       {m.exceptional && (
@@ -492,7 +497,7 @@ function Correction({ model: m }: { model: CorrectionModel }) {
           {checkout && <li><span>퇴근</span><strong>미기록</strong></li>}
         </ul>
       </section>
-      {m.monthClosed ? <p className="notice">마감된 월입니다. 마감을 재개한 후 수정해 주세요.</p>
+      {m.monthClosed ? <p className="notice" role="status">{closedCorrectionMessage}</p>
       : m.pendingCorrectionId ? <section className="wl-section">
         <h2>결재 대기</h2>
         <a className="t-btn" href={`/requests/${m.pendingCorrectionId}${m.settlementReturn
@@ -501,6 +506,7 @@ function Correction({ model: m }: { model: CorrectionModel }) {
         action={m.exceptional ? '/admin/requests/exceptions' : checkout ? '/me/requests/correction?mode=checkout' : '/me/requests/correction'}
         method="post"
         className="wl-form t-correction-form"
+        onSubmit={event => { if (confirmationError) event.preventDefault(); }}
         onChange={() => setDirty(true)}
         data-unsaved-changes={String(dirty)}
       >
@@ -554,8 +560,12 @@ function Correction({ model: m }: { model: CorrectionModel }) {
           <h2>{checkout ? '실제 근로·휴게' : '실제 근로·휴게와 사유'}</h2>
           <FormTable>
             <FormRow label="실제 확인">
-              <Check name="presenceAsWork" label="제안 구간의 실제 근로를 확인했습니다" checked={f.presenceAsWork} />
-              <Check name="breaksConfirmed" label="실제 휴게를 확인했습니다 (없으면 아래 비움)" checked={f.breaksConfirmed} />
+              <Check name="presenceAsWork" label="제안 구간의 실제 근로를 확인했습니다" checked={f.presenceAsWork}
+                onChange={event => setPresenceAsWork(event.target.checked)} aria-invalid={Boolean(confirmationError)}
+                aria-describedby={confirmationError ? confirmationErrorId : undefined} />
+              <Check name="breaksConfirmed" label="실제 휴게를 확인했습니다 (없으면 아래 비움)" checked={f.breaksConfirmed}
+                onChange={event => setBreaksConfirmed(event.target.checked)} />
+              {confirmationError && <p id={confirmationErrorId} className="notice error" role="alert">{confirmationError}</p>}
             </FormRow>
             <FormRow label="휴게 구간">
               <RequestBreakEditor value={breaks} onChange={value => { setBreaks(value); setDirty(true); }} />
@@ -566,7 +576,7 @@ function Correction({ model: m }: { model: CorrectionModel }) {
           </FormTable>}
         </section>
         <InlineRequestApproval approval={m.approval}/>
-        <div className="wl-form-actions"><button className="t-btn primary" disabled={m.approval?.eligible === false}>정정 심사 요청</button></div>
+        <div className="wl-form-actions"><button className="t-btn primary" disabled={Boolean(confirmationError) || m.approval?.eligible === false}>정정 심사 요청</button></div>
       </Form>}
     </div>
   );

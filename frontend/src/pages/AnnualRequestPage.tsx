@@ -7,6 +7,7 @@ import { encodeForm, fetchPage, PageRequestError } from '../transport';
 import type { Bucket, RequestView } from './WorkflowTypes';
 import type { AnnualModel, AnnualView, ApprovalPreview, AttributionView, BucketYear, ComposeView, TypeSummary } from './AnnualRequestTypes';
 import { RequestBreakEditor } from '../components/RequestBreakEditor';
+import { closedCorrectionMessage, correctionConfirmationError } from './correctionValidation';
 import { RequestDateTimeInput } from '../components/RequestDateTimeInput';
 import { PageHeader } from '../components/PageHeader';
 import { ViewDetailsLink } from '../components/ViewDetailsLink';
@@ -131,7 +132,10 @@ function RequestComposer({ initial, model, onClose, submitting, embedded = false
   const typeFixed = model.calendarRequest === true;
   const opensApplication = embedded || typeFixed || location.pathname === '/me/requests/new';
   const preserveOpeningFocus = modal && opensApplication;
-  const [step, setStep] = useState<Step>(initial.kind==='ATTENDANCE_CORRECTION' && initial.preview && !initial.conflict && !model.error ? 'REVIEW' : opensApplication || model.error || initial.conflict || initial.leaveForm.reason || initial.correctionForm.reason || !modal ? 'CONTENT' : 'TYPE');
+  const initiallyClosed = initial.kind === 'ATTENDANCE_CORRECTION' && initial.monthClosed;
+  const [step, setStep] = useState<Step>(initiallyClosed ? 'CONTENT'
+    : initial.kind === 'ATTENDANCE_CORRECTION' && initial.preview && !initial.conflict && !model.error ? 'REVIEW'
+    : opensApplication || model.error || initial.conflict || initial.leaveForm.reason || initial.correctionForm.reason || !modal ? 'CONTENT' : 'TYPE');
   const previousStep = useRef(step);
   const [compose, setCompose] = useState(initial);
   const [leave, setLeave] = useState(initial.leaveForm), [correction, setCorrection] = useState(initial.correctionForm);
@@ -139,7 +143,7 @@ function RequestComposer({ initial, model, onClose, submitting, embedded = false
   const correctionDate = initial.correctionForm.workDate ?? model.annual.today;
   const lookupDates = useRef({ LEAVE_DAY: initial.leaveForm.from ?? model.annual.today, ATTENDANCE_CORRECTION: initial.kind === 'LEAVE_DAY' && correctionDate > model.annual.today ? model.annual.today : correctionDate });
   const [ready, setReady] = useState(Boolean(initial.preview?.eligible) && !initial.conflict && !model.error);
-  const [dirty, setDirty] = useState(Boolean(model.error || initial.preview || initial.leaveForm.reason || initial.correctionForm.reason));
+  const [dirty, setDirty] = useState(!initiallyClosed && Boolean(model.error || initial.preview || initial.leaveForm.reason || initial.correctionForm.reason));
   const [busy, setBusy] = useState(false), [error, setError] = useState(model.error ?? '');
   const dialog = useRef<HTMLDialogElement>(null), form = useRef<HTMLFormElement>(null), notice = useRef<HTMLParagraphElement>(null);
   const typePicker = useRef<HTMLFieldSetElement>(null);
@@ -164,6 +168,10 @@ function RequestComposer({ initial, model, onClose, submitting, embedded = false
   const loadedDate = (isLeave ? compose.leaveForm.from : compose.correctionForm.workDate) ?? model.annual.today;
   const dateRange = isLeave ? halfDay ? fmtDate(leave.from) : `${fmtDate(leave.from)} ~ ${fmtDate(leave.to)}` : fmtDate(correction.workDate);
   const needsContext = kind !== compose.kind || date !== loadedDate;
+  const correctionClosed = !isLeave && compose.monthClosed;
+  const confirmationError = isLeave ? '' : correctionConfirmationError(correction.presenceAsWork, correction.breaksConfirmed);
+  const confirmationErrorId = useId();
+  const correctionBlocked = !isLeave && (correctionClosed || needsContext || Boolean(confirmationError));
   const approval = needsContext ? undefined : step === 'REVIEW' ? compose.preview?.approval : compose.approval;
   const leaveSubmitBlocked = locked || compose.conflict || blockedLeave || typeLookup.loading || Boolean(typeLookup.error) || !approval?.eligible;
   const steps: Step[] = kind === 'LEAVE_DAY' ? ['TYPE', 'CONTENT'] : ['TYPE', 'CONTENT', 'REVIEW'];
@@ -217,7 +225,7 @@ function RequestComposer({ initial, model, onClose, submitting, embedded = false
     form.current?.querySelector<HTMLElement>('[data-period-invalid="true"]')?.focus();
   }
   async function preview() {
-    if (isLeave || activeRequest.current || submitting || compose.conflict) return;
+    if (isLeave || correctionBlocked || activeRequest.current || submitting || compose.conflict) return;
     if (invalidPeriod) { focusInvalidPeriod(); return; }
     if (!form.current?.reportValidity()) return;
     const body = encodeForm(new FormData(form.current));
@@ -243,7 +251,7 @@ function RequestComposer({ initial, model, onClose, submitting, embedded = false
     setCompose(current => ({ ...current, conflict: false })); setReady(false); setDirty(true); setError(''); setStep('CONTENT');
   }
   function submit(event: FormEvent<HTMLFormElement>) {
-    if (step === 'TYPE' || kind !== compose.kind) { event.preventDefault(); event.stopPropagation(); return; }
+    if (step === 'TYPE' || kind !== compose.kind || correctionBlocked) { event.preventDefault(); event.stopPropagation(); return; }
     if (invalidPeriod) { event.preventDefault(); event.stopPropagation(); focusInvalidPeriod(); return; }
     if (isLeave) {
       if (leaveSubmitBlocked || !event.currentTarget.reportValidity()) { event.preventDefault(); event.stopPropagation(); }
@@ -287,12 +295,14 @@ function RequestComposer({ initial, model, onClose, submitting, embedded = false
       </div></div>
     </Form>
     {kind !== compose.kind && <p className="notice">유형·일자 조회를 눌러 현재 근거와 새 작성 폼을 확인하세요.</p>}
-    <Form action={isLeave ? '/me/requests/leave' : '/me/requests/correction'} className="t-annual-compose-form" onSubmit={submit} aria-labelledby={step==='CONTENT'?'annual-application-title':undefined}>
+    {!isLeave && kind === compose.kind && needsContext && <p className="notice" role="status">변경한 날짜를 조회한 후 정정을 작성해 주세요.</p>}
+    {correctionClosed && !needsContext && <p className="notice" role="status">{closedCorrectionMessage}</p>}
+    {!correctionClosed && <Form action={isLeave ? '/me/requests/leave' : '/me/requests/correction'} className="t-annual-compose-form" onSubmit={submit} aria-labelledby={step==='CONTENT'?'annual-application-title':undefined}>
       {hidden('year', model.annual.year)}{hidden('mode', modal ? 'MODAL' : 'PAGE')}{hidden('kind', compose.kind)}{hidden('commandId', current.commandId)}
       {typeFixed && hidden('source', 'calendar')}
       {approval?.routeToken && hidden('routeToken', approval.routeToken)}
       {current.predecessorRequestId && hidden('predecessorRequestId', current.predecessorRequestId)}
-      <fieldset ref={element => { form.current = element?.form ?? null; }} disabled={locked || kind!==compose.kind}>
+      <fieldset ref={element => { form.current = element?.form ?? null; }} disabled={locked || kind !== compose.kind || (!isLeave && needsContext)}>
         <div className="wl-form-table wl-compose-fields" hidden={step!=='CONTENT'}>
         {isLeave ? <>
           {hidden('from', leave.from)}{hidden('to', leave.to)}
@@ -350,8 +360,11 @@ function RequestComposer({ initial, model, onClose, submitting, embedded = false
             </RequestField>;
           })}
           <RequestField label="근로·휴게 확인">
-            <label className="checkbox-label"><input type="checkbox" name="presenceAsWork" value="true" checked={correction.presenceAsWork} onChange={event => change('presenceAsWork', event.target.checked)} />제안 구간의 실제 근로를 확인했습니다</label>
+            <label className="checkbox-label"><input type="checkbox" name="presenceAsWork" value="true" checked={correction.presenceAsWork}
+              aria-invalid={Boolean(confirmationError)} aria-describedby={confirmationError ? confirmationErrorId : undefined}
+              onChange={event => change('presenceAsWork', event.target.checked)} />제안 구간의 실제 근로를 확인했습니다</label>
             <label className="checkbox-label"><input type="checkbox" name="breaksConfirmed" value="true" checked={correction.breaksConfirmed} onChange={event => change('breaksConfirmed', event.target.checked)} />실제 휴게를 확인했습니다</label>
+            {confirmationError && <p id={confirmationErrorId} className="notice error" role="alert">{confirmationError}</p>}
             <RequestBreakEditor value={correction.actualBreaks ?? ''} onChange={value=>change('actualBreaks',value)} disabled={locked}/>
           </RequestField>
         </>}
@@ -389,15 +402,15 @@ function RequestComposer({ initial, model, onClose, submitting, embedded = false
           {step==='CONTENT' ? <>
             {!typeFixed && <button type="button" className="t-btn" disabled={locked} onClick={()=>setStep('TYPE')}>이전</button>}
             {isLeave ? <button type="submit" className="t-btn primary" disabled={leaveSubmitBlocked}>{submitting?'제출 중…':'신청 제출'}</button>
-              : <button type="button" className="t-btn primary" onClick={() => void preview()} disabled={locked || compose.conflict}>{busy?'확인 중…':'미리보기'}</button>}
+              : <button type="button" className="t-btn primary" onClick={() => void preview()} disabled={locked || compose.conflict || correctionBlocked}>{busy?'확인 중…':'미리보기'}</button>}
           </> : <>
             <button type="button" className="t-btn" disabled={locked} onClick={()=>{setReady(false);setStep('CONTENT');}}>내용 수정</button>
-            <button className="t-btn primary" disabled={!ready || locked || compose.conflict}>{submitting?'제출 중…':'신청 제출'}</button>
+            <button className="t-btn primary" disabled={!ready || locked || compose.conflict || correctionBlocked}>{submitting?'제출 중…':'신청 제출'}</button>
           </>}
         </div>}
       </fieldset>
-    </Form>
-    {!embedded&&<a className="t-request-page-link" href={url('/me/requests/new', { year: model.annual.year, kind: compose.kind, date: isLeave ? leave.from : correction.workDate, mode: 'PAGE', predecessorRequestId: current.predecessorRequestId, source: typeFixed ? 'calendar' : null })}>일반 작성 페이지</a>}
+    </Form>}
+    {!embedded && !correctionClosed && <a className="t-request-page-link" href={url('/me/requests/new', { year: model.annual.year, kind: compose.kind, date: isLeave ? leave.from : correction.workDate, mode: 'PAGE', predecessorRequestId: current.predecessorRequestId, source: typeFixed ? 'calendar' : null })}>일반 작성 페이지</a>}
     </section>
     {!embedded&&<footer className="wl-compose-dismiss"><span>제출 전까지 신청 내용은 저장되지 않습니다.</span><button type="button" className="t-btn" onClick={close} disabled={locked}>닫기</button></footer>}
   </>;

@@ -166,11 +166,65 @@ class ApprovalRecalculationIT {
         assertFalse(flagged(old));
     }
 
+    private static final String CONFIRM_WORK = "실제 휴게를 확인하려면 실제 근로도 함께 확인해 주세요.";
+
+    @Test void confirmingBreaksAloneRejectsPreviewAndSubmissionEvenForAnEmptyBreakList() throws Exception {
+        var day = clocks.day(employee, past);
+        int before = results();
+        for (String pauses : new String[] {"", past + "T12:00/" + past + "T12:30"}) {
+            for (String path : new String[] {"/me/requests/preview?year=" + past.getYear() + "&kind=ATTENDANCE_CORRECTION",
+                    "/me/requests/correction?year=" + past.getYear(), "/me/requests/correction", "/admin/requests/exceptions"}) {
+                boolean admin = path.startsWith("/admin/");
+                var request = post(path).with(as(admin ? manager : employee)).with(csrf()).accept("application/vnd.worklog.page+json")
+                        .param("workDate", past.toString()).param("baseInputRevision", Long.toString(day.inputRevision()))
+                        .param("sourceFingerprint", day.sourceFingerprint())
+                        .param("inAction", "SET").param("requestedInAt", past + "T08:00")
+                        .param("outAction", "SET").param("requestedOutAt", past + "T17:00")
+                        .param("_presenceAsWork", "on").param("_breaksConfirmed", "on")
+                        .param("breaksConfirmed", "true").param("actualBreaks", pauses)
+                        .param("reason", "실제 휴게만 확인").param("commandId", UUID.randomUUID().toString());
+                if (!path.contains("year=")) request.param("exceptional", Boolean.toString(admin));
+                if (admin) request.param("targetEmployeeId", employee.employeeId().toString());
+                mvc.perform(request).andExpect(status().isUnprocessableEntity())
+                        .andExpect(ReactPageAssertions.data("/error", CONFIRM_WORK));
+            }
+        }
+        assertEquals(0, db.queryForObject("SELECT count(*) FROM tna.approval_request WHERE tenant_id=?", Integer.class, tenant));
+        assertEquals(before, results());
+    }
+
+    @Test void olderPendingBreakOnlyCorrectionCanBeRejectedButCannotTakeEffect() throws Exception {
+        UUID id = submitCorrection();
+        // 검증 도입 전에 저장된 대기 신청을 재현한다.
+        assertEquals(1, db.update("UPDATE tna.correction_detail SET presence_as_work=false WHERE tenant_id=? AND request_id=?", tenant, id));
+        int before = results();
+        mvc.perform(post("/requests/{id}/approve", id).with(as(approver)).with(csrf()).accept("application/vnd.worklog.page+json")
+                        .param("expectedVersion", "0").param("reason", "기존 신청 검토").param("commandId", UUID.randomUUID().toString()))
+                .andExpect(status().isUnprocessableEntity()).andExpect(ReactPageAssertions.data("/error", CONFIRM_WORK));
+        assertEquals("PENDING", flow.get(employee, id).request().status());
+        assertNull(flow.currentCorrectionRequestId(employee, employee.employeeId(), past));
+        assertEquals(before, results());
+        decide(approver, id, "reject");
+        assertEquals("REJECTED", flow.get(employee, id).request().status());
+    }
+
+    @Test void approvedActualBreakIsUsedInsteadOfTheScheduledHour() throws Exception {
+        UUID id = submitCorrection(past, true, past + "T12:00/" + past + "T12:30");
+        decide(approver, id, "approve");
+        assertEquals(30_600_000L, latest().get("actual_work_millis"));
+        assertEquals(1_800_000L, latest().get("confirmed_break_millis"));
+        assertFalse(flagged(past));
+    }
+
     private UUID submitCorrection() throws Exception {
         return submitCorrection(past, true);
     }
 
     private UUID submitCorrection(LocalDate date, boolean confirmed) throws Exception {
+        return submitCorrection(date, confirmed, confirmed ? date + "T12:00/" + date + "T13:00" : "");
+    }
+
+    private UUID submitCorrection(LocalDate date, boolean confirmed, String pauses) throws Exception {
         var day = clocks.day(employee, date);
         var response = mvc.perform(post("/me/requests/correction").with(as(employee)).with(csrf())
                         .param("workDate", date.toString()).param("baseInputRevision", Long.toString(day.inputRevision()))
@@ -178,7 +232,7 @@ class ApprovalRecalculationIT {
                         .param("inAction", "SET").param("requestedInAt", date + "T08:00")
                         .param("outAction", "SET").param("requestedOutAt", date + "T17:00")
                         .param("presenceAsWork", Boolean.toString(confirmed)).param("breaksConfirmed", Boolean.toString(confirmed))
-                        .param("actualBreaks", confirmed ? date + "T12:00/" + date + "T13:00" : "")
+                        .param("actualBreaks", pauses)
                         .param("exceptional", "false").param("reason", "합성 정정").param("commandId", UUID.randomUUID().toString()))
                 .andExpect(status().isSeeOther()).andReturn().getResponse();
         String url = response.getRedirectedUrl();
@@ -205,7 +259,7 @@ class ApprovalRecalculationIT {
 
     private Map<String, Object> latest() {
         return db.queryForMap("""
-                SELECT absence, reason_codes::text AS reason_codes FROM tna.day_result
+                SELECT absence, actual_work_millis, confirmed_break_millis, reason_codes::text AS reason_codes FROM tna.day_result
                 WHERE tenant_id=? AND employee_id=? AND work_date=? ORDER BY result_revision DESC LIMIT 1""",
                 tenant, employee.employeeId(), past);
     }

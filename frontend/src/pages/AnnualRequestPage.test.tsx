@@ -24,6 +24,32 @@ beforeEach(()=>{history.replaceState(null,'','/me/requests?year=2026');Object.de
 afterEach(()=>{cleanup();vi.restoreAllMocks();vi.unstubAllGlobals();});
 
 describe('연도별 본인 현황과 모달 신청',()=>{
+
+ it('정정 재신청에서 실제 휴게만 확인하면 미리보기와 직접 제출을 막고 입력을 유지한다',()=>{
+  const fetcher=vi.fn();vi.stubGlobal('fetch',fetcher);
+  const correctionForm={...correction,predecessorRequestId:'previous',reason:'퇴근 보완',actualBreaks:'2026-10-28T12:00/2026-10-28T13:00'};
+  const view=render(<App initial={envelope({}, {kind:'ATTENDANCE_CORRECTION',correctionForm})}/>);
+  const action=view.getByRole('button',{name:'미리보기'}) as HTMLButtonElement;
+  expect(action.disabled).toBe(false);
+  fireEvent.click(view.getByLabelText('실제 휴게를 확인했습니다'));
+  expect(view.getByRole('alert').textContent).toContain('실제 휴게를 확인하려면 실제 근로도 함께 확인해 주세요.');
+  expect(action.disabled).toBe(true);
+  fireEvent.submit(action.form!);
+  expect(fetcher).not.toHaveBeenCalled();
+  fireEvent.click(view.getByLabelText('제안 구간의 실제 근로를 확인했습니다'));
+  expect(action.disabled).toBe(false);
+  expect(new FormData(action.form!).get('actualBreaks')).toBe(correctionForm.actualBreaks);
+ });
+ it.each([null,'previous'])('마감된 월에는 정정 작성과 재신청을 열지 않고 기준일 조회를 유지한다 (%s)',predecessorRequestId=>{
+  history.replaceState(null,'','/me/requests/new?kind=ATTENDANCE_CORRECTION&date=2026-10-28');
+  const correctionForm={...correction,predecessorRequestId,reason:predecessorRequestId?'퇴근 보완':''};
+  const view=render(<App initial={envelope({}, {kind:'ATTENDANCE_CORRECTION',monthClosed:true,correctionForm})}/>);
+  expect(view.getByText(/마감된 월입니다/)).toBeTruthy();
+  expect(view.getByLabelText(/정정할 날짜/)).toBeTruthy();
+  expect(view.queryByLabelText('퇴근 시각')).toBeNull();
+  expect(view.container.querySelector('form[action="/me/requests/correction"]')).toBeNull();
+  expect(view.queryByRole('link',{name:'일반 작성 페이지'})).toBeNull();
+ });
  it('근태 신청은 네 카드로 시작하고 선택 전에는 이력과 작성 버튼을 숨긴다',()=>{
   const initial=envelope();
   const view=render(<AnnualRequestPage {...initial} data={{...initial.data,applicationHub:true}} reload={()=>{}}/>);
