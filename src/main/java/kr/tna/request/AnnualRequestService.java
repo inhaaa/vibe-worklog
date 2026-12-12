@@ -71,8 +71,7 @@ public final class AnnualRequestService {
                     confirmed.stream().map(BucketYear::openingAdjustmentDays).reduce(java.math.BigDecimal::add).orElse(null),
                     confirmed.isEmpty()?null:confirmed.stream().mapToDouble(BucketYear::balanceDays).sum(),unknown,unknown>0,
                     mapper.types(actor.tenantId()),summaries,page(found),page(authored),visible,createdId,outside,
-                    page(found).stream().filter(r->r.targetEmployeeId().equals(actor.employeeId())&&r.authorAccountId().equals(actor.accountId())
-                            &&Set.of("REJECTED","WITHDRAWN").contains(r.status())&&Set.of("LEAVE_DAY","ATTENDANCE_CORRECTION").contains(r.kind())).map(RequestView::id).toList(),
+                    resubmittableRequests(actor, page(found)),
                     formCode,draft==null&&applicationKind.isEmpty()?mapper.forms(actor.tenantId(),actor.employeeId(),actor.accountId(),from,to,filter.bySubmission()):List.of(),
                     filter.bySubmission(),draft==null&&applicationKind.isEmpty()?mapper.submittedYears(actor.tenantId(),actor.employeeId(),actor.accountId()):List.of(),
                     List.copyOf(entitlementYears),requestCounts);
@@ -80,6 +79,20 @@ public final class AnnualRequestService {
             var legacyForm=compose==null?new LeaveForm(null,today.plusDays(1),today.plusDays(1),null,"",UUID.randomUUID()):compose.leaveForm();
             return new View(annual,compose,flow.buckets(actor,actor.employeeId()),legacyForm);
         });
+    }
+    private List<UUID> resubmittableRequests(TnaPrincipal actor, List<RequestView> rows) {
+        var candidates = rows.stream()
+                .filter(r -> r.targetEmployeeId().equals(actor.employeeId()) && r.authorAccountId().equals(actor.accountId()))
+                .filter(r -> Set.of("REJECTED", "WITHDRAWN").contains(r.status()))
+                .filter(r -> Set.of("LEAVE_DAY", "ATTENDANCE_CORRECTION").contains(r.kind())).toList();
+        // 제출 연도 기준 목록에는 다른 연도의 근무일도 포함된다.
+        var dates = candidates.stream().filter(r -> "ATTENDANCE_CORRECTION".equals(r.kind()))
+                .map(RequestView::fromDate).sorted().toList();
+        var closed = dates.isEmpty() ? Set.<LocalDate>of()
+                : Set.copyOf(workflowMapper.closedMonths(actor.tenantId(), dates.getFirst(), dates.getLast()));
+        return candidates.stream()
+                .filter(r -> !"ATTENDANCE_CORRECTION".equals(r.kind()) || !closed.contains(r.fromDate().withDayOfMonth(1)))
+                .map(RequestView::id).toList();
     }
     public void validateNewContext(Draft draft){
         kind(draft.kind());mode(draft.mode());
@@ -116,7 +129,8 @@ public final class AnnualRequestService {
         var preview=draft.preview()?(kind.equals("LEAVE_DAY")?flow.previewLeave(actor,leave):flow.previewCorrection(actor,correction)):null;
         LocalDate typeDate=leave.from()==null?selected:leave.from();
         var options="LEAVE_DAY".equals(kind)&&typeDate.getYear()>=1900&&typeDate.getYear()<=9998?flow.leaveTypes(actor,typeDate):List.<LeaveTypeOption>of();
-        return new Compose(mode,kind,leave,correction,day,current,preview,approval,draft.conflict(),options);
+        boolean monthClosed = day != null && !workflowMapper.closedMonths(actor.tenantId(), factDate, factDate).isEmpty();
+        return new Compose(mode,kind,leave,correction,day,current,preview,approval,draft.conflict(),options,monthClosed);
     }
     private static String breakInput(String raw){
         if(raw==null||raw.isBlank())return "";

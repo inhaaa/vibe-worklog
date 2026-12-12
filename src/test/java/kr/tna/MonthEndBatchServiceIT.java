@@ -283,6 +283,42 @@ class MonthEndBatchServiceIT {
     }
 
     @Test
+    void correctionFormsAndResubmissionReflectClosureAndReopeningOnEntry() throws Exception {
+        LocalDate date = DATE.minusDays(1);
+        var worker = employeeWithOneFebruaryRestDay(date);
+        assignApprover(worker);
+        var facts = clocks.day(worker, date);
+        var form = new CorrectionForm(null, date, facts.inputRevision(), facts.sourceFingerprint(), "SET", date + "T09:00",
+                "SET", date + "T18:00", true, true, "", null, null, false, "휴무일 근무 정정", UUID.randomUUID());
+        UUID id = requests.submitCorrection(worker, form, requests.previewCorrection(worker, form).approval().routeToken());
+        requests.withdraw(worker, id, new kr.tna.request.RequestData.DecisionForm("WITHDRAW", 0L, "근거 보완", UUID.randomUUID(), 1));
+        changeFebruary("CLOSE", 0);
+        assertCorrectionEntry(worker, date, id, true);
+        changeFebruary("REOPEN", 1);
+        assertCorrectionEntry(worker, date, id, false);
+    }
+
+    private void assertCorrectionEntry(TnaPrincipal worker, LocalDate date, UUID id, boolean closed) throws Exception {
+        var employee = authentication(UsernamePasswordAuthenticationToken.authenticated(worker, null,
+                List.of(new SimpleGrantedAuthority("ROLE_EMPLOYEE"))));
+        var admin = authentication(UsernamePasswordAuthenticationToken.authenticated(manager, null,
+                manager.roles().stream().map(role -> new SimpleGrantedAuthority("ROLE_" + role)).toList()));
+        String json = "application/vnd.worklog.page+json";
+        mvc.perform(get("/me/requests/correction").param("date", date.toString()).with(employee).accept(json))
+                .andExpect(status().isOk()).andExpect(ReactPageAssertions.data("/monthClosed", closed));
+        mvc.perform(get("/admin/requests/exceptions/new").param("employeeId", worker.employeeId().toString())
+                        .param("date", date.toString()).with(admin).accept(json))
+                .andExpect(status().isOk()).andExpect(ReactPageAssertions.data("/monthClosed", closed));
+        for (var entry : List.of(get("/me/requests/new").param("date", date.toString()),
+                get("/me/requests/apply").param("date", date.toString()),
+                get("/me/requests/new").param("predecessorRequestId", id.toString()))) {
+            mvc.perform(entry.param("year", "2024").param("kind", "ATTENDANCE_CORRECTION").with(employee).accept(json))
+                    .andExpect(status().isOk()).andExpect(ReactPageAssertions.data("/compose/monthClosed", closed))
+                    .andExpect(ReactPageAssertions.data("/annual/canResubmitRequestIds", closed ? List.of() : List.of(id.toString())));
+        }
+    }
+
+    @Test
     void correctionPreviewRejectsTheClosedMonthAndBecomesEligibleAfterReopening() throws Exception {
         LocalDate date = DATE.minusDays(1);
         var worker = employeeWithOneFebruaryRestDay(date);

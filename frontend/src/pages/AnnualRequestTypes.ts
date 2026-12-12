@@ -27,6 +27,7 @@ export interface ComposeView {
   mode: 'MODAL' | 'PAGE'; kind: 'LEAVE_DAY' | 'ATTENDANCE_CORRECTION'; leaveForm: LeaveForm; correctionForm: CorrectionForm;
   day: (DaySnapshot & { sourceFingerprint: string }) | null; preview: RequestPreview | null; approval: ApprovalPreview;
   currentCorrectionRequestId?: string | null; conflict: boolean;
+  monthClosed?: boolean;
   leaveTypes?: LeaveTypeOption[] | null;
 }
 export interface AnnualModel {

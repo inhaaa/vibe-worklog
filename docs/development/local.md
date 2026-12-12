@@ -49,7 +49,7 @@ java -cp $browserClasspath kr.tna.AttendanceMonthCycleBrowser mobile (Join-Path 
 python scripts/verify_month_cycle_workbooks.py --fixture (Join-Path $cycleRun 'pc/fixture.json') --evidence $evidence
 ```
 
-마지막 명령은 PC와 모바일의 직원별 월 요약·일별 결과를 회사와 각 부서의 실제 Excel 숫자 셀에 대조한다. 각 실행에서 같은 마감본을 반대 화면 크기로 한 번 더 내려받아 파일 내용까지 비교한다. 합성 계정 비밀번호가 든 `fixture.json`은 로컬 실행 경로에만 둔다. [인수 사례와 검증 결과](../quality/attendance-month-cycle-20261121.md)
+마지막 명령은 PC와 모바일의 직원별 월 요약·일별 결과를 회사와 각 부서의 실제 Excel 숫자 셀에 대조한다. 각 실행에서 같은 마감본을 반대 화면 크기로 한 번 더 내려받아 파일 내용까지 비교한다. 합성 계정 비밀번호가 든 `fixture.json`은 로컬 실행 경로에만 둔다. [최초 인수 사례](../quality/attendance-month-cycle-20261121.md) · [실제 휴게와 마감 월 정정 재검증](../quality/correction-month-close-20261213.md)
 
 ## 회사 연차 부여와 반차 승인 및 취소 검증
 
