@@ -368,6 +368,15 @@ describe('내 정보·권한 목록·회사 현황', () => {
     expect(main.querySelector('[row-id="r-1"]')?.textContent).toContain('종일 연차');
   });
 
+  it('회사 신청에서 취소와 대체를 상태 한 칸으로 구별한다', async () => {
+    const rows = ['CANCELED', 'SUPERSEDED'].map(effectStatus => ({ ...requests.requests[0], id: effectStatus, effectStatus }));
+    const view = await show('company/requests', { companyRequests: { ...requests, requests: rows } });
+    const sheet = view.getByRole('grid', { name: '회사 신청 목록' });
+    expect(sheet.querySelector('[row-id="CANCELED"] [col-id="status"]')?.textContent).toBe('취소 완료');
+    expect(sheet.querySelector('[row-id="SUPERSEDED"] [col-id="status"]')?.textContent).toBe('후속 정정으로 대체');
+    expect(sheet.textContent).not.toContain('효력');
+  });
+
   it('회사 신청 목록의 빈 상태를 표시한다', async () => {
     const view = await show('company/requests', { companyRequests: { ...requests, requests: [], page: 0, hasNext: false } });
     expect(view.getByText('조회된 신청이 없습니다.')).toBeTruthy();

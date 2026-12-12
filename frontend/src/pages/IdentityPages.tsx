@@ -328,7 +328,7 @@ function CompanyRequestsPage({ model: m }: { model: CompanyRequests }) {
             { field: 'fromDate', headerName: '시작일', minWidth: 122 },
             { field: 'toDate', headerName: '종료일', minWidth: 122 },
             { field: 'quantityDays', headerName: '신청일수', headerTooltip: '조회연도에 해당하는 신청일수', minWidth: 106, cellClass: 'w-sheet-number' },
-            { colId: 'status', headerName: '상태', valueGetter: ({ data }) => data && requestStatus({ status: data.status }).label, minWidth: 100 },
+            { colId: 'status', headerName: '상태', valueGetter: ({ data }) => data && requestStatus(data).label, minWidth: 164 },
             { colId: 'submittedAt', headerName: '제출 시각 (서울)', valueGetter: ({ data }) => data && fmtDateTime(data.submittedAt), minWidth: 240 },
           ]}
         />
