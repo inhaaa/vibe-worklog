@@ -23,7 +23,8 @@ public final class DemoWeeklyHoursTest {
         check(!DemoWeeklyHours.allowed("jdbc:postgresql://db:5432/worklog_demo", "local-demo"), "다른 프로필");
         check(!DemoWeeklyHours.allowed("jdbc:postgresql://db:5432/worklog_demo_other", "public-demo"), "다른 DB");
         check(!DemoWeeklyHours.allowed("jdbc:postgresql://prod:5432/worklog_demo", "public-demo"), "다른 호스트");
-        check(DemoWeeklyHours.allowed("jdbc:postgresql://db:5432/worklog_demo_seed26_rehearsal", "public-demo"), "독립 복원");
+        check(!DemoWeeklyHours.allowed("jdbc:postgresql://db:5432/worklog_demo_seed26_rehearsal", "public-demo"), "이전 복원본 차단");
+        check(DemoWeeklyHours.allowed("jdbc:postgresql://db:5432/worklog_demo_weekly_20261212", "public-demo"), "독립 복원");
         check(DemoWeeklyHours.allowed("jdbc:postgresql://db:5432/worklog_demo", "public-demo"), "공개 데모");
         check(DemoWeeklyHours.fullWeek(LocalDate.parse("2026-11-30"), 0), "월경계 주 포함");
         check(!DemoWeeklyHours.fullWeek(LocalDate.parse("2026-10-26"), 0), "첫 부분 주 제외");

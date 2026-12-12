@@ -40,7 +40,7 @@ public final class DemoWeeklyHours {
     private static final LocalDate UNTIL = LocalDate.of(2027, 1, 1);
     private static final Map<String, String> URLS = Map.of(
             "jdbc:postgresql://db:5432/worklog_demo", "worklog_demo",
-            "jdbc:postgresql://db:5432/worklog_demo_seed26_rehearsal", "worklog_demo_seed26_rehearsal");
+            "jdbc:postgresql://db:5432/worklog_demo_weekly_20261212", "worklog_demo_weekly_20261212");
     private static final UUID NETWORK = key("network");
     private static final String IP = "192.0.2.27";
     private static final String OUTSIDE_IP = "198.51.100.27";
