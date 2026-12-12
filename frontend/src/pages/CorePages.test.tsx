@@ -276,7 +276,7 @@ describe('개인 홈과 일정', () => {
   });
 
   it.each([
-    { dayKind: 'NON_WORKDAY', schedule: { workday: false, startTime: null, endTime: null, breaks: [] }, scheduleText: '소정 비근로일', calendarText: '확인된 비근로일', status: '휴일' },
+    { dayKind: 'NON_WORKDAY', schedule: { workday: false, startTime: null, endTime: null, breaks: [] }, scheduleText: '휴일', calendarText: '확인된 휴일', status: '휴일' },
     { dayKind: 'WORKDAY', schedule: null, scheduleText: '근무 일정 미배정', calendarText: '확인된 근로일', status: '미확인' },
   ])('$dayKind 날짜 칸에 $status 상태를 쓴다', ({ dayKind, schedule, scheduleText, calendarText, status }) => {
     const selected = { ...day, snapshot: { ...snapshot, dayKind, schedule }, scheduleText, calendarText };

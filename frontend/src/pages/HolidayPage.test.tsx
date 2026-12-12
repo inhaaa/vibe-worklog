@@ -15,6 +15,17 @@ const base: HolidayModel = {
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
 describe('HolidayPage', () => {
+  it('휴일로 표시한 구분의 저장값은 NON_WORKDAY를 유지한다', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(json({ added: 0, updated: 1, deleted: 0, applied: [] }));
+    const model: HolidayModel = { ...base, rows: [{ ...base.rows[0], category: 'NON_WORKDAY' }] };
+    render(<HolidayPage model={model} csrf={csrf} />);
+    expect(await screen.findByText('휴일')).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('저장 사유'), { target: { value: '구분 확인' } });
+    fireEvent.click(screen.getByRole('button', { name: '저장' }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body)).rows[0].category).toBe('NON_WORKDAY');
+  });
+
   it('moves between years and shows whether the year reached attendance', () => {
     const { container } = render(<HolidayPage model={base} csrf={csrf} />);
     expect(screen.getByText('아직 근태 미반영')).toBeTruthy();

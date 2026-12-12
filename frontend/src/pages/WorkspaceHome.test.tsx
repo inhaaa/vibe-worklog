@@ -178,7 +178,18 @@ describe('업무 홈', () => {
     expect(meter().getByText('52시간 1초')).toBeTruthy();
   });
 
-  it('권한 없는 조직 위젯을 제외하고 소정시간 0과 확인 전을 구분한다', () => {
+  it('기존에 저장한 구성을 유지하고 위젯 설정에서 조직 근태를 추가할 수 있다', () => {
+    localStorage.setItem('worklog-home-widgets:scope-1', JSON.stringify(['attendance']));
+    render(<WorkspaceHome data={{ workspaceHome: home, homeWidgetScope: 'scope-1', homeTeamAttendance: { entries: [] } }} />);
+    expect(screen.queryByRole('region', { name: '내 조직 근태현황' })).toBeNull();
+    const settings = editWidgets();
+    fireEvent.click(settings.getByRole('checkbox', { name: /내 조직 근태현황/ }));
+    fireEvent.click(settings.getByRole('button', { name: '구성 저장' }));
+    expect(screen.getByRole('region', { name: '내 조직 근태현황' })).toBeTruthy();
+    expect(screen.queryByRole('region', { name: '이번 주 일정' })).toBeNull();
+  });
+
+  it('조직 응답이 없을 때 위젯을 제외하고 소정시간 0과 확인 전을 구분한다', () => {
     const view = render(<WorkspaceHome data={{ workspaceHome: { ...home, weeklyScheduledMinutes: null } }} />);
     expect(screen.queryByRole('region', { name: '내 조직 근태현황' })).toBeNull();
     expect(within(screen.getByRole('region', { name: '내 근무 현황' })).getByText('확인 전', { selector: 'dd' })).toBeTruthy();

@@ -62,7 +62,7 @@ function shownDuration(value?: number | null) {
 function completedAttendance(row?: DailyWorkRow) {
   if (!row || row.actualWorkMillis == null) return null;
   if (row.workStatus === 'NORMAL' || row.workStatus === 'EXCEPTION') return row.attendanceLabel;
-  if (row.workStatus === 'NOT_JUDGED' && (row.attendanceLabel === '승인 휴가' || row.attendanceLabel === '비근무일')) {
+  if (row.workStatus === 'NOT_JUDGED' && (row.attendanceLabel === '승인 휴가' || row.attendanceLabel === '휴일')) {
     return row.attendanceLabel;
   }
   return null;

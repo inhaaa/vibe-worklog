@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>홈 위젯 크기 확인</title>
+<div id="tna-app"></div>
+<output id="result"></output>
+<script type="module">
+  import { createElement } from 'react';
+  import { createRoot } from 'react-dom/client';
+  import { flushSync } from 'react-dom';
+  import '../../src/main/resources/static/app.css';
+  import '../src/App';
+  import { WorkspaceHome } from '../src/pages/WorkspaceHome';
+
+  const day = {
+    snapshot: { workDate: '2026-12-07' }, today: true, scheduleText: '09:00 ~ 18:00',
+    calendarText: '확인된 근로일', requests: [],
+  };
+  const week = Array.from({ length: 7 }, (_, i) => ({
+    ...day, snapshot: { workDate: '2026-12-' + String(6 + i).padStart(2, '0') }, today: i === 1,
+    scheduleText: i === 0 || i === 6 ? '휴일' : day.scheduleText,
+  }));
+  const data = {
+    workspaceHome: {
+      employee: { employeeName: '가상 사원 둘' }, today: day, week,
+      weeklyScheduledMinutes: 2400, weeklyConfirmedWorkMillis: 52 * 3600000,
+      availableLeaveDays: 12, pendingRequests: 2, recentRequests: [],
+    },
+    homeTeamAttendance: { entries: Array.from({ length: 10 }, (_, i) => ({
+      ...day, employeeName: '가상 사원 ' + (i + 1), attendanceLabel: '퇴근 완료',
+    })) },
+  };
+  const mount = document.querySelector('#tna-app');
+  const root = createRoot(mount);
+  flushSync(() => root.render(createElement(WorkspaceHome, { data })));
+  const home = mount.querySelector('.t-work-home');
+  const height = name => Math.ceil(home.querySelector('.t-work-home-' + name).getBoundingClientRect().height);
+  await document.fonts.ready;
+  const results = [];
+  for (const width of [1120, 780, 343]) {
+    home.style.inlineSize = width + 'px';
+    const welcome = height('welcome');
+    const metrics = height('metrics');
+    const panels = height('columns');
+    const overflow = home.scrollWidth > width;
+    const smallButtons = [...home.querySelectorAll('.t-work-home-settings-trigger, .t-work-home-actions a, .t-work-home-clock button')].filter(el => el.offsetHeight < 44).length;
+    const team = home.querySelector('.t-work-home-team');
+    const fiveRows = team.children[4].getBoundingClientRect().bottom <= team.getBoundingClientRect().bottom + 1;
+    const pass = !overflow && !smallButtons && fiveRows &&
+      (width !== 1120 || (welcome <= 100 && metrics <= 125 && panels <= 410)) &&
+      (width !== 343 || (welcome <= 140 && metrics <= 260));
+    results.push({ width, welcome, metrics, panels, overflow, smallButtons, fiveRows, pass });
+  }
+  home.style.inlineSize = '';
+  document.querySelector('#result').textContent = JSON.stringify(results);
+  document.title = results.every(row => row.pass) ? 'PASS' : 'FAIL';
+</script>
+</html>

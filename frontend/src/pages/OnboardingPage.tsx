@@ -135,7 +135,7 @@ function ScheduleSummary({model,id,date,name}:{model:Model;id?:string|null;date:
   let summary='입사일 시간표 미등록';
   if(day) {
     const hours=day.workday ? (day.startTime && day.endTime
-      ? (day.workMode==='SELECTIVE'?'선택 가능 ':'')+time(day.startTime)+'~'+time(day.endTime) : '근무 시각 미확인') : '비근로일';
+      ? (day.workMode==='SELECTIVE'?'선택 가능 ':'')+time(day.startTime)+'~'+time(day.endTime) : '근무 시각 미확인') : '휴일';
     summary=[(day.group?'근무조 ':'기존 고정배정 ')+[day.templateCode,name].filter(Boolean).join(' '),day.workCode,hours].filter(Boolean).join(' · ');
   }
   return <p aria-label="입사일 근무 기준" aria-live="polite">입사일 근무 기준 {summary}</p>;

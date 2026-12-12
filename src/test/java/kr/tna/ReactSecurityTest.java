@@ -100,6 +100,9 @@ class ReactSecurityTest {
         when(followUps.mine(principal, 0, 3)).thenReturn(new CheckoutFollowUpService.Inbox(List.of(), 0, false));
         when(anniversaries.forHome(principal, LocalDate.of(2026, 11, 6))).thenReturn(List.of(
                 new WorkspaceAnniversaries.Entry("김직원", "11-09")));
+        when(teamAttendance.forHome(principal, LocalDate.of(2026, 11, 6))).thenReturn(
+                new WorkspaceTeamAttendance.Team(List.of(
+                        new WorkspaceTeamAttendance.Entry("합성 팀원", "09:00 ~ 18:00", "근무 중", List.of()))));
         mvc.perform(get("/me/home").accept(ReactPageViewResolver.MEDIA_TYPE))
                 .andExpect(status().isUnauthorized());
         mvc.perform(post("/me/home").with(authentication(authentication)).with(csrf()))
@@ -108,7 +111,9 @@ class ReactSecurityTest {
                 .with(authentication(authentication)).accept(ReactPageViewResolver.MEDIA_TYPE))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.page").value("workspace/home"))
                 .andExpect(jsonPath("$.data.checkoutFollowUps.rows").isEmpty())
-                .andExpect(jsonPath("$.data.homeTeamAttendance").doesNotExist())
+                .andExpect(jsonPath("$.data.homeTeamAttendance.entries[0].employeeName").value("합성 팀원"))
+                .andExpect(jsonPath("$.data.homeTeamAttendance.entries[0].employeeId").doesNotExist())
+                .andExpect(jsonPath("$.data.homeTeamAttendance.entries[0].inRecordedAt").doesNotExist())
                 .andExpect(jsonPath("$.data.homeAnniversaries[0].date").value("11-09"))
                 .andExpect(jsonPath("$.data.homeAnniversaries[0].kind").doesNotExist())
                 .andExpect(jsonPath("$.data.workspaceHome.pendingRequests").value(2))

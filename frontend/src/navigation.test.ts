@@ -145,6 +145,10 @@ const hrefs = (roles: string[]) => getNavigation(roles)
   .flatMap(group => group.children.flatMap(section => section.children.map(item => item.href)));
 
 describe('업무별 메뉴', () => {
+  it('기본 업무 권한은 공통으로 표시하고 EMPLOYEE 선택값을 유지한다', () => {
+    expect(getWorkspaceRoles(['EMPLOYEE'])).toEqual([{ value: 'EMPLOYEE', label: '공통' }]);
+  });
+
   it('직원은 모든 신청을 한 메뉴에서 찾고 기존 작성 주소도 같은 메뉴로 연결한다', () => {
     expect(hrefs(['EMPLOYEE'])).toEqual(expect.arrayContaining([
       '/me/attendance', '/me/requests/apply', '/me/requests', '/me/notifications',

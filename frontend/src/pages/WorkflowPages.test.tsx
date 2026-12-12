@@ -967,7 +967,7 @@ describe('WorkflowPages', () => {
     const holiday = await text({ ...confirmable, dayKind: 'HOLIDAY' });
     expect(holiday).toContain('휴일 · 휴게 12:00~13:00');
     expect(holiday).not.toContain('예정 09:00');
-    expect(await text({ ...confirmable, dayKind: 'NON_WORKDAY' })).toContain('비근무일');
+    expect(await text({ ...confirmable, dayKind: 'NON_WORKDAY' })).toContain('휴일 · 휴게 12:00~13:00');
     expect(await text({ ...confirmable, calendarVersionId: null })).toContain('캘린더 미확인');
     expect(await text({ ...confirmable, schedule: null })).toContain('근무 일정 미배정');
     const today = await render('clock/history', { day: confirmable, today: day.workDate, isToday: true, inCommand: 'in-cmd', outCommand: 'out-cmd', eventTimes: {}, confirmationForm });

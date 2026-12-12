@@ -64,6 +64,21 @@ class WorkspaceHomeDataTest {
     }
 
     @Test
+    void labelsDaysOffWithoutLosingUnassignedOrUnconfirmedStates() {
+        var off = new ScheduleData.Day(6, false, null, null, List.of());
+        var fixed = new ScheduleData.Day(5, true, LocalTime.of(9, 0), LocalTime.of(18, 0), List.of());
+        assertEquals("휴일", plannedDay(7, off, "WORKDAY").scheduleText());
+        for (String kind : List.of("NON_WORKDAY", "HOLIDAY")) {
+            var day = plannedDay(6, fixed, kind);
+            assertEquals("휴일", day.scheduleText());
+            assertEquals("확인된 휴일", day.calendarText());
+            assertEquals(kind, day.snapshot().dayKind());
+        }
+        assertEquals("근무 일정 미배정", plannedDay(6, null, "WORKDAY").scheduleText());
+        assertEquals("캘린더 미확인", plannedDay(7, off, "UNCONFIRMED").calendarText());
+    }
+
+    @Test
     void scheduleTextSeparatesStartAndEndWithATilde() {
         var date = LocalDate.of(2026, 11, 6);
         var schedule = new ScheduleData.Day(5, true, LocalTime.of(9, 30), LocalTime.of(15, 30), List.of());

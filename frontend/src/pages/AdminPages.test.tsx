@@ -366,7 +366,8 @@ describe('관리 React 페이지', () => {
     });
     expect(html).toContain('action="/admin/schedules/s-1/versions"');
     expect(html).toContain('버전 2');
-    expect(html).toContain('비근로일');
+    expect(html).toContain('휴일');
+    expect(html).not.toContain('비근로일');
     expect(html).toContain('해당 없음');
     expect(html).toContain('12:00');
     expect(html).toContain('readonly=""');
@@ -472,7 +473,7 @@ describe('관리 React 페이지', () => {
     expect(submitted.get('expectedVersion')).toBe('7');
   });
 
-  it('역할 체크 변경은 고정 직원 역할과 새 선택값만 제출한다', () => {
+  it('역할 체크 변경은 고정 공통 역할과 새 선택값만 제출한다', () => {
     const props: PageProps = {
       page: 'org/access',
       data: {

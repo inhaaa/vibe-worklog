@@ -90,7 +90,7 @@ class OvertimePolicyTest {
         snapshot(true,"UNCONFIRMED",null);
         unavailable("캘린더");
         snapshot(false,"WORKDAY",calendar);
-        unavailable("비근로일");
+        unavailable("휴일");
     }
 
     @Test void legacyUnassignedAndOutsideEmploymentAreUnavailable() {

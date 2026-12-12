@@ -98,7 +98,7 @@ public final class DailyWorkManagementQueries {
         } else if (actual != null && attendance == null) {
             status = WorkStatus.NOT_JUDGED;
             attendance = result.reasons().contains("APPROVED_LEAVE_NO_ATTENDANCE") ? "승인 휴가"
-                    : result.reasons().contains("NO_CLOCK_ON_CONFIRMED_NON_WORKDAY") ? "비근무일" : "판정 제외";
+                    : result.reasons().contains("NO_CLOCK_ON_CONFIRMED_NON_WORKDAY") ? "휴일" : "판정 제외";
         } else {
             status = WorkStatus.UNCONFIRMED;
             attendance = "확인 전";

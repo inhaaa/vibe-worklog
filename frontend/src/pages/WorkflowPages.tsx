@@ -225,7 +225,7 @@ function RequestDetailPage({ model: m }: { model: RequestDetailModel }) {
   const comparison = d.correctionComparison;
   const correctionTimes = (times: string[] | null) =>
     times == null ? '확인 필요' : times.length ? times.map(fmtDateTime).join(', ') : '미기록';
-  const zeroReason = (value: string) => label(value, { CONFIRMED_HOLIDAY: '확정 휴일', CONFIRMED_NON_WORKDAY: '확정 비근로일' });
+  const zeroReason = (value: string) => label(value, { CONFIRMED_HOLIDAY: '확정 휴일', CONFIRMED_NON_WORKDAY: '확정 휴일' });
   const hasActions = m.canDecide || m.canWithdraw || m.canCancel || m.canCancelException || (m.admin && r.status === 'PENDING');
   const completedApproval = m.ownRequest === false && m.workspacePrincipal?.roles.includes('APPROVER')
     && (r.status === 'APPROVED' || r.status === 'REJECTED' || (steps.length > 1 && !m.canDecide && !m.admin));
@@ -897,7 +897,7 @@ function FrozenClock({ clock: c, outside }: { clock: DaySnapshot; outside?: Reco
         </dl>
         {c.schedule && (
           <>
-            <p>{c.schedule.workday ? '소정 근무일' : '소정 비근무일'}</p>
+            <p>{c.schedule.workday ? '소정 근무일' : '휴일'}</p>
             {c.schedule.workMode === 'SELECTIVE' ? <p>{selectiveHours(c.schedule)}</p>
               : <p>예정 시작·종료 {fmtTime(c.schedule.startTime)} / {fmtTime(c.schedule.endTime)}</p>}
             <h3>예정 휴게</h3>
@@ -1237,7 +1237,7 @@ function AuditDetailPage({ audit: a }: { audit: AuditDetail }) {
 const eventName = (kind: string) => (kind === 'IN' ? '출근' : kind === 'OUT' ? '퇴근' : kind);
 function scheduleLine(day: DaySnapshot) {
   if (day.schedule == null) return null;
-  const head = day.dayKind === 'HOLIDAY' ? '휴일' : day.dayKind === 'NON_WORKDAY' || !day.schedule.workday ? '비근무일'
+  const head = day.dayKind === 'HOLIDAY' || day.dayKind === 'NON_WORKDAY' || !day.schedule.workday ? '휴일'
     : day.schedule.workMode === 'SELECTIVE' ? selectiveHours(day.schedule)
     : `예정 ${fmtTime(day.schedule.startTime)}~${fmtTime(day.schedule.endTime)}`;
   const pauseLabel = day.schedule.workMode === 'SELECTIVE' ? '예정 휴게' : '휴게';

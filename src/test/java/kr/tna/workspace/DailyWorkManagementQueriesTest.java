@@ -79,7 +79,7 @@ class DailyWorkManagementQueriesTest {
         assertEquals(List.of(WorkStatus.NORMAL, WorkStatus.EXCEPTION, WorkStatus.EXCEPTION, WorkStatus.EXCEPTION,
                 WorkStatus.IN_PROGRESS, WorkStatus.UNCONFIRMED, WorkStatus.NOT_JUDGED, WorkStatus.UNCONFIRMED),
                 view.rows().stream().map(DailyWorkManagementQueries.Row::workStatus).toList());
-        assertEquals(List.of("정상", "지각 10분", "조퇴 5분", "결근", "근무 중", "확인 전", "비근무일", "확인 전"),
+        assertEquals(List.of("정상", "지각 10분", "조퇴 5분", "결근", "근무 중", "확인 전", "휴일", "확인 전"),
                 view.rows().stream().map(DailyWorkManagementQueries.Row::attendanceLabel).toList());
         assertEquals(28_800_000L, view.rows().getFirst().actualWorkMillis());
         assertEquals(0L, view.rows().get(3).actualWorkMillis());

@@ -116,7 +116,7 @@ const navigation: NavigationGroup[] = [
 ];
 
 const workspaceRoles = [
-  { value: 'EMPLOYEE', label: '직원' }, { value: 'ATTENDANCE_ADMIN', label: '담당자' },
+  { value: 'EMPLOYEE', label: '공통' }, { value: 'ATTENDANCE_ADMIN', label: '담당자' },
   { value: 'APPROVER', label: '승인자' }, { value: 'COMPANY_REPRESENTATIVE', label: '대표' },
   { value: 'PAYROLL_REVIEWER', label: '급여 담당' },
 ];
