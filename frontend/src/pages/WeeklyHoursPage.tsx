@@ -38,9 +38,10 @@ export function WeeklyHoursPage({ model: m }: { model: WeeklyHours }) {
         columns={[
           { colId: 'employeeNo', headerName: '사번', valueGetter: ({ data }) => data?.employeeNo, minWidth: 110, pinned: 'left' },
           { colId: 'employeeName', headerName: '이름', valueGetter: ({ data }) => data?.employeeName, minWidth: 120 },
-          sheetColumn<WeeklyRow>({ colId: 'week', headerName: '주간', valueGetter: ({ data }) => data?.weekStart, minWidth: 150 },
+          sheetColumn<WeeklyRow>({ colId: 'weekStart', headerName: '시작일', valueGetter: ({ data }) => data?.weekStart, minWidth: 122 },
             (row) => <a href={'/company/attendance?' + new URLSearchParams({ employeeId: row.employeeId, month: m.month })}>
-              {row.weekStart.slice(5)}~{row.weekEnd.slice(5)}</a>),
+              {row.weekStart}</a>),
+          { field: 'weekEnd', headerName: '종료일', minWidth: 122 },
           { colId: 'actual', headerName: '실근로 합계', valueGetter: ({ data }) => data && hours(data.actualMillis), minWidth: 130 },
           { colId: 'overtime', headerName: '인정 연장', valueGetter: ({ data }) => data && hours(data.approvedOvertimeMillis), minWidth: 120 },
           sheetColumn<WeeklyRow>({ colId: 'status', headerName: '상태', valueGetter: ({ data }) => data?.status, minWidth: 120 },

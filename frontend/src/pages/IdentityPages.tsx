@@ -109,12 +109,6 @@ const statuses: Record<string, string> = {
   REVIEW_REQUIRED: '검토 필요',
   NO_SCHEDULED_WORK: '예정 근무 없음',
 };
-const effects: Record<string, string> = {
-  EFFECTIVE: '유효',
-  NONE: '효력 없음',
-  CANCELED: '취소됨',
-  SUPERSEDED: '대체됨',
-};
 type Query = Record<string, string | number | null>;
 function queryHref(path: string, values: Query) {
   const query = new URLSearchParams();
@@ -327,12 +321,14 @@ function CompanyRequestsPage({ model: m }: { model: CompanyRequests }) {
             hasNext={m.hasNext}
           />}
           columns={[
-            { colId: 'employee', headerName: '사번·이름', valueGetter: ({ data }) => data && `${data.employeeNo} · ${data.employeeName}`, minWidth: 200, pinned: 'left' },
+            { field: 'employeeNo', headerName: '사번', minWidth: 98, pinned: 'left' },
+            { field: 'employeeName', headerName: '이름', minWidth: 120 },
             { colId: 'organizationName', headerName: '현재 소속', valueGetter: ({ data }) => data?.organizationName ?? '미배정', minWidth: 150 },
             { colId: 'kind', headerName: '종류', valueGetter: ({ data }) => data && (data.kind==='ATTENDANCE_CORRECTION'?'기록 정정':requestKindName(data.kind,data.leavePart,data.companyLeaveName)), minWidth: 140 },
-            { colId: 'period', headerName: '기간', valueGetter: ({ data }) => data && `${fmtDate(data.fromDate)} ~ ${fmtDate(data.toDate)}`, minWidth: 250 },
-            { field: 'quantityDays', headerName: '조회연도 신청일량 (일)', minWidth: 220, cellClass: 'w-sheet-number' },
-            { colId: 'status', headerName: '상태·효력', valueGetter: ({ data }) => data && `${requestStatus({ status: data.status }).label} · ${effects[data.effectStatus] ?? data.effectStatus}`, minWidth: 190 },
+            { field: 'fromDate', headerName: '시작일', minWidth: 122 },
+            { field: 'toDate', headerName: '종료일', minWidth: 122 },
+            { field: 'quantityDays', headerName: '신청일수', headerTooltip: '조회연도에 해당하는 신청일수', minWidth: 106, cellClass: 'w-sheet-number' },
+            { colId: 'status', headerName: '상태', valueGetter: ({ data }) => data && requestStatus({ status: data.status }).label, minWidth: 100 },
             { colId: 'submittedAt', headerName: '제출 시각 (서울)', valueGetter: ({ data }) => data && fmtDateTime(data.submittedAt), minWidth: 240 },
           ]}
         />

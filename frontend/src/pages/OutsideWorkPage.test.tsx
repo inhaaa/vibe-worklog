@@ -54,14 +54,18 @@ it('결재선을 쓸 수 없으면 서버 안내를 보이고 제출 단계를 �
   expect(screen.queryByRole('region', { name: '제출 전 확인' })).toBeNull();
 });
 
-it('시작일은 오늘부터 고르고 최근 신청을 종류·기간·상태와 상세 링크로 보여 준다', () => {
+it('시작일은 오늘부터 고르고 최근 신청을 종류·기간·상태와 상세 링크로 보여 준다', async () => {
   draw([row, { ...row, id: 'r2', kind: 'CANCEL_OUTSIDE_WORK', status: 'PENDING', effectStatus: 'NONE' }]);
   expect(screen.getByLabelText('시작일').getAttribute('min')).toBe('2026-11-27');
+  expect(await screen.findByRole('grid', {name:'내 사외 근무 신청'})).toBeTruthy();
+  expect((screen.getByLabelText('시작일') as HTMLInputElement).value).toBe('2026-11-27');
+  expect((screen.getByLabelText('종료일') as HTMLInputElement).value).toBe('2026-11-27');
+  fireEvent.change(screen.getByLabelText('시작일'), {target: {value:''}});
+  expect(screen.getByLabelText('종료일').hasAttribute('max')).toBe(false);
   expect(screen.getByText('출장(사외 근무)')).toBeTruthy();
   expect(screen.getByText('출장(사외 근무) 취소')).toBeTruthy();
-  expect(screen.getByRole('cell', { name: '완료' })).toBeTruthy();
-  expect(screen.getByRole('cell', { name: '결재처리중 · 1/1단계' })).toBeTruthy();
-  expect(screen.getAllByText('2026-12-01 ~ 2026-12-03')).toHaveLength(2);
+  for (const text of ['완료','결재처리중','1/1단계']) expect(screen.getByText(text)).toBeTruthy();
+  for (const date of ['2026-12-01','2026-12-03']) expect(screen.getAllByText(date)).toHaveLength(2);
   expect(screen.getAllByRole('link', { name: '상세 보기' })[0].getAttribute('href')).toBe('/requests/r1');
 });
 

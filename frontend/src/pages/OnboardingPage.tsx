@@ -66,8 +66,8 @@ function inListContext(path: string, m: Model, page = m.page) {
   const params = new URLSearchParams();
   if (m.q) params.set('q', m.q);
   if (m.state) params.set('state', m.state);
-  if (m.from) params.set('from', m.from);
-  if (m.to) params.set('to', m.to);
+  if (m.from !== undefined) params.set('from', m.from ?? '');
+  if (m.to !== undefined) params.set('to', m.to ?? '');
   if (page > 0) params.set('page', String(page));
   return params.size ? `${path}?${params}` : path;
 }
@@ -362,7 +362,7 @@ function Roster({ model: m, path, title, workspace, editorDirty }: {
     select(next);
   }
   const pageHref = (page: number) => inListContext(m.detail ? `${path}/${m.detail.id}` : path, m, page);
-  const rowHref = (id: string) => legacy ? `${path}/${id}` : `${inListContext(`${path}/${id}`, m)}#${editorId}`;
+  const rowHref = (id: string) => legacy ? inListContext(`${path}/${id}`, m) : `${inListContext(`${path}/${id}`, m)}#${editorId}`;
   return <section className="t-onboarding-roster" aria-labelledby={labelId}>
     <div className="t-onboarding-roster-heading">
       <h2 id={labelId}>{title}</h2>
@@ -451,7 +451,7 @@ function OnboardingWorkspace({ data, workspace }: { data: Record<string, unknown
   return <>
     <PageHeader title={page.title} actions={<>
       <a className="t-btn" href="/admin/employees">인사기본</a>
-      {legacy && m.detail && <a className="t-btn" href={page.path}>{page.list}</a>}
+      {legacy && m.detail && <a className="t-btn" href={inListContext(page.path, m)}>{page.list}</a>}
       {workspace === 'hiring' && <a className="t-btn" href={appointmentsPath}>발령처리</a>}
       {workspace === 'appointments' && <a className="t-btn" href={hiringPath}>채용자 등록</a>}
     </>} />

@@ -354,7 +354,8 @@ function OrganizationDetail({ row, rows, items, lineByKey, latest, model, unsave
         </select>
       </FormRow> : <FormRow label="상위 조직">{row.parentKey ? names.get(row.parentKey) : '최상위 조직'}</FormRow>}
       <FormRow label="경로"><span className="wl-org-path">{path}</span></FormRow>
-      <FormRow label={chart ? '하위 조직' : '하위·인원'}>{chart ? `${children}개` : `하위 조직 ${children}개 · 소속 ${memberCount}`}</FormRow>
+      <FormRow label="하위 조직">{children}개</FormRow>
+      {!chart && <FormRow label="소속 인원">{memberCount}</FormRow>}
     </FormTable>
     {!chart && <>
     <div className="wl-org-tabs" role="tablist" aria-label="선택 조직 관리">
@@ -498,7 +499,7 @@ export function OrganizationChartPage({ data, busy = false }: { data: Record<str
       <Form key={createCommandId} action="/admin/organization-chart" className="wl-form">
         <input type="hidden" name="commandId" value={createCommandId} />
         <FormTable>
-          <Field id={createStartId} label="시작일" name="validFrom" type="date" min={m.today} value={m.createForm.validFrom ?? ''} required />
+          <Field id={createStartId} label="시작일" name="validFrom" type="date" min={m.today} value={m.createForm.validFrom || m.today} required />
           <Field label="조직도명" name="name" value={m.createForm.name} maxLength={120} placeholder="비우면 '시작일 조직도'" />
           <TextAreaField label="변경 사유" name="reason" value={m.createForm.reason} rows={2} maxLength={500} required />
         </FormTable>

@@ -12,14 +12,39 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 class EmployeeOnboardingControllerTest {
     private static final String HIRING = "/admin/employees/onboarding/hiring";
     private final EmployeeOnboardingService service = mock(EmployeeOnboardingService.class);
-    private final MockMvc mvc = MockMvcBuilders.standaloneSetup(new EmployeeOnboardingController(service))
+    private final OrgCommands dates = mock(OrgCommands.class);
+    private final MockMvc mvc = MockMvcBuilders.standaloneSetup(new EmployeeOnboardingController(service, dates))
             .setCustomArgumentResolvers(new AuthenticationPrincipalArgumentResolver()).build();
+
+    @Test
+    void initialListsIncludeTheEntireFollowingMonthEvenAcrossNewYear() throws Exception {
+        when(dates.today()).thenReturn(LocalDate.of(2026, 12, 31));
+        for (var workspace : Workspace.values()) {
+            mvc.perform(get("/admin/employees/" + workspace.name().toLowerCase(java.util.Locale.ROOT)))
+                    .andExpect(status().isOk());
+            verify(service).view(null, "", null, LocalDate.of(2026, 12, 1), LocalDate.of(2027, 1, 31),
+                    0, null, null, null, false, workspace);
+        }
+    }
+
+    @Test
+    void explicitEmptyRangeSurvivesPagingAndSave() throws Exception {
+        mvc.perform(get("/admin/employees/hiring").queryParam("from", "").queryParam("to", "").queryParam("page", "1"))
+                .andExpect(status().isOk());
+        verify(service).view(null, "", null, null, null, 1, null, null, null, false, Workspace.HIRING);
+        UUID id = UUID.randomUUID();
+        when(service.save(isNull(), isNull(), any(), eq(true))).thenReturn(id);
+        mvc.perform(post(HIRING).queryParam("from", "").queryParam("to", "")
+                        .param("commandId", UUID.randomUUID().toString()).param("reason", "합성 입력"))
+                .andExpect(redirectedUrl("/admin/employees/hiring/" + id + "?from=&to="));
+    }
 
     @Test
     void saveKeepsHiringFiltersInTheRedirect() throws Exception {

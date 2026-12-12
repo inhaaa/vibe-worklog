@@ -143,7 +143,7 @@ it('edits existing contact values inside the original summary groups and returns
   fireEvent.change(view.getByLabelText('변경 사유'), { target: { value: '주소 정리' } });
   fireEvent.click(view.getByRole('button', { name: '저장' }));
   await view.findByText('인사정보를 저장했습니다.');
-  expect(view.queryByLabelText('주소')).toBeNull();
+  expect(view.queryByRole('textbox', { name: '주소' })).toBeNull();
   expect(document.activeElement).toBe(view.getByRole('button', { name: '변경' }));
   const body = JSON.parse(request.mock.calls[0][1]?.body as string);
   expect(body.changes).toEqual([{ tab: 'contact', operation: 'UPSERT', fields: { address: '' } }]);
@@ -167,7 +167,7 @@ it('keeps the basic summary headings and restores the saved values when inline e
   vi.spyOn(window, 'confirm').mockReturnValue(true);
   fireEvent.click(view.getByRole('button', { name: '취소' }));
   expect(within(view.getByRole('region', { name: '입사 정보' })).getByText('경력')).toBeTruthy();
-  expect(view.queryByLabelText('입사구분')).toBeNull();
+  expect(view.queryByRole('combobox', { name: '입사구분' })).toBeNull();
   expect(request).not.toHaveBeenCalled();
 });
 

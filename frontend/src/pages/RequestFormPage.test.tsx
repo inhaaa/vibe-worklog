@@ -13,6 +13,8 @@ it('사원을 선택하고 기존 배정의 미리보기를 조회하며 코드�
   const send=vi.fn().mockResolvedValue(new Response(JSON.stringify(response),{headers:{'Content-Type':'application/json'}}));
   vi.stubGlobal('fetch',send);
   render(<RequestFormPage data={data}/>);
+  expect(await screen.findByRole('grid',{name:'신청서 목록'})).toBeTruthy();
+  expect(screen.getByText('L01')).toBeTruthy();
   fireEvent.change(screen.getByLabelText('예시 사원'),{target:{value:'0001 김사원'}});
   fireEvent.click(screen.getByRole('button',{name:'결재선 미리보기'}));
   expect(await screen.findByText(/한팀장/)).toBeTruthy();

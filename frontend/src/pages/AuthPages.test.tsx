@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { render, cleanup } from '@testing-library/react';
+import { render, cleanup, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { AuthPages } from './AuthPages';
 import { CsrfContext } from '../ui';
@@ -148,6 +148,38 @@ describe('AuthPages', () => {
     expect(result).toContain('운영자 로그인 정보를 확인');
     expect(result).not.toContain('secret-pass');
   });
+  it('고객사 시트의 상태 변경·재발급은 각 회사의 독립 명령만 제출하고 운영 감사는 항목별로 표시한다', async () => {
+    const view = render(<CsrfContext.Provider value={csrf}>{page('operator/tenants', {
+      tenants: [{ id: 'a', companyCode: 'A01', displayName: '가상 회사', active: true, version: 3 }],
+      form: { commandId: 'new', joinedOn: '2026-11-30' },
+      audit: [{ id: 'event-1', createdAt: '2026-11-30T15:00:00Z', action: '회사 등록', reason: '신규 연결 확인', dbActor: 'operator' }],
+    })}</CsrfContext.Provider>);
+    const tenants = within(view.getByRole('table', { name: '고객사 이용 상태' }));
+    expect(tenants.getAllByRole('columnheader').map(cell => cell.textContent)).toEqual([
+      '회사 코드', '회사명', '이용 상태', '상태 변경 사유', '상태 변경', '최초 초대 재발급 사유', '최초 초대 재발급',
+    ]);
+    for (const [button, action] of [['이용 중지', 'state'], ['최초 미수락 초대 재발급', 'initial-invitations']]) {
+      const form = (tenants.getByRole('button', { name: button }) as HTMLButtonElement).form!;
+      expect(form.getAttribute('action')).toBe('/operator/tenants/a/' + action);
+      const reason = within(form).getByRole('textbox') as HTMLInputElement;
+      expect(reason.required).toBe(true);
+      reason.value = action;
+      const payload = new FormData(form);
+      expect(payload.get('_csrf')).toBe(csrf.token);
+      expect(payload.get('expectedVersion')).toBe('3');
+      expect(payload.getAll('reason')).toEqual([action]);
+      expect(payload.get('active')).toBe(action === 'state' ? 'false' : null);
+    }
+    const register = (view.getByRole('button', { name: '신규 회사·최초 초대 연결' }) as HTMLButtonElement).form!;
+    expect(register.querySelectorAll('.wl-input-sheet .wl-form-row')).toHaveLength(8);
+    expect(new FormData(register).get('joinedOn')).toBe('2026-11-30');
+    expect(new FormData(register).get('_csrf')).toBe(csrf.token);
+    const history = within(await view.findByRole('grid', { name: '운영 감사 목록' }));
+    for (const name of ['처리 시각', '작업', '사유', 'DB 실행자', '2026-12-01 00:00:00', '회사 등록', '신규 연결 확인', 'operator']) {
+      expect(history.getByText(name)).toBeTruthy();
+    }
+  });
+
   it('고객사 상태와 최초 초대는 버전·독립 명령을 보존하고 렌더 중 명령을 재생성하지 않는다', () => {
     const tenants = [
       {

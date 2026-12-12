@@ -40,6 +40,7 @@ it('사원을 검색하고 현재 검색어와 페이지를 보존한 주소로 
   expect(area.method).toBe('get');
   expect(new FormData(area).get('q')).toBe('개발 &팀');
   expect(new FormData(area).has('employeeId')).toBe(false);
+  expect(screen.getByRole('table', {name: '정산 사원 목록'})).toBeTruthy();
   const target = new URL(screen.getByRole('link', { name: 'A101 가상 사원 선택' }).getAttribute('href')!, location.origin);
   expect(target.pathname).toBe(base);
   expect(Object.fromEntries(target.searchParams)).toEqual({ q: '개발 &팀', page: '2', employeeId: employee.id });
@@ -53,11 +54,15 @@ it('일정과 출근·휴가·미확정 자료, 실제 산정 기간, 의제출�
   show();
   const table = screen.getByRole('table', { name: '월별 발생 근거' });
   const first = within(table).getAllByRole('row')[1];
-  for (const value of ['2026-03-10', '2026-04-09', '2026-04-10', '소정근로 20일', '확인 출근 17일', '승인 휴가 2일', '미확정 1일'])
-    expect(first.textContent).toContain(value);
+  expect(within(first).getAllByRole('cell').slice(1, 8).map(cell => cell.textContent)).toEqual([
+    '2026-03-10', '2026-04-09', '2026-04-10', '20일', '17일', '2일', '1일',
+  ]);
+  for (const label of ['시작일', '종료일', '소정근로', '확인 출근', '승인 휴가', '미확정', '판단', '근거', '연결 원장']) {
+    expect(within(table).getByRole('columnheader', {name: label})).toBeTruthy();
+  }
   expect(within(table).getByText('미개근')).toBeTruthy();
   expect(within(table).getByText('결근 근거 확인')).toBeTruthy();
-  expect(within(table).getByText('0일')).toBeTruthy();
+  expect(within(table).getAllByRole('row')[2].querySelector('[data-label="원장 반영"]')?.textContent).toBe('0일');
   expect(screen.queryByRole('button', { name: '2개월차 검토' })).toBeNull();
   expect(screen.getByText(/의제출근/)).toBeTruthy();
   expect(screen.getByText(/1월 시작/)).toBeTruthy();
@@ -145,7 +150,8 @@ it('퇴사일에 원장 잔여·정산 대상과 기초·발생·사용·복원 
   expect(summary.textContent).toContain('1.5일');
   const row = within(summary).getByRole('table', { name: '묶음별 정산 근거' });
   expect(row.textContent).toContain(bucket.sourceReference);
-  expect(row.textContent).toContain('사용 0.5일');
+  expect(row.querySelector('[data-label="사용"]')?.textContent).toBe('0.5일');
+  expect(within(row).getByRole('columnheader', {name:'복원'})).toBeTruthy();
   expect(b('퇴사 정산 확정').disabled).toBe(true);
   field('퇴사 정산 사유', '퇴사일까지 대조'); click('퇴사 정산 확정');
   await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));

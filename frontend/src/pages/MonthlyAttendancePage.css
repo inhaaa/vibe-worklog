@@ -1,6 +1,7 @@
 .wl-monthly-attendance { min-width: 0; container-type: inline-size; }
-.wl-monthly-layout { display: grid; align-items: start; gap: 20px; max-width: 1060px; }
-.wl-monthly-workflow { display: grid; gap: 16px; min-width: 0; }
+.wl-monthly-layout { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: 20px; max-width: 1060px; }
+.wl-monthly-workflow { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; min-width: 0; }
+.wl-monthly-workflow :is(form, .month-close-history) { min-width: 0; }
 
 .wl-monthly-panel {
   min-width: 0;
@@ -9,10 +10,7 @@
   border-radius: var(--r-modal);
   background: var(--g0);
 }
-.wl-monthly-panel .wl-form-table { margin: 0; border-top: 0; }
-.wl-monthly-panel .wl-form-label { background: transparent; padding-inline: 0; }
-.wl-monthly-panel .wl-form-row { grid-template-columns: minmax(72px, 104px) minmax(0, 1fr); }
-.wl-monthly-panel .wl-form-value { padding-inline: 4px 0; }
+.wl-monthly-panel .wl-form-table { margin: 0; }
 .wl-monthly-panel .wl-form-value input[type="radio"] { accent-color: var(--info); }
 .wl-monthly-panel .wl-form-actions { margin-top: 16px; }
 .wl-monthly-panel h2, .wl-monthly-links h2 { margin: 0 0 8px; font-size: 15px; }
@@ -74,8 +72,5 @@
   .wl-monthly-layout { grid-template-columns: minmax(0, 1fr) minmax(220px, 28%); }
 }
 @container (max-width: 440px) {
-  .wl-monthly-panel .wl-form-row { grid-template-columns: 1fr; }
-  .wl-monthly-panel .wl-form-label { padding-bottom: 0; }
-  .wl-monthly-panel .wl-form-value { padding-inline: 0; }
   .wl-monthly-panel :is(.t-btn, .checkbox-label) { min-height: 44px; }
 }

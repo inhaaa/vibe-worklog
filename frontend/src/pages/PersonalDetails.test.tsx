@@ -13,16 +13,16 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it('기본사항과 연락처는 화면 제목에 연결된 용어·값 목록으로 읽을 수 있다', () => {
+it('기본사항과 연락처는 화면 제목에 연결된 공통 시트의 항목별로 읽을 수 있다', () => {
   const view = render(<PersonalDetailsTabs model={{ ...model, form: {
     ...model.form, englishName: 'Synthetic Employee', address: '합성 주소', addressDetail: '테스트 동', contactEmail: 'synthetic@example.test',
   } }} identity={{ employeeName: '합성사원', joinedOn: '2026-01-01' }} />);
   const identity = view.getByRole('region', { name: '정보' });
   const heading = within(identity).getByRole('heading', { name: '정보', level: 3 });
   expect(identity.getAttribute('aria-labelledby')).toBe(heading.id);
-  const term = within(identity).getByText('영문성명', { selector: 'dt' });
-  expect(term.nextElementSibling).toBe(within(identity).getByText('Synthetic Employee'));
-  expect(term.nextElementSibling?.tagName).toBe('DD');
+  const term = within(identity).getByText('영문성명');
+  expect(term.closest('.wl-input-sheet')).toBeTruthy();
+  expect(term.nextElementSibling?.textContent).toBe('Synthetic Employee');
   expect(within(view.getByRole('region', { name: '입사 정보' })).getByText('0')).toBeTruthy();
   expect(view.getByRole('region', { name: '추가 정보' }).textContent).toContain('해당 없음');
   fireEvent.click(view.getByRole('tab', { name: '주소·연락처' }));
@@ -46,6 +46,7 @@ it('발령과 자격 이력의 전체 폭 표는 키보드로 스크롤할 수 �
   fireEvent.click(view.getByRole('tab', { name: '자격사항' }));
   const qualifications = view.getByRole('region', { name: '자격사항 표' });
   expect(qualifications.tabIndex).toBe(0);
+  expect(within(qualifications).queryByText('이력 버전')).toBeNull();
   expect(within(qualifications).getByRole('table', { name: '자격사항' }).textContent).toContain('<script>합성 자격</script>');
   fireEvent.click(view.getByRole('tab', { name: '가족사항' }));
   expect(view.queryByRole('table')).toBeNull();

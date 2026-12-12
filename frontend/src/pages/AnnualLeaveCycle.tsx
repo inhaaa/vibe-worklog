@@ -54,7 +54,7 @@ function PreviewResults({ result, today, reviewed, onReview, selectable }: {
   result: AnnualCyclePreview; today: string; reviewed: Set<string>; onReview: (employeeId: string, checked: boolean) => void; selectable: boolean;
 }) {
   const hire = result.rule.basis === 'HIRE_DATE';
-  const columns = ['사원', '입사일', ...(hire ? ['부여일'] : []), '근속', '출근율', '판정', '전년 잔여', '이월', '소멸', '신규 부여', '반영 후 잔여'];
+  const columns = ['사번', '이름', '입사일', ...(hire ? ['부여일'] : []), '근속', '출근율', '판정', '근거', '전년 잔여', '이월', '소멸', '신규 부여', '반영 후 잔여'];
   return <section className="annual-cycle-preview" aria-labelledby="annual-review-title">
     <h3 id="annual-review-title" tabIndex={-1}>미리보기 결과</h3>
     <p><strong>{fmtDate(result.periodStart)} ~ {fmtDate(result.periodEnd)}</strong></p>
@@ -74,12 +74,12 @@ function PreviewResults({ result, today, reviewed, onReview, selectable }: {
     {result.rows.length ? <>
       <AnnualLeaveTable label="사원별 반영 예정" columns={columns}
         rows={result.rows.map(row => ({ id: row.employeeId, cells: [
-          <><strong>{row.employeeName}</strong><small>{row.employeeNo}</small></>, fmtDate(row.joinedOn), ...(hire ? [fmtDate(row.grantOn)] : []),
+          row.employeeNo, <strong>{row.employeeName}</strong>, fmtDate(row.joinedOn), ...(hire ? [fmtDate(row.grantOn)] : []),
           row.serviceYear + '년차', row.attendanceRate == null ? '—' : row.attendanceRate + '%',
-          row.decision === 'GRANT' ? '부여 대상' : <><strong className="annual-review-flag">확인 필요</strong><small>{row.reason}</small>
+          row.decision === 'GRANT' ? '부여 대상' : <><strong className="annual-review-flag">확인 필요</strong>
             {selectable && <label className="annual-review-pick"><input type="checkbox" aria-label={row.employeeName + ' 법정 일수 부여'}
               checked={reviewed.has(row.employeeId)} onChange={event => onReview(row.employeeId, event.target.checked)} />법정 일수 부여</label>}</>,
-          row.previousDays + '일', row.carryDays + '일', row.expireDays + '일', row.grantDays + '일', <strong>{row.grantDays + row.carryDays}일</strong>,
+          row.reason || '—', row.previousDays + '일', row.carryDays + '일', row.expireDays + '일', row.grantDays + '일', <strong>{row.grantDays + row.carryDays}일</strong>,
         ] }))} />
       <p className="hint">반영 후 잔여는 새 연도 묶음에 기록할 신규 부여와 이월의 합계입니다.</p>
     </> : <p>{result.pendingCount ? '현재 바로 반영할 사원이 없습니다.' : '이 기간에 추가로 반영할 사원이 없습니다.'}</p>}

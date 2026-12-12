@@ -190,7 +190,7 @@ it('담당자가 점검한 월과 버전으로 한 번 마감하고, 마감한 �
   expect(button('선택 재집계').disabled).toBe(true);
   filteredDetails();
   expect(screen.getByRole('link', { name: '다음' }).getAttribute('href')).toContain('page=3');
-  const history = within(screen.getByRole('list', { name: '마감 처리 이력' }));
+  const history = within(screen.getByRole('table', { name: '마감 처리 이력' }));
   expect(history.getByText(closure.reason)).toBeTruthy();
   expect(history.getByText('박담당')).toBeTruthy();
   expect(history.getByText('2026-11-19 08:10:20')).toBeTruthy();

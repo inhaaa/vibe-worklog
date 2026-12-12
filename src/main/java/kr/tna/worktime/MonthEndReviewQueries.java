@@ -97,7 +97,7 @@ public final class MonthEndReviewQueries {
         var options = organizations.organizations(tenantId);
         var today = LocalDate.now(clock.withZone(SEOUL));
         var latest = YearMonth.from(today);
-        YearMonth month = latest;
+        YearMonth month = requestedMonth == null ? latest.minusMonths(1) : latest;
         boolean validPage = page >= 0 && page <= 100_000;
         try {
             if (requestedMonth != null) {

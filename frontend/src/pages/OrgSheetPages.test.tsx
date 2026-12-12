@@ -752,7 +752,9 @@ describe('조직장·조직도', () => {
 
   it('조직장 이력과 선택 조직 직원을 공통 조회 그리드로 표시한다', async () => {
     const heads = await show(featurePage('org/organization-heads', { organizationHeads }));
-    expect(heads.getByRole('region', { name: '조직장 배정 이력' }).querySelector('.ag-root-wrapper')).toBeTruthy();
+    const history = heads.getByRole('region', { name: '조직장 배정 이력' });
+    expect(history.querySelector('.ag-root-wrapper')).toBeTruthy();
+    for (const name of ['사번', '조직장', '상태', '결재 자격']) expect(history.textContent).toContain(name);
     cleanup();
     const company = await show(featurePage('company/organizations', { companyOrganizations }));
     expect(company.getByRole('region', { name: '선택 조직 직원' }).querySelector('[row-id="e-1"]')).toBeTruthy();
@@ -875,7 +877,8 @@ describe('조직도 편집과 선택 조직 상세', () => {
     expect(view.getByLabelText('조직 이름 1').getAttribute('aria-readonly')).toBe('true');
     const detail = view.getByRole('region', { name: '선택 조직 상세' });
     expect(within(detail).queryByRole('combobox', { name: '상위 조직' })).toBeNull();
-    expect(view.getByText('하위 조직 1개 · 소속 1명')).toBeTruthy();
+    expect(view.getByText('하위 조직').nextElementSibling?.textContent).toBe('1개');
+    expect(view.getByText('소속 인원').nextElementSibling?.textContent).toBe('1명');
     fireEvent.click(view.getByRole('tab', { name: '조직원 1' }));
     expect(view.getByRole('cell', { name: 'E001' })).toBeTruthy();
     expect(view.getByRole('link', { name: '인사정보 일괄관리에서 보기' }).getAttribute('href')).toBe('/admin/employees/bulk-edit?organizationId=o-1');
@@ -915,6 +918,7 @@ describe('조직도관리 이력', () => {
     expect(view.queryByText('예정 조직도 삭제')).toBeNull();
     const create = history.querySelector('form[action="/admin/organization-chart"]') as HTMLFormElement;
     expect(create.querySelector('input[name="validFrom"]')?.getAttribute('min')).toBe('2026-10-27');
+    expect(new FormData(create).get('validFrom')).toBe('2026-10-27');
     expect(Object.keys(Object.fromEntries(new FormData(create)))).toEqual(expect.arrayContaining(['commandId', 'validFrom', 'name', 'reason']));
   });
   it('이력 머리에서 새 조직도 버튼으로 입력을 열고 닫는다', async () => {

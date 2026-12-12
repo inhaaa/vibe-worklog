@@ -36,12 +36,13 @@ public class WorktimeController {
             @RequestParam(required=false) String returnTo, @RequestParam(required=false) String settlementReturn,
             @RequestParam(required=false) String view) {
         YearMonth latestMonth = YearMonth.from(commands.today());
-        YearMonth shownMonth = month == null ? latestMonth : month;
         if (employeeId == null && workDate == null && returnTo == null && settlementReturn == null && !"detail".equals(view)) {
+            YearMonth shownMonth = month == null ? latestMonth.minusMonths(1) : month;
             if (shownMonth.getYear() < 1 || shownMonth.getYear() > 9999) throw OrgException.invalid("조회 월을 확인해 주세요.");
             return new ModelAndView("worktime/monthly-aggregation").addObject("monthlyAttendance",
                     Map.of("month", shownMonth, "latestMonth", latestMonth, "canExecute", !demo.publicDemo()));
         }
+        YearMonth shownMonth = month == null ? latestMonth : month;
         UUID target = employeeId == null ? a.employeeId() : employeeId;
         return reviewContext(monthPage(a, target, shownMonth, true), workDate, shownMonth, returnTo,
                 settlements.admin(a, settlementReturn, target, workDate));

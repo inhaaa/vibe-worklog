@@ -1,7 +1,8 @@
-import { useRef, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { PageHeader } from '../components/PageHeader';
 import type { CsrfToken, PageProps } from '../types';
-import { fmtDate } from '../ui';
+import { FormRow, FormTable } from '../ui';
+import { sheetColumn, WorklogSheet } from '../components/WorklogSheet';
 import { outsideWorkNames, requestKindName } from './leavePart';
 import { requestStatus } from './requestStatus';
 import { RequestTypeChange } from './RequestApplicationLinks';
@@ -12,7 +13,7 @@ interface Row { id: string; kind: string; outsideWorkKind?: string | null; fromD
 interface Model { today: string; requests: Row[] }
 interface Route { eligible: boolean; message?: string | null; routeToken?: string | null; steps: { role?: string; approverName: string }[] }
 /** 종료일 상한: 시작일 포함 31일. */
-const lastDay = (from: string) => new Date(Date.parse(from + 'T00:00:00Z') + 30 * 86_400_000).toISOString().slice(0, 10);
+const lastDay = (from: string) => from ? new Date(Date.parse(from + 'T00:00:00Z') + 30 * 86_400_000).toISOString().slice(0, 10) : undefined;
 class HttpError extends Error {
   constructor(message: string, readonly status: number) { super(message); }
 }
@@ -29,6 +30,7 @@ async function call<T>(path: string, csrf: CsrfToken, body?: unknown): Promise<T
 }
 
 function Compose({ today, csrf }: { today: string; csrf: CsrfToken }) {
+  const id = useId();
   const [kind, setKind] = useState('FIELD');
   const [from, setFrom] = useState(today);
   const [to, setTo] = useState(today);
@@ -38,7 +40,8 @@ function Compose({ today, csrf }: { today: string; csrf: CsrfToken }) {
   const [error, setError] = useState('');
   const [uncertain, setUncertain] = useState(false);
   const commandId = useRef('');
-  const invalid = from < today ? '지난 날은 출퇴근 정정으로 신청해 주세요.' : to > lastDay(from) ? '사외 근무는 31일 이내로 신청해 주세요.' : '';
+  const last = lastDay(from);
+  const invalid = from && from < today ? '지난 날은 출퇴근 정정으로 신청해 주세요.' : last && to > last ? '사외 근무는 31일 이내로 신청해 주세요.' : '';
   function clear() { setRoute(undefined); setError(''); setUncertain(false); }
   async function preview() {
     setBusy(true); setError('');
@@ -67,15 +70,24 @@ function Compose({ today, csrf }: { today: string; csrf: CsrfToken }) {
     <RequestTypeChange current="OUTSIDE_WORK"/>
     <form onSubmit={e => { e.preventDefault(); void preview(); }}>
       <fieldset disabled={busy || uncertain} onChange={clear}>
-        <label>근무 종류<select className="t-select" value={kind} onChange={e => setKind(e.target.value)}>
-          {Object.entries(outsideWorkNames).map(([value, name]) => <option key={value} value={value}>{name}</option>)}</select></label>
-        <div className="ot-times">
-          <label>시작일<input required type="date" className="t-input" min={today} value={from}
-            onChange={e => { setFrom(e.target.value); if (to < e.target.value) setTo(e.target.value); }} /></label>
-          <label>종료일<input required type="date" className="t-input" min={from} max={lastDay(from)} value={to} onChange={e => setTo(e.target.value)} /></label>
-        </div>
+        <FormTable>
+          <FormRow label="근무 종류" htmlFor={id + '-kind'}>
+            <select id={id + '-kind'} className="t-select" value={kind} onChange={e => setKind(e.target.value)}>
+              {Object.entries(outsideWorkNames).map(([value, name]) => <option key={value} value={value}>{name}</option>)}
+            </select>
+          </FormRow>
+          <FormRow label="시작일" htmlFor={id + '-from'} required>
+            <input id={id + '-from'} required type="date" className="t-input" min={today} value={from}
+              onChange={e => { setFrom(e.target.value); if (to < e.target.value) setTo(e.target.value); }} />
+          </FormRow>
+          <FormRow label="종료일" htmlFor={id + '-to'} required>
+            <input id={id + '-to'} required type="date" className="t-input" min={from || today} max={last} value={to} onChange={e => setTo(e.target.value)} />
+          </FormRow>
+          <FormRow label="사유" htmlFor={id + '-reason'} required>
+            <textarea id={id + '-reason'} className="t-input" required maxLength={500} rows={2} value={reason} onChange={e => setReason(e.target.value)} />
+          </FormRow>
+        </FormTable>
         <p>출장일은 출퇴근 기록이 없어도 소정근로를 인정합니다. 외근·재택은 출퇴근 기록으로 계산합니다. 최대 31일까지 신청합니다.</p>
-        <label>사유<textarea className="t-input" required maxLength={500} rows={2} value={reason} onChange={e => setReason(e.target.value)} /></label>
         <button type="submit" className="t-btn" disabled={!reason.trim() || !!invalid}>결재선 확인</button>
       </fieldset>
       {route && <section aria-label="제출 전 확인" className="ot-review"><h3>제출 전 확인</h3>
@@ -90,16 +102,17 @@ function Compose({ today, csrf }: { today: string; csrf: CsrfToken }) {
 }
 
 function Rows({ rows }: { rows: Row[] }) {
-  return <section className="wl-section"><h2>내 사외 근무 신청</h2>
-    {!rows.length ? <p>신청한 사외 근무가 없습니다.</p> : <table className="ot-rows">
-      <thead><tr>{['종류', '기간', '처리 상태', '상세'].map(h => <th scope="col" key={h}>{h}</th>)}</tr></thead>
-      <tbody>{rows.map(r => <tr key={r.id}>
-        <td data-label="종류">{requestKindName(r.kind, null, null, r.outsideWorkKind)}</td>
-        <td data-label="기간">{fmtDate(r.fromDate)} ~ {fmtDate(r.toDate)}</td>
-        <td data-label="처리 상태">{requestStatus(r).label}
-          {r.status === 'PENDING' && r.totalSteps ? ` · ${r.currentStep}/${r.totalSteps}단계` : ''}</td>
-        <td data-label="상세"><a href={'/requests/' + encodeURIComponent(r.id)}>상세 보기</a></td>
-      </tr>)}</tbody></table>}
+  return <section className="wl-section">
+    <WorklogSheet<Row> label="내 사외 근무 신청" title="내 사외 근무 신청" rows={rows} getRowId={r=>r.id} emptyMessage="신청한 사외 근무가 없습니다."
+      columns={[
+        { field: 'kind', headerName: '종류', minWidth: 174, flex: 1, valueGetter: ({data}) => data && requestKindName(data.kind, null, null, data.outsideWorkKind) },
+        { field: 'fromDate', headerName: '시작일', minWidth: 126 },
+        { field: 'toDate', headerName: '종료일', minWidth: 126 },
+        { field: 'status', headerName: '처리 상태', minWidth: 120, valueGetter: ({data}) => data && requestStatus(data).label },
+        { colId: 'step', headerName: '결재 단계', minWidth: 110, valueGetter: ({data}) => data?.status === 'PENDING' && data.totalSteps ? `${data.currentStep}/${data.totalSteps}단계` : '—' },
+        sheetColumn<Row>({ colId:'detail', headerName: '상세', minWidth: 96, sortable: false, filter: false },
+          r => <a href={'/requests/' + encodeURIComponent(r.id)}>상세 보기</a>),
+      ]}/>
     <p className="t-muted">승인된 사외 근무의 취소는 상세 화면에서 신청합니다.</p>
   </section>;
 }

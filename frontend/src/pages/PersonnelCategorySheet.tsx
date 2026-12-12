@@ -21,7 +21,7 @@ const headings = {
   family: ['관계', '가족 이름', '가족 생년월일'],
   education: ['학교명', '학력 구분', '전공', '학적 상태', '입학일', '졸업일'],
   qualification: ['자격명', '발급 기관', '취득일', '만료일'],
-  language: ['언어·시험명', '등급·점수', '취득일', '만료일'],
+  language: ['어학 항목', '성적', '취득일', '만료일'],
   contact: ['기본주소', '휴대전화', '이메일'],
 };
 
@@ -84,7 +84,7 @@ const editorColumns: Record<EditedCategory, Cell[]> = {
     text('major', '전공', 120), pick('educationStatus', '학적 상태', educationStatuses),
     date('effectiveFrom', '입학일'), date('effectiveTo', '졸업일')],
   qualification: [text('title', '자격명', 120, true), text('detail', '발급 기관', 177), ...historyDates],
-  language: [text('title', '언어·시험명', 120, true), text('detail', '등급·점수', 177), ...historyDates],
+  language: [text('title', '어학 항목', 120, true), text('detail', '성적', 177), ...historyDates],
   contact: [text('postalCode', '우편번호', 20), text('address', '기본주소', 200), text('mobilePhone', '휴대전화', 40),
     text('contactEmail', '이메일', 254)],
 };

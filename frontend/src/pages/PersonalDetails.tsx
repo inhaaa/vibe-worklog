@@ -1,5 +1,5 @@
 import { useId, useRef, useState } from 'react';
-import { Field, Form, SelectField, TextAreaField, FormTable } from '../ui';
+import { Field, Form, SelectField, TextAreaField, FormRow, FormTable } from '../ui';
 import { educationLevels, educationStatuses } from './PersonnelTabEditor';
 import './PersonalDetails.css';
 
@@ -102,12 +102,10 @@ export function personalSummaryText(tab: number, form: PersonalDetailsForm, iden
 }
 
 function Info({ values, renderField }: { values: InfoValue[]; renderField?: InfoFieldRenderer }) {
-  return <dl className="wl-info-grid">{values.map(([label, value, field]) => {
-    const input = field ? renderField?.(field, label) : undefined;
-    return <div key={label}><dt>{label}</dt>
-      <dd data-empty={!input && display(value) === '미등록' || undefined}>{input ?? display(value)}</dd>
-    </div>;
-  })}</dl>;
+  return <FormTable>{values.map(([label, value, field]) => {
+    const row = field ? renderField?.(field, label) : undefined;
+    return row ?? <FormRow key={label} label={label}>{display(value)}</FormRow>;
+  })}</FormTable>;
 }
 function InfoGroup({ title, icon, values, renderField }: InfoGroupData & { renderField?: InfoFieldRenderer }) {
   const titleId = useId();
@@ -219,10 +217,12 @@ export function PersonalDetailsTabs({
         <div className="t-personal-table t-sheet-compact" role="region" aria-label={`${tabs[tab]} 표`} tabIndex={0}>
           <table aria-label={tabs[tab]}>
             <thead><tr>
-              <th scope="col">{tab === 2 ? '가족관계' : tab === 3 ? '학교명' : '항목'}</th>
+              <th scope="col">{tab === 2 ? '가족관계' : tab === 3 ? '학교명' : tab === 4 ? '자격명' : '어학 항목'}</th>
               {tab === 2 && <><th scope="col">이름</th><th scope="col">생년월일</th></>}
               {tab === 3 && <><th scope="col">학력 구분</th><th scope="col">전공</th><th scope="col">학적 상태</th></>}
-              <th scope="col">상세</th><th scope="col">적용일</th><th scope="col">종료일</th><th scope="col">이력 버전</th>
+              <th scope="col">{tab === 4 ? '발급기관' : tab === 5 ? '성적' : '상세'}</th>
+              <th scope="col">{tab === 3 ? '입학일' : tab >= 4 ? '취득일' : '적용일'}</th>
+              <th scope="col">{tab === 3 ? '졸업일' : tab >= 4 ? '만료일' : '종료일'}</th>
             </tr></thead>
             <tbody>{entries.map(entry => (
               <tr key={entry.id} {...recordRow(entry.id)}>
@@ -239,7 +239,6 @@ export function PersonalDetailsTabs({
                 <td>{display(entry.detail?.replace(/^\[worklog:personnel-v1\] /, ''))}</td>
                 <td>{display(entry.effectiveFrom)}</td>
                 <td>{display(entry.effectiveTo)}</td>
-                <td><span className="t-personal-version">{entry.revision}</span></td>
               </tr>
             ))}</tbody>
           </table>

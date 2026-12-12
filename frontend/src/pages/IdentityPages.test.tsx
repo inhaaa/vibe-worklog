@@ -257,7 +257,9 @@ describe('내 정보·권한 목록·회사 현황', () => {
     const grid = await view.findByRole('grid', { name: '퇴근 누락 현황' });
     const external = grid.querySelector('[row-id="e-1"] [col-id="sourceIn"]');
     const internal = grid.querySelector('[row-id="e-2"] [col-id="sourceIn"]');
-    expect(external?.textContent).toContain('09:00 · 사외(외근)');
+    expect(external?.textContent).toBe('09:00');
+    expect(grid.querySelector('[row-id="e-1"] [col-id="outsideKind"]')?.textContent).toBe('사외(외근)');
+    expect(grid.querySelector('[row-id="e-2"] [col-id="outsideKind"]')?.textContent).toBe('—');
     expect(internal?.textContent).toBe('09:00');
   });
 
@@ -357,7 +359,9 @@ describe('내 정보·권한 목록·회사 현황', () => {
     for (const [name, value] of Object.entries({ year: '2026', organizationId: 'o-1', status: 'APPROVED', page: '2' }))
       expect(next.searchParams.get(name)).toBe(value);
     const main = view.container.querySelector('main')!;
-    for (const text of ['E001', '김직원', '개발팀', '종일 연차', '완료 · 유효', '조회연도 신청일량 (일)', '2026-10-26 00:00:00']) expect(main.textContent).toContain(text);
+    for (const text of ['E001', '김직원', '개발팀', '종일 연차', '완료', '신청일수', '2026-10-26 00:00:00']) expect(main.textContent).toContain(text);
+    for (const text of ['사번', '이름', '시작일', '종료일', '상태']) expect(view.getByText(text, { selector: '.ag-header-cell-text' })).toBeTruthy();
+    for (const text of ['효력', '유효', '사번·이름']) expect(main.textContent).not.toContain(text);
     for (const text of ['민감 사유', 'private@example.test', '192.0.2.1']) expect(main.textContent).not.toContain(text);
     expect(main.querySelector('a[href^="/requests/"],form[method="post"]')).toBeNull();
     expect(view.getByRole('grid', { name: '회사 신청 목록' })).toBeTruthy();
@@ -381,7 +385,7 @@ it('월말 확인 대상은 하루의 여러 사유를 한 행에 모으고 상�
   expect((main.getByLabelText('조회 월') as HTMLInputElement).value).toBe('2026-10');
   const sheet = within(main.getByRole('table', { name: '월말 확인 사원과 근무일' }));
   expect(sheet.getAllByRole('columnheader').map(header => header.textContent)).toEqual([
-    'No', '근무일', '사번', '이름', '당시 소속', '확인 사유', '근태 집계', '계산 근거', '정정 상세',
+    'No', '근무일', '사번', '이름', '당시 소속', '확인 사유', '보완 상태', '보완 사유', '근태 집계', '계산 근거', '정정 상세',
   ]);
   const row = sheet.getByRole('row', {name: /2026-10-26.*E001/});
   for (const name of ['51', 'E001', '김직원']) expect(within(row).getByRole('cell', { name })).toBeTruthy();

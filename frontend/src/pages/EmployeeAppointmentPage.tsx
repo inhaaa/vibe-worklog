@@ -229,18 +229,22 @@ export function EmployeeAppointmentPage({ data, reload }: { data: Record<string,
           <div className="t-onboarding-roster-heading"><h2>최근 재직자 발령</h2></div>
           {model.confirmed.length ? <div className="t-sheet-compact t-onboarding-sheet" role="region" aria-label="최근 재직자 발령 표" tabIndex={0}>
             <table aria-label="최근 재직자 발령 목록">
-              <thead><tr><th scope="col">사원</th><th scope="col">발령구분</th><th scope="col">적용일</th><th scope="col">발령 내용</th><th scope="col">비고</th><th scope="col">상태</th></tr></thead>
+              <thead><tr><th scope="col">사원</th><th scope="col">발령구분</th><th scope="col">적용일</th><th scope="col">조직</th>
+                <th scope="col">직급</th><th scope="col">직책</th><th scope="col">직무</th>
+                <th scope="col">비고</th><th scope="col">취소 비고</th><th scope="col">상태</th><th scope="col">관리</th></tr></thead>
               <tbody>{model.confirmed.map(row => {
                 const cancelled = row.cancelled || Object.hasOwn(localCancellations, row.id);
                 const cancellationReason = row.cancellationReason ?? localCancellations[row.id];
                 return <tr key={row.id}>
                   <td>{row.employeeName}</td><td>{typeLabels.get(row.type) ?? row.type}</td><td>{row.effectiveOn}</td>
-                  <td>{[row.organizationName, row.gradeName, row.positionName, row.jobName].filter(Boolean).join(' · ') || '—'}</td>
-                  <td>{row.reason || '—'}{cancellationReason && <div>취소 비고 {cancellationReason}</div>}</td>
-                  <td>{cancelled ? '확정 취소' : row.cancelAllowed && !model.publicDemo
+                  <td>{row.organizationName || '—'}</td><td>{row.gradeName || '—'}</td>
+                  <td>{row.positionName || '—'}</td><td>{row.jobName || '—'}</td>
+                  <td>{row.reason || '—'}</td><td>{cancellationReason || '—'}</td>
+                  <td>{cancelled ? '확정 취소' : '확정'}</td>
+                  <td>{!cancelled && row.cancelAllowed && !model.publicDemo
                     ? <button type="button" className="t-btn" aria-haspopup="dialog"
                         aria-label={`${row.employeeName} ${row.effectiveOn} 발령 확정 취소`} onClick={() => setCancelling(row)}>확정 취소</button>
-                    : '확정'}</td>
+                    : '—'}</td>
                 </tr>;
               })}</tbody>
             </table>

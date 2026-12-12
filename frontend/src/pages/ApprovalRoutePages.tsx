@@ -338,9 +338,15 @@ function VersionTable({ versions }: {
   versions: Version[];
 }) {
   const columns = [
-    sheetColumn<Version>({ colId: 'name', headerName: '코드·이름', minWidth: 200, pinned: 'left', valueGetter: ({ data }) => data ? `${data.code} · ${data.name}` : '' }, version => <>{version.code} · {version.name}{!version.active && <span className="t-tag gray">정의 비활성</span>}</>),
+    sheetColumn<Version>({ field: 'code', headerName: '코드', minWidth: 112, pinned: 'left' }, v => v.code),
+    sheetColumn<Version>({ field: 'name', headerName: '이름', minWidth: 154 }, v => v.name),
+    sheetColumn<Version>({ colId: 'state', headerName: '상태', minWidth: 110, valueGetter: ({data}) => data?.active ? '활성' : '비활성' },
+      v => v.active ? '활성' : '비활성'),
     sheetColumn<Version>({ field: 'revision', headerName: '버전', minWidth: 90 }, version => `v${version.revision}`),
-    sheetColumn<Version>({ colId: 'approver', headerName: '결재자', minWidth: 230, valueGetter: ({ data }) => data ? `${kindText(data.approverKind)}${data.terminalUnit ? ` · ${terminalLabel(data.terminalUnit)}` : ''}${data.employeeName ? ` · ${data.employeeName}` : ''}` : '' }, version => <>{kindText(version.approverKind)}{version.terminalUnit ? ` · ${terminalLabel(version.terminalUnit)}` : ''}{version.employeeName ? ` · ${version.employeeName}` : ''}</>),
+    sheetColumn<Version>({ field: 'approverKind', headerName: '결재 방식', minWidth: 145, valueGetter: ({data}) => data && kindText(data.approverKind) }, v => kindText(v.approverKind)),
+    sheetColumn<Version>({ field: 'terminalUnit', headerName: '종료 단위', minWidth: 120, valueGetter: ({data}) => data?.terminalUnit ? terminalLabel(data.terminalUnit) : '—' },
+      v => v.terminalUnit ? terminalLabel(v.terminalUnit) : '—'),
+    sheetColumn<Version>({ field: 'employeeName', headerName: '결재자', minWidth: 120 }, v => v.employeeName ?? '—'),
     sheetColumn<Version>({ field: 'createdAt', headerName: '등록 시각 (서울)', minWidth: 185 }, version => fmtDateTime(version.createdAt)),
     sheetColumn<Version>({ field: 'reason', headerName: '변경 사유', minWidth: 220, flex: 1 }, version => version.reason),
   ];
@@ -370,11 +376,20 @@ function RouteAssignments({ model: m, error }: {
   function start() { document.getElementById('route-version')?.focus(); }
   const selectedVersion = m.versions.find(version => version.id === form.routeVersionId);
   const missingVersion = form.routeVersionId && !selectedVersion;
+  const assignmentStatus = (row: Assignment) => row.supersededAt ? '대체됨' :
+    row.validTo && row.validTo <= m.today ? '종료' : row.validFrom > m.today ? '예정' : '현재 배정';
   const columns = [
-    sheetColumn<Assignment>({ colId: 'routeName', headerName: '결재선·버전', minWidth: 230, pinned: 'left', valueGetter: ({ data }) => data ? `${data.routeCode} · ${data.routeName} · v${data.revision}` : '' }, assignment => `${assignment.routeCode} · ${assignment.routeName} · v${assignment.revision}`),
-    sheetColumn<Assignment>({ colId: 'approver', headerName: '결재 방식', minWidth: 230, valueGetter: ({ data }) => data ? `${kindText(data.approverKind)}${data.approverEmployeeName ? ` · ${data.approverEmployeeName}` : ''}` : '' }, assignment => <>{kindText(assignment.approverKind)}{assignment.approverEmployeeName ? ` · ${assignment.approverEmployeeName}` : ''}</>),
-    sheetColumn<Assignment>({ field: 'validFrom', headerName: '적용 기간 (종료 제외)', minWidth: 230 }, assignment => `${fmtDate(assignment.validFrom)} ~ ${assignment.validTo ? fmtDate(assignment.validTo) : '종료 미정'}`),
-    sheetColumn<Assignment>({ colId: 'state', headerName: '상태', minWidth: 230, valueGetter: ({ data }) => data ? data.supersededAt ? '대체됨' : data.validTo && data.validTo <= m.today ? '종료' : data.validFrom > m.today ? '예정' : '현재 배정' : '' }, assignment => <><span className="t-tag gray">{assignment.supersededAt ? '대체됨' : assignment.validTo && assignment.validTo <= m.today ? '종료' : assignment.validFrom > m.today ? '예정' : '현재 배정'}</span>{!assignment.routeActive && <span className="t-tag amber">결재선 비활성 · 신청 차단</span>}</>),
+    sheetColumn<Assignment>({ field: 'routeCode', headerName: '코드', minWidth: 112, pinned: 'left' }, row => row.routeCode),
+    sheetColumn<Assignment>({ field: 'routeName', headerName: '결재선', minWidth: 148 }, row => row.routeName),
+    sheetColumn<Assignment>({ field: 'revision', headerName: '버전', minWidth: 86 }, row => `v${row.revision}`),
+    sheetColumn<Assignment>({ field: 'approverKind', headerName: '결재 방식', minWidth: 145, valueGetter: ({data}) => data && kindText(data.approverKind) }, row => kindText(row.approverKind)),
+    sheetColumn<Assignment>({ field: 'approverEmployeeName', headerName: '결재자', minWidth: 116 }, row => row.approverEmployeeName ?? '—'),
+    sheetColumn<Assignment>({ field: 'validFrom', headerName: '시작일', minWidth: 124 }, row => fmtDate(row.validFrom)),
+    sheetColumn<Assignment>({ field: 'validTo', headerName: '종료일 (제외)', minWidth: 146 }, row => row.validTo ? fmtDate(row.validTo) : '종료 미정'),
+    sheetColumn<Assignment>({ colId: 'state', headerName: '배정 상태', minWidth: 120, valueGetter: ({data}) => data && assignmentStatus(data) },
+      row => <span className="t-tag gray">{assignmentStatus(row)}</span>),
+    sheetColumn<Assignment>({ colId: 'routeState', headerName: '결재선 상태', minWidth: 170, valueGetter: ({data}) => data?.routeActive ? '활성' : '결재선 비활성' },
+      row => row.routeActive ? '활성' : <span className="t-tag amber">결재선 비활성 · 신청 차단</span>),
     sheetColumn<Assignment>({ field: 'reason', headerName: '사유', minWidth: 220, flex: 1 }, assignment => assignment.reason),
   ];
   return <section className="t-approval-assignments" data-unsaved-changes={String(dirty)}>

@@ -263,6 +263,8 @@ describe('연도별 본인 현황과 모달 신청',()=>{
   const view=render(<App initial={initial}/>);
   fireEvent.click(view.getByRole('button',{name:'내용 작성으로'}));
   const sheet=within(view.getByRole('group',{name:'사용할 연차'}));
+  expect(sheet.getByText('시작일')).toBeTruthy();
+  expect(sheet.getByText('종료일')).toBeTruthy();
   const first=sheet.getByRole('radio',{name:/연차 1.*사용 가능 9일/}) as HTMLInputElement;
   const next=sheet.getByRole('radio',{name:/연차 2.*2026-10-01.*종료 없음.*사용 가능 4일.*결재 대기 1일/}) as HTMLInputElement;
   expect(first.checked).toBe(true);
@@ -360,7 +362,7 @@ describe('연도별 본인 현황과 모달 신청',()=>{
   fireEvent.click(view.getByRole('button',{name:'내용 작성으로'}));
   fireEvent.click(view.getByRole('button',{name:/^종료일/}));
   fireEvent.click(within(view.getByRole('region',{name:'종료일 선택'})).getByRole('button',{name:'2026-11-04'}));
-  expect(summary.getByText(/2026-11-01 ~ 2026-11-04/)).toBeTruthy();
+  for (const text of ['시작일', '2026-11-01', '종료일', '2026-11-04']) expect(summary.getByText(text)).toBeTruthy();
   expect(summary.getByText('합성 조직장')).toBeTruthy();
  });
  it('새 유형의 근거를 조회하기 전에는 이전 결재 담당을 요약에 확정 표시하지 않는다',()=>{
@@ -438,12 +440,13 @@ describe('연도별 본인 현황과 모달 신청',()=>{
   expect(within(board).getByRole('link',{name:'종일 연차 상세'})).toBeTruthy();
   expect(within(board).getByRole('link',{name:'출퇴근·휴게 정정 상세'})).toBeTruthy();
   expect(within(board).queryByText('퇴근 누락')).toBeNull();
-  expect(within(view.getByRole('table',{name:'유형별 연간 신청'})).getByText('사용 3 / 예정 2 / 대기 2')).toBeTruthy();
+  const summary=within(view.getByRole('table',{name:'유형별 연간 신청'}));
+  for (const title of ['사용 일수','예정 일수','대기 일수']) expect(summary.getByText(title)).toBeTruthy();
   expect(within(view.getByRole('search',{name:'연도별 근태 조회'})).getByLabelText('상태')).toBeTruthy();
   expect(view.getByRole('navigation',{name:'내 신청 페이지'}).querySelector('a')?.getAttribute('href')).toContain('year=2026');
  });
  it('이력 표는 신청 정보와 현재 상태를 한 줄에 표시한다',()=>{
-  const columns=['신청 유형','대상','시작일','종료일','일수','결재자','상태','상세','재신청'];
+  const columns=['신청 유형','대상','시작일','종료일','일수','결재자','상태','결재 단계','상세','재신청'];
   const view=render(<App initial={envelope({
    requests:[{...request,toDate:request.fromDate,quantityDays:1,status:'APPROVED',effectStatus:'EFFECTIVE',reason:'상세에서 확인할 사유'},
     {...request,id:'canceled',status:'APPROVED',effectStatus:'CANCELED'},
@@ -453,10 +456,10 @@ describe('연도별 본인 현황과 모달 신청',()=>{
   const own=within(view.getByRole('region',{name:'내 대상 신청 이력'}));
   expect(own.getAllByRole('columnheader').map(cell=>cell.textContent)).toEqual(columns);
   expect(own.getAllByRole('cell').map(cell=>cell.textContent?.trim())).toEqual([
-   '종일 연차','합성 직원','2026-11-01','2026-11-01','1일','합성 조직장','완료','','',
-   '종일 연차','합성 직원','2026-11-01','2026-11-02','2일','합성 조직장','취소 완료','','',
-   '출퇴근·휴게 정정','합성 직원','2026-11-01','2026-11-01','—','합성 조직장','후속 정정으로 대체','','',
-   '오전 반차','합성 직원','2026-11-01','2026-11-01','0.5일','합성 조직장','결재처리중 · 2/3단계','','',
+   '종일 연차','합성 직원','2026-11-01','2026-11-01','1일','합성 조직장','완료','','','',
+   '종일 연차','합성 직원','2026-11-01','2026-11-02','2일','합성 조직장','취소 완료','','','',
+   '출퇴근·휴게 정정','합성 직원','2026-11-01','2026-11-01','—','합성 조직장','후속 정정으로 대체','','','',
+   '오전 반차','합성 직원','2026-11-01','2026-11-01','0.5일','합성 조직장','결재처리중','2/3단계','','',
   ]);
   expect(own.getByRole('table').closest('.t-sheet-compact')).toBeTruthy();
   expect(own.queryByRole('navigation',{name:'내 신청 페이지'})).toBeNull();
@@ -486,10 +489,13 @@ describe('연도별 본인 현황과 모달 신청',()=>{
  it('정정 제출 전 확인에는 제안 출퇴근·실제 근로·휴게 내용을 함께 보여준다',()=>{
   const view=render(<App initial={preview({kind:'ATTENDANCE_CORRECTION',correctionForm:{...correction,inAction:'SET',requestedInAt:'2026-10-28T09:00',outAction:'CLEAR',presenceAsWork:true,breaksConfirmed:true,actualBreaks:'2026-10-28T12:00/2026-10-28T13:00',reason:'정정 내용'}})}/>);
   const review=within(view.getByRole('region',{name:'신청 미리보기'}));
-  expect(review.getByText(/시각 수정 · 2026-10-28 09:00/)).toBeTruthy();
-  expect(review.getByText('누락으로 정정')).toBeTruthy();
-  expect(review.getByText('실제 근로 확인 · 실제 휴게 확인')).toBeTruthy();
-  expect(review.getByText('2026-10-28 12:00 → 2026-10-28 13:00')).toBeTruthy();
+  for (const text of ['출근 변경', '시각 수정', '출근 시각', '2026-10-28 09:00', '퇴근 변경', '누락으로 정정', '실제 근로', '실제 휴게']) {
+   expect(review.getByText(text)).toBeTruthy();
+  }
+  expect(review.getAllByText('확인')).toHaveLength(2);
+  const breaks=within(review.getByRole('table',{name:'정정 휴게 구간'}));
+  expect(breaks.getByRole('cell',{name:'2026-10-28 12:00'})).toBeTruthy();
+  expect(breaks.getByRole('cell',{name:'2026-10-28 13:00'})).toBeTruthy();
  });
  it('유형만 바꿨다가 돌아오면 원래 조회일과 작성 내용을 유지한다',()=>{
   const fetcher=vi.fn();vi.stubGlobal('fetch',fetcher);
@@ -577,8 +583,10 @@ describe('연도별 본인 현황과 모달 신청',()=>{
   expect(balance.compareDocumentPosition(history) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   const write=within(history).getByRole('link',{name:'휴가 신청서 작성'});
   expect(write.classList.contains('t-application-write-compact')).toBe(true);
-  const lists=[...balance.querySelectorAll('dl')];
-  const fields=(list:HTMLDListElement)=>[...list.querySelectorAll('dt')].map(label=>[label.textContent,label.nextElementSibling?.textContent]);
+  const table=within(within(balance).getByRole('table',{name:'연차 현황'}));
+  const headers=table.getAllByRole('columnheader').map(h=>h.textContent);
+  const lists=table.getAllByRole('row').slice(1);
+  const fields=(list:HTMLElement)=>within(list).getAllByRole('cell').map((cell,index)=>[headers[index],cell.textContent]);
   expect(fields(lists[0])).toEqual([
    ['기준년도','2025년'],['사용기준 시작일','2026-01-01'],['사용기준 종료일','2026-12-31'],
    ['발생 일수','8.5일'],['이월 일수','0일'],['사용 일수','2일'],['현재 잔여 일수','3.5일'],
@@ -719,6 +727,7 @@ describe('연도별 본인 현황과 모달 신청',()=>{
   const data={...principal,error:'귀속 정보 변경 충돌',leaveAttributions:{bucket:{...bucket,employeeName:'합성 직원'},history:[{id:'a',revision:3,classificationStatus:'CONFIRMED',entitlementYear:2027,basis:'최신 근거',reason:'분류',createdByName:'담당자',createdAt:'2026-10-28T01:00:00Z'}],form:{expectedRevision:2,classificationStatus:'CONFIRMED',entitlementYear:2026,singleYearConfirmed:true,basis:'기존 근거',reason:'수정 이유',commandId:'old-command'}}};
   const view=render(<App initial={{page:'request/attributions',csrf,data}}/>);
   expect(view.getByRole('button',{name:'귀속 이력 저장'}).hasAttribute('disabled')).toBe(true);
+  expect(view.getAllByRole('columnheader').map(cell=>cell.textContent)).toEqual(['분류','귀속연도','근거','사유','등록자','등록 시각']);
   fireEvent.click(view.getByRole('button',{name:'최신 이력 확인 후 편집 유지'}));
   const form=view.container.querySelector('form[action$="/attributions"]') as HTMLFormElement;
   expect(new FormData(form).get('expectedRevision')).toBe('3');expect(new FormData(form).get('commandId')).not.toBe('old-command');
@@ -780,7 +789,7 @@ describe('연도별 본인 현황과 모달 신청',()=>{
   fireEvent.click(view.getByRole('button',{name:'미리보기'}));
   const submitButton=await view.findByRole('button',{name:'신청 제출'});
   const review=within(view.getByRole('region',{name:'신청 미리보기'}));
-  expect(review.getByText('시각 수정 · 2026-10-28 09:00:30')).toBeTruthy();
+  expect(review.getByText('2026-10-28 09:00:30')).toBeTruthy();
   fireEvent.click(submitButton);
   await view.findByRole('alert');
   expect(fetcher.mock.calls.map(([path])=>new URL(path,location.href).pathname)).toEqual(['/me/requests/preview','/me/requests/correction']);
@@ -790,6 +799,14 @@ describe('연도별 본인 현황과 모달 신청',()=>{
    expect(body.getAll('requestedOutAt')).toEqual([editedTime]);
    expect(body.get('predecessorRequestId')).toBe('previous-request');
   }
+ });
+ it('새 휴가의 기간이 비어 있으면 서울 기준 오늘의 하루로 제안한다',()=>{
+  const view=render(<App initial={envelope({}, {...compose,leaveForm:{...leave,from:null,to:null}})}/>);
+  fireEvent.click(view.getByRole('button',{name:'내용 작성으로'}));
+  const form=new FormData(view.getByRole('form',{name:'신청서'}) as HTMLFormElement);
+  expect(form.get('from')).toBe(annual.today);
+  expect(form.get('to')).toBe(annual.today);
+  expect(view.getByLabelText('신청 사유').closest('.wl-input-sheet')).toBeTruthy();
  });
  it('빈 날짜의 422 응답은 연도와 빈 입력을 경고 없이 유지한다',()=>{
   const error=vi.spyOn(console,'error').mockImplementation(()=>{});

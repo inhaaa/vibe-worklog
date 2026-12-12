@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import type { PageProps } from '../types';
 import { requestApplicationTitle } from '../navigation';
@@ -13,6 +13,7 @@ import { ViewDetailsLink } from '../components/ViewDetailsLink';
 import { RequestPeriodSheet, requestPeriodIssue } from '../components/RequestPeriodSheet';
 import './RequestWorkspace.css';
 import { RequestApprovalPreview } from './RequestApprovalPreview';
+import { RequestBreakTable } from './RequestBreakTable';
 import { Notice } from '../components/Notice';
 import { leavePartNames, requestKindName } from './leavePart';
 import { requestStatus } from './requestStatus';
@@ -33,11 +34,11 @@ function url(path: string, values: Record<string, string | number | null | undef
 function RequestTable({ label, rows, year, canResubmit = [] }: { label: string; rows: RequestView[]; year?: number; canResubmit?: string[] }) {
   return <div className="table-scroll t-request-board t-sheet-compact" role="region" aria-label={label} tabIndex={0}>
     <table>
-      <thead><tr><th scope="col">신청 유형</th><th scope="col">대상</th><th scope="col">시작일</th><th scope="col">종료일</th><th scope="col">일수</th><th scope="col">결재자</th><th scope="col">상태</th><th scope="col" className="t-request-action">상세</th><th scope="col" className="t-request-action">재신청</th></tr></thead>
+      <thead><tr><th scope="col">신청 유형</th><th scope="col">대상</th><th scope="col">시작일</th><th scope="col">종료일</th><th scope="col">일수</th><th scope="col">결재자</th><th scope="col">상태</th><th scope="col">결재 단계</th><th scope="col" className="t-request-action">상세</th><th scope="col" className="t-request-action">재신청</th></tr></thead>
       <tbody>{rows.length ? rows.map(row => {
         const kind = requestKindName(row.kind, row.leavePart, row.companyLeaveName, row.outsideWorkKind);
         const status = requestStatus(row);
-        const step = status.code === 'PENDING' && row.currentStep && (row.totalSteps ?? 0) > 1 ? ` · ${row.currentStep}/${row.totalSteps}단계` : '';
+        const step = status.code === 'PENDING' && row.currentStep && (row.totalSteps ?? 0) > 1 ? `${row.currentStep}/${row.totalSteps}단계` : '';
         const days = (row.kind === 'LEAVE_DAY' || row.kind === 'CANCEL_LEAVE') && row.quantityDays != null ? `${row.quantityDays}일` : '—';
         const detail = `${kind} 상세`;
         const resubmittable = year && canResubmit.includes(row.id) && ['REJECTED', 'WITHDRAWN'].includes(row.status) && ['LEAVE_DAY', 'ATTENDANCE_CORRECTION'].includes(row.kind);
@@ -48,7 +49,8 @@ function RequestTable({ label, rows, year, canResubmit = [] }: { label: string; 
           <td>{fmtDate(row.toDate)}</td>
           <td>{days}</td>
           <td>{row.approverName || '미지정'}</td>
-          <td><span className={`t-request-status t-request-status-${status.code.toLowerCase()}`}>{status.label}{step}</span></td>
+          <td><span className={`t-request-status t-request-status-${status.code.toLowerCase()}`}>{status.label}</span></td>
+          <td>{step}</td>
           <td className="t-request-action"><ViewDetailsLink href={`/requests/${row.id}`} label={detail}/></td>
           <td className="t-request-action">
             {resubmittable && <a className="wl-view-details" href={url('/me/requests/new', { year, kind: row.kind, date: row.fromDate, predecessorRequestId: row.id })} aria-label="재신청" title="재신청">
@@ -58,7 +60,7 @@ function RequestTable({ label, rows, year, canResubmit = [] }: { label: string; 
             </a>}
           </td>
         </tr>;
-      }) : <tr><td colSpan={9} className="t-request-empty">조회 조건에 맞는 신청이 없습니다.</td></tr>}</tbody>
+      }) : <tr><td colSpan={10} className="t-request-empty">조회 조건에 맞는 신청이 없습니다.</td></tr>}</tbody>
     </table>
   </div>;
 }
@@ -99,7 +101,7 @@ function LeaveBucketSheet({ buckets, selected, onSelect }: { buckets: Bucket[]; 
   return <fieldset className="t-request-bucket-picker">
     <legend>사용할 연차</legend>
     {buckets.length ? <div className="t-request-bucket-sheet">
-      <div className="t-request-bucket-head" aria-hidden="true"><span>연차</span><span>사용 기간</span><span>사용 가능</span><span>결재 대기</span></div>
+      <div className="t-request-bucket-head" aria-hidden="true"><span>연차</span><span>시작일</span><span>종료일</span><span>사용 가능</span><span>결재 대기</span></div>
       {buckets.map((bucket, index) => {
         const name = `연차 ${index + 1}`;
         const period = `${fmtDate(bucket.usableFrom)} ~ ${bucket.usableTo ? fmtDate(bucket.usableTo) : '종료 없음'}`;
@@ -110,9 +112,10 @@ function LeaveBucketSheet({ buckets, selected, onSelect }: { buckets: Bucket[]; 
               onChange={() => onSelect(bucket.id)} />
             <span>{name}</span>
           </span>
-          <span className="t-request-bucket-period">{period}</span>
-          <span><small className="t-request-bucket-caption">사용 가능</small><strong>{bucket.availableDays}일</strong></span>
-          <span><small className="t-request-bucket-caption">결재 대기</small>{bucket.pendingDays}일</span>
+          <span className="t-request-bucket-period">{fmtDate(bucket.usableFrom)}</span>
+          <span className="t-request-bucket-period">{bucket.usableTo ? fmtDate(bucket.usableTo) : '종료 없음'}</span>
+          <span><strong>{bucket.availableDays}일</strong></span>
+          <span>{bucket.pendingDays}일</span>
         </label>;
       })}
     </div> : <p className="t-request-bucket-empty" role="status">사용할 수 있는 연차가 없습니다.</p>}
@@ -134,7 +137,13 @@ function RequestComposer({ initial, model, onClose, submitting, embedded = false
   const [step, setStep] = useState<Step>(initial.kind==='ATTENDANCE_CORRECTION' && initial.preview && !initial.conflict && !model.error ? 'REVIEW' : opensApplication || model.error || initial.conflict || initial.leaveForm.reason || initial.correctionForm.reason || !modal ? 'CONTENT' : 'TYPE');
   const previousStep = useRef(step);
   const [compose, setCompose] = useState(initial);
-  const [leave, setLeave] = useState(initial.leaveForm), [correction, setCorrection] = useState(initial.correctionForm);
+  const [leave, setLeave] = useState(() => {
+    const form = initial.leaveForm;
+    if (model.error || initial.conflict || initial.preview || form.reason || form.predecessorRequestId) return form;
+    const from = form.from || model.annual.today;
+    return { ...form, from, to: form.to || from };
+  });
+  const [correction, setCorrection] = useState(initial.correctionForm);
   const [kind, setKind] = useState(initial.kind), [date, setDate] = useState(initialDate);
   const correctionDate = initial.correctionForm.workDate ?? model.annual.today;
   const lookupDates = useRef({ LEAVE_DAY: initial.leaveForm.from ?? model.annual.today, ATTENDANCE_CORRECTION: initial.kind === 'LEAVE_DAY' && correctionDate > model.annual.today ? model.annual.today : correctionDate });
@@ -162,7 +171,6 @@ function RequestComposer({ initial, model, onClose, submitting, embedded = false
   const period = { from: leave.from, to: leave.to, today: model.annual.today };
   const invalidPeriod = isLeave && requestPeriodIssue(period);
   const loadedDate = (isLeave ? compose.leaveForm.from : compose.correctionForm.workDate) ?? model.annual.today;
-  const dateRange = isLeave ? halfDay ? fmtDate(leave.from) : `${fmtDate(leave.from)} ~ ${fmtDate(leave.to)}` : fmtDate(correction.workDate);
   const needsContext = kind !== compose.kind || date !== loadedDate;
   const approval = needsContext ? undefined : step === 'REVIEW' ? compose.preview?.approval : compose.approval;
   const leaveSubmitBlocked = locked || compose.conflict || blockedLeave || typeLookup.loading || Boolean(typeLookup.error) || !approval?.eligible;
@@ -255,7 +263,11 @@ function RequestComposer({ initial, model, onClose, submitting, embedded = false
     <h3>신청 요약</h3>
     <dl className="wl-info-grid">
       <div><dt>신청 유형</dt><dd>{kind === compose.kind ? formKindName : requestKindName(kind)}</dd></div>
-      <div><dt>{step==='TYPE'||needsContext?'기준 날짜':'대상 기간'}</dt><dd>{step==='TYPE'||needsContext?fmtDate(date):dateRange}</dd></div>
+      {step==='TYPE'||needsContext ? <div><dt>기준 날짜</dt><dd>{fmtDate(date)}</dd></div>
+        : !isLeave ? <div><dt>근무일</dt><dd>{fmtDate(correction.workDate)}</dd></div>
+        : halfDay ? <div><dt>반차 사용일</dt><dd>{fmtDate(leave.from)}</dd></div>
+        : <><div><dt>시작일</dt><dd>{fmtDate(leave.from)}</dd></div>
+          <div><dt>종료일</dt><dd>{fmtDate(leave.to)}</dd></div></>}
       {deductsAnnual && <div><dt>오늘 사용 가능</dt><dd>{step==='REVIEW'&&compose.preview?compose.preview.availableDays:model.annual.currentAvailableDays}일</dd></div>}
       {!embedded&&<div><dt>예정 결재 담당</dt><dd>{needsContext?'유형·일자 조회 후 확인':approval?.approverName??'미지정'}</dd></div>}
     </dl>
@@ -278,13 +290,12 @@ function RequestComposer({ initial, model, onClose, submitting, embedded = false
         {(['LEAVE_DAY','ATTENDANCE_CORRECTION'] as const).map(value=><label className="t-request-type-card" key={value} data-application-kind={value} data-selected={String(kind===value)}><input type="radio" name="kind" value={value} checked={kind===value} onChange={()=>{setKind(value);setDate(lookupDates.current[value]);}} data-error-focus={!preserveOpeningFocus&&step==='TYPE'&&kind===value&&!error?'true':undefined}/><span className="t-request-type-icon"><ApplicationIcon kind={value}/></span><strong>{value==='LEAVE_DAY'?'휴가 신청':requestKindName(value)}</strong><small>{applicationDescriptions[value]}</small></label>)}
         {(['OVERTIME','OUTSIDE_WORK'] as const).map(value=><a className="t-request-type-card" key={value} href={requestFormHref(value)} data-application-kind={value}><span className="t-request-type-icon"><ApplicationIcon kind={value}/></span><strong>{applicationNames[value]}</strong><small>{applicationDescriptions[value]}</small></a>)}
       </div></fieldset>}
-      <div className="wl-form-table wl-compose-date"><div className="wl-form-row">
-        <label className="wl-form-label wl-required" htmlFor="annual-date">{kind === 'LEAVE_DAY' ? '신청 날짜' : '정정할 날짜'}</label>
-        <div className="wl-form-value">
+      <div className="wl-compose-date"><FormTable>
+        <FormRow label={kind === 'LEAVE_DAY' ? '신청 날짜' : '정정할 날짜'} htmlFor="annual-date" required>
           <input id="annual-date" className="t-input" type="date" disabled={locked} name="date" value={date} onChange={event => {setDate(event.target.value);lookupDates.current[kind]=event.target.value;}} max={kind === 'ATTENDANCE_CORRECTION' ? model.annual.today : undefined} required />
           <button type={step==='TYPE'&&!needsContext?'button':'submit'} className={`t-btn ${step==='TYPE'?'primary':''}`} disabled={locked} onClick={event=>{if(step==='TYPE'&&!needsContext){event.preventDefault();if(event.currentTarget.form?.reportValidity())setStep('CONTENT');}}}>{step==='TYPE'?'내용 작성으로':typeFixed?'일자 조회':'유형·일자 조회'}</button>
-        </div>
-      </div></div>
+        </FormRow>
+      </FormTable></div>
     </Form>
     {kind !== compose.kind && <p className="notice">유형·일자 조회를 눌러 현재 근거와 새 작성 폼을 확인하세요.</p>}
     <Form action={isLeave ? '/me/requests/leave' : '/me/requests/correction'} className="t-annual-compose-form" onSubmit={submit} aria-labelledby={step==='CONTENT'?'annual-application-title':undefined}>
@@ -293,7 +304,7 @@ function RequestComposer({ initial, model, onClose, submitting, embedded = false
       {approval?.routeToken && hidden('routeToken', approval.routeToken)}
       {current.predecessorRequestId && hidden('predecessorRequestId', current.predecessorRequestId)}
       <fieldset ref={element => { form.current = element?.form ?? null; }} disabled={locked || kind!==compose.kind}>
-        <div className="wl-form-table wl-compose-fields" hidden={step!=='CONTENT'}>
+        <div className="wl-compose-fields" hidden={step!=='CONTENT'}><FormTable>
         {isLeave ? <>
           {hidden('from', leave.from)}{hidden('to', leave.to)}
           {hasPolicyChoices && <FormRow label="휴가 종류" htmlFor="request-leave-type" required>
@@ -333,49 +344,56 @@ function RequestComposer({ initial, model, onClose, submitting, embedded = false
             const label = direction === 'in' ? '출근' : '퇴근';
             const actionField = `${direction}Action` as const;
             const timeField = direction === 'in' ? 'requestedInAt' : 'requestedOutAt';
-            return <RequestField label={`${label} 정정`} key={direction}>
-              <div className="t-request-correction-inputs">
-                <div className="t-request-field">
-                  <label htmlFor={`annual-${direction}-action`}>{label} 변경</label>
+            return <Fragment key={direction}>
+                <FormRow label={`${label} 변경`} htmlFor={`annual-${direction}-action`}>
                   <select id={`annual-${direction}-action`} className="t-select" name={actionField} value={correction[actionField]} onChange={event => {
                     change(actionField, event.target.value);
                     if (event.target.value !== 'SET') change(timeField, '');
                   }}><option value="KEEP">유지</option><option value="SET">시각 수정</option><option value="CLEAR">누락으로 정정</option></select>
-                </div>
-                <div className="t-request-field">
-                  <label htmlFor={`annual-${direction}-time`}>{label} 시각</label>
+                </FormRow>
+                <FormRow label={`${label} 시각`} htmlFor={`annual-${direction}-time`}>
                   <RequestDateTimeInput id={`annual-${direction}-time`} name={timeField} value={correction[timeField]} onChange={value => change(timeField, value)} readOnly={correction[actionField] !== 'SET'} />
-                </div>
-              </div>
-            </RequestField>;
+                </FormRow>
+              </Fragment>;
           })}
-          <RequestField label="근로·휴게 확인">
+          <RequestField label="실제 근로">
             <label className="checkbox-label"><input type="checkbox" name="presenceAsWork" value="true" checked={correction.presenceAsWork} onChange={event => change('presenceAsWork', event.target.checked)} />제안 구간의 실제 근로를 확인했습니다</label>
+          </RequestField>
+          <RequestField label="실제 휴게">
             <label className="checkbox-label"><input type="checkbox" name="breaksConfirmed" value="true" checked={correction.breaksConfirmed} onChange={event => change('breaksConfirmed', event.target.checked)} />실제 휴게를 확인했습니다</label>
             <RequestBreakEditor value={correction.actualBreaks ?? ''} onChange={value=>change('actualBreaks',value)} disabled={locked}/>
           </RequestField>
         </>}
-        <div className="wl-form-row">
-          <label className="wl-form-label wl-required" htmlFor="annual-reason">신청 사유</label>
-          <div className="wl-form-value">
+        <FormRow label="신청 사유" htmlFor="annual-reason" required>
             <textarea id="annual-reason" name="reason" maxLength={500} rows={3} value={current.reason ?? ''} onChange={event => change('reason', event.target.value)} required />
             <p className="wl-compose-count"><span>민감정보를 적지 마세요.</span><span aria-hidden="true">{(current.reason??'').length}/500</span></p>
-          </div>
-        </div>
+        </FormRow>
+        </FormTable>
         {compose.conflict && <div className="notice"><p>다른 변경이 반영됐습니다. {isLeave ? '최신 결재선과 신청 내용을 확인해 주세요.' : '제안값은 보존했습니다. 최신 근거를 확인한 뒤 다시 미리보기 하세요.'}</p><button type="button" className="t-btn" onClick={confirmLatest}>최신 근거 확인 후 편집 유지</button></div>}
         </div>
         {!isLeave && compose.preview && <section className="t-request-preview" aria-label="신청 미리보기" hidden={step!=='REVIEW'}>
           <h3 ref={previewHeading} tabIndex={-1} data-error-focus={!preserveOpeningFocus&&step==='REVIEW'&&!error?'true':undefined}>신청 미리보기</h3>
           <p className="t-request-review-kind">{formKindName}</p>
           <dl className="wl-info-grid">
-            <div><dt>{halfDay?'반차 사용일':'대상 기간'}</dt><dd>{dateRange}</dd></div>
-            {!isLeave&&<>
-              {(['in','out'] as const).map(direction=><div key={direction}><dt>{direction==='in'?'제안 출근':'제안 퇴근'}</dt><dd>{actionName(correction[`${direction}Action`])}{correction[`${direction}Action`]==='SET'&&` · ${secondsInput(direction==='in'?correction.requestedInAt:correction.requestedOutAt).replace('T',' ')}`}</dd></div>)}
-              <div><dt>실제 확인</dt><dd>{correction.presenceAsWork?'실제 근로 확인':'실제 근로 미확인'} · {correction.breaksConfirmed?'실제 휴게 확인':'실제 휴게 미확인'}</dd></div>
-              <div><dt>휴게 구간</dt><dd>{correction.actualBreaks?correction.actualBreaks.split(',').map((part,index)=><div key={index}>{part.replaceAll('T',' ').replace('/',' → ')}</div>):'휴게 구간 없음'}</dd></div>
-            </>}
+            <div><dt>근무일</dt><dd>{fmtDate(correction.workDate)}</dd></div>
+            {(['in','out'] as const).map(direction => {
+              const label = direction === 'in' ? '출근' : '퇴근';
+              const action = correction[`${direction}Action`];
+              return <Fragment key={direction}>
+                <div><dt>{label} 변경</dt><dd>{actionName(action)}</dd></div>
+                {action === 'SET' && <div><dt>{label} 시각</dt><dd>
+                  {secondsInput(direction === 'in' ? correction.requestedInAt : correction.requestedOutAt).replace('T',' ')}
+                </dd></div>}
+              </Fragment>;
+            })}
+            <div><dt>실제 근로</dt><dd>{correction.presenceAsWork ? '확인' : '미확인'}</dd></div>
+            <div><dt>실제 휴게</dt><dd>{correction.breaksConfirmed ? '확인' : '미확인'}</dd></div>
             <div><dt>신청 사유</dt><dd>{current.reason}</dd></div>
           </dl>
+          {correction.actualBreaks ? <RequestBreakTable label="정정 휴게 구간" rows={correction.actualBreaks.split(',').map(part => {
+            const [start, end] = part.replaceAll('T', ' ').split('/');
+            return { start, end };
+          })} /> : <p>휴게 구간 없음</p>}
           <div className="t-request-review-totals">{compose.preview.quantityDays != null && (companyLeave
             ? <><p className="t-request-review-quantity">휴가 사용 {compose.preview.quantityDays}일</p><p>예상 연차 차감 {deductsAnnual ? compose.preview.quantityDays : 0}일</p>
                 <p>{selectedType.payKind === 'PAID' ? '유급' : '무급'}</p></>
@@ -424,22 +442,25 @@ function leaveBalanceFields(buckets: BucketYear[]) {
     ? annualLeaveFields : annualLeaveFields.filter(field => !field.optional);
 }
 
+function BalanceTable({ buckets, title }: { buckets: BucketYear[]; title: string }) {
+  const fields = leaveBalanceFields(buckets);
+  return <table className="t-annual-summary-table" aria-labelledby={title}>
+    <thead><tr>{fields.map(field => <th key={field.label} scope="col">{field.label}</th>)}</tr></thead>
+    <tbody>{buckets.length ? buckets.map(bucket => <tr key={bucket.bucketId}>
+      {fields.map(field => <td key={field.label}>{field.value(bucket)}</td>)}
+    </tr>) : <tr><td colSpan={fields.length} className="t-request-empty">표시할 연차 내역이 없습니다.</td></tr>}</tbody>
+  </table>;
+}
+
 function AnnualLeaveBalance({ annual }: { annual: AnnualView }) {
   const title = useId();
-  const buckets = annual.attributionBuckets;
-  const fields = leaveBalanceFields(buckets);
   return <section className="wl-section" aria-labelledby={title}>
     <header className="wl-section-head">
       <h2 id={title}>연차 잔여 내역</h2>
       <a href="/me/leave-ledger" className="annual-ledger-link">내 연차 내역</a>
     </header>
     <div className="table-scroll t-annual-summary-scroll t-sheet-compact" role="region" aria-label="연차 잔여 내역 표" tabIndex={0}>
-      <table className="t-annual-summary-table" aria-labelledby={title}>
-        <thead><tr>{fields.map(field => <th key={field.label} scope="col">{field.label}</th>)}</tr></thead>
-        <tbody>{buckets.length ? buckets.map(bucket => <tr key={bucket.bucketId}>
-          {fields.map(field => <td key={field.label}>{field.value(bucket)}</td>)}
-        </tr>) : <tr><td colSpan={fields.length} className="t-request-empty">표시할 연차 내역이 없습니다.</td></tr>}</tbody>
-      </table>
+      <BalanceTable buckets={annual.attributionBuckets} title={title} />
     </div>
   </section>;
 }
@@ -496,16 +517,17 @@ function Annual({ model: m, submitting }: { model: AnnualModel; submitting: bool
     <AnnualLeaveBalance annual={a}/>
     <section className="wl-section"><h2 id="annual-type-summary">유형별 연간 신청</h2>
       <div className="table-scroll t-annual-summary-scroll t-sheet-compact" role="region" aria-label="유형별 연간 신청 표" tabIndex={0}><table className="t-annual-summary-table" aria-labelledby="annual-type-summary">
-        <thead><tr><th scope="col">근태유형</th><th scope="col">전체</th><th scope="col">대기</th><th scope="col">승인</th><th scope="col">반려</th><th scope="col">철회</th><th scope="col">휴가(일)</th></tr></thead>
+        <thead><tr><th scope="col">근태유형</th><th scope="col">신청 구분</th><th scope="col">전체</th><th scope="col">대기</th><th scope="col">승인</th><th scope="col">반려</th><th scope="col">철회</th><th scope="col">사용 일수</th><th scope="col">예정 일수</th><th scope="col">대기 일수</th></tr></thead>
         <tbody>{a.summaries.length ? a.summaries.map(summary=><tr key={`${summary.typeId}-${summary.kind}`}>
-          <td><span>{summary.name}</span> · <small>{summaryKindName(summary)}</small></td>
+          <td>{summary.name}</td><td>{summaryKindName(summary)}</td>
           <td>{summary.requestCount}건</td>
           <td>{summary.pendingCount}건</td>
           <td>{summary.approvedCount}건</td>
           <td>{summary.rejectedCount}건</td>
           <td>{summary.withdrawnCount}건</td>
-          <td>{summary.kind==='LEAVE_DAY'?`사용 ${summary.usedDays} / 예정 ${summary.plannedDays} / 대기 ${summary.pendingDays}`:'해당 없음'}</td>
-        </tr>) : <tr><td colSpan={7} className="t-request-empty">조회된 신청이 없습니다.</td></tr>}</tbody>
+          {[summary.usedDays, summary.plannedDays, summary.pendingDays].map((days,index) =>
+            <td key={index}>{summary.kind==='LEAVE_DAY' ? leaveDays(days) : '—'}</td>)}
+        </tr>) : <tr><td colSpan={10} className="t-request-empty">조회된 신청이 없습니다.</td></tr>}</tbody>
       </table></div>
     </section>
     {open&&m.compose&&<RequestComposer initial={m.compose} model={m} submitting={submitting} onClose={()=>setOpen(false)}/>}
@@ -515,7 +537,6 @@ function ApplicationLeaveSummary({ annual }: { annual: AnnualView }) {
   const title = useId();
   const buckets = annual.attributionBuckets;
   const years = annual.entitlementYears ?? [...new Set([annual.year, Number(annual.today.slice(0, 4))])].sort((a, b) => b - a);
-  const fields = leaveBalanceFields(buckets);
   return <section className="t-application-leave" aria-labelledby={title}>
     <header className="t-application-leave-header">
       <h2 id={title}>연차 현황</h2>
@@ -528,11 +549,8 @@ function ApplicationLeaveSummary({ annual }: { annual: AnnualView }) {
         </label>
       </Form>
     </header>
-    <div className="t-application-leave-body">
-      {buckets.length === 0 && <p>표시할 연차 내역이 없습니다.</p>}
-      {buckets.map(bucket => <dl key={bucket.bucketId}>
-        {fields.map(field => <div key={field.label}><dt>{field.label}</dt><dd>{field.value(bucket)}</dd></div>)}
-      </dl>)}
+    <div className="table-scroll t-annual-summary-scroll t-sheet-compact" role="region" aria-label="연차 현황 표" tabIndex={0}>
+      <BalanceTable buckets={buckets} title={title} />
     </div>
   </section>;
 }
@@ -580,7 +598,7 @@ function AttributionManagement({model:m,error}:{model:AttributionView;error?:str
     <Notice>묶음 전체가 단일 귀속연도라는 근거가 있을 때만 확정하세요. 혼합된 묶음은 미분류로 유지합니다. 분류는 기초·사용·복원 원장을 바꾸지 않습니다.</Notice>
     <section className="wl-section"><h2>귀속 분류 등록</h2>
       {error&&<p className="notice error" role="alert" tabIndex={-1} data-error-focus="true">{error}</p>}
-      {conflict&&<section className="notice"><p>최신 분류는 v{latest}입니다. 이력의 근거와 현재 편집값을 비교한 뒤 확인하세요.</p><button type="button" className="t-btn" onClick={()=>{setExpected(latest);change();}}>최신 이력 확인 후 편집 유지</button></section>}
+      {conflict&&<section className="notice"><p>다른 변경이 반영됐습니다. 이력의 근거와 현재 편집값을 비교한 뒤 확인하세요.</p><button type="button" className="t-btn" onClick={()=>{setExpected(latest);change();}}>최신 이력 확인 후 편집 유지</button></section>}
       <Form action={`/admin/leave-balances/buckets/${m.bucket.id}/attributions`} className="wl-form" onChange={change} onSubmit={event=>{if(conflict)event.preventDefault();}} data-unsaved-changes={String(dirty)}>
         {hidden('expectedRevision',expected)}{hidden('commandId',command)}
         <FormTable>
@@ -595,9 +613,14 @@ function AttributionManagement({model:m,error}:{model:AttributionView;error?:str
         <div className="wl-form-actions"><button className="t-btn primary" disabled={conflict}>귀속 이력 저장</button></div>
       </Form>
     </section>
-    <section className="wl-section"><h2>귀속 분류 이력</h2><p className="t-muted">최신 revision을 사용하며 이전 근거는 덮어쓰지 않습니다.</p>
-      <div className="table-scroll"><table><thead><tr><th>개정</th><th>분류·연도</th><th>근거·사유</th><th>등록자·시각 (서울)</th></tr></thead><tbody>
-        {m.history.map(item=><tr key={item.id}><td>v{item.revision}</td><td>{item.classificationStatus==='CONFIRMED'?`${item.entitlementYear}년 확정`:'미분류'}</td><td>{item.basis}<small>{item.reason}</small></td><td>{item.createdByName??'등록 담당자'}<small>{fmtDateTime(item.createdAt)}</small></td></tr>)}
+    <section className="wl-section"><h2>귀속 분류 이력</h2>
+      <div className="table-scroll t-sheet-compact" role="region" aria-label="귀속 분류 이력 표" tabIndex={0}><table aria-label="귀속 분류 이력">
+        <thead><tr>{['분류','귀속연도','근거','사유','등록자','등록 시각'].map(label=><th key={label} scope="col">{label}</th>)}</tr></thead>
+        <tbody>{m.history.map(item=><tr key={item.id}>
+          <td>{item.classificationStatus==='CONFIRMED'?'확정':'미분류'}</td>
+          <td>{item.entitlementYear==null?'—':`${item.entitlementYear}년`}</td>
+          <td>{item.basis}</td><td>{item.reason}</td><td>{item.createdByName??'등록 담당자'}</td><td>{fmtDateTime(item.createdAt)}</td>
+        </tr>)}
       </tbody></table></div>
       {!m.history.length&&<p>귀속 미확인입니다. 기준일로 자동 분류하지 않습니다.</p>}
     </section>

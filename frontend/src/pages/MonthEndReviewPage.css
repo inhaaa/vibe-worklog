@@ -71,20 +71,10 @@
 }
 .month-review-columns { background: var(--t-section); color: var(--t-muted); }
 .month-review-row .actions { display: flex; flex-wrap: wrap; gap: 6px; }
-.month-close-history ol { list-style: none; margin: 4px 0; padding: 0; }
-.month-close-history li { display: grid; grid-template-columns: 3em 11em minmax(4em,.3fr) minmax(0,1fr); gap: 4px 12px; border-bottom: 1px solid var(--t-line); padding: 8px 0; }
 .month-close-history time, .month-close .month-review-batch-form small { color: var(--t-muted); }
 .month-review-batch { min-width: 0; margin: 14px 0; padding: 16px; border: 1px solid var(--t-line); border-radius: 4px; }
 .month-review-batch > h3 { margin: 0 0 6px; }
 .month-review-batch > p { margin: 8px 0; }
-.month-review-batch-rows { list-style: none; padding: 0; margin: 12px 0; border-top: 1px solid var(--t-line); }
-.month-review-batch-rows li {
-  display: grid; align-items: center; gap: 4px 16px;
-  grid-template-columns: minmax(0,1fr) minmax(0,1fr) minmax(0,1.3fr) auto;
-  padding: 10px 4px; border-bottom: 1px solid var(--t-line); overflow-wrap: anywhere;
-}
-.month-review-batch-rows time { display: block; }
-.month-review-batch-rows li > .t-btn { justify-self: start; }
 .month-review-batch-form { display: grid; gap: 6px; }
 .month-review-batch-form label { font-weight: 650; }
 .month-review-batch-form input { width: 100%; min-width: 0; box-sizing: border-box; }
@@ -103,10 +93,5 @@
   .month-close-counts { grid-template-columns: repeat(2,minmax(0,1fr)); }
   .month-close-counts a, .month-review .pagination a { min-width: 44px; min-height: 44px; }
   .month-review .pagination a { display: inline-flex; align-items: center; justify-content: center; }
-  .month-close-history li { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; }
-  .month-close-history li > :last-child { flex-basis: 100%; }
   .month-review-batch { padding: 12px; }
-  .month-review-batch-rows li { grid-template-columns: minmax(0,1fr); gap: 6px; }
-  .month-review-batch-rows li > div:first-child { display: flex; flex-wrap: wrap; gap: 4px 10px; }
-  .month-review-batch-rows time { display: inline; }
 }

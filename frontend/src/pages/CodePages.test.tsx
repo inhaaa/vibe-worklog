@@ -29,6 +29,21 @@ async function show(initial: PageEnvelope) {
     view.findByRole('grid', { name: sheet.getAttribute('aria-label')! }, { timeout: 5000 })));
   return view;
 }
+it('코드와 정책의 서로 다른 항목을 독립된 열로 조회한다', async () => {
+  const commonView = await show(common());
+  expect(commonView.queryByText('보호·상세')).toBeNull();
+  expect(commonView.getAllByText('관리 구분').length).toBeGreaterThan(0);
+  expect(commonView.getByRole('link', { name: '상세코드 보기' })).toBeTruthy();
+  commonView.unmount();
+  const view = await show(attendance());
+  const history = within(view.getByRole('grid', { name: '근태코드 버전 이력' }));
+  for (const name of ['코드', '이름', '적용 시작일', '적용 종료일', '단위', '유급 구분', '차감 규칙', '처리 방식', '변경 사유', '등록자', '등록 시각 (서울)']) {
+    expect(history.getByText(name)).toBeTruthy();
+  }
+  expect(view.queryByText('유형·신청 가능')).toBeNull();
+  expect(view.queryByText(/최신 등록 v/)).toBeNull();
+});
+
 async function editCell(view: ReturnType<typeof render>, label: string, value: string, finish = true) {
   const display = await view.findByLabelText(label);
   // 행 추가 직후에는 시트가 새 행 편집을 스스로 열면서 표시 칸이 사라질 수 있다. 그때는 열린 편집기를 기다린다.

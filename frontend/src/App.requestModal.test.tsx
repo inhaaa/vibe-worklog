@@ -96,7 +96,9 @@ it('월말 시트의 근태 집계와 계산 근거 아이콘은 같은 사원·
 
   basis.focus(); fireEvent.click(basis);
   const calculation = await screen.findByRole('dialog', { name:'계산 근거' });
-  expect(within(calculation).getByRole('region', {name:'계산 근거 상세'}).textContent).toContain('result-1');
+  const detail = within(calculation).getByRole('region', { name: '계산 근거 상세' });
+  for (const value of [row.employeeNo, row.employeeName, workDate, '유효한 계산 결과']) expect(detail.textContent).toContain(value);
+  expect(detail.textContent).not.toContain(row.resultId);
   fireEvent.click(calculation.querySelector<HTMLButtonElement>('.t-modal-close')!);
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   expect(document.activeElement).toBe(basis);

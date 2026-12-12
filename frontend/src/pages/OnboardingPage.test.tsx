@@ -109,3 +109,14 @@ it('레거시 입사 예정 관리의 사유는 계속 필수다', () => {
   }
   expect(view.getByRole('checkbox')).toHaveProperty('required', true);
 });
+
+it('전체 날짜 조회 결과의 다음 페이지 및 상세 복귀에서 빈 기간을 유지한다', () => {
+  const model = { ...onboarding, from: null, to: null, rows: [onboarding.detail], detail: null, hasNext: true };
+  const view = render(<OnboardingPage data={{ onboarding: model }} />);
+  for (const name of ['신규 사원', '다음']) {
+    const url = new URL(view.getByRole('link', { name }).getAttribute('href')!, 'https://example.test');
+    expect([url.searchParams.get('from'), url.searchParams.get('to')]).toEqual(['', '']);
+  }
+  view.rerender(<OnboardingPage data={{ onboarding: { ...model, detail: onboarding.detail } }} />);
+  expect(view.getByRole('link', { name: '입사 예정 목록' }).getAttribute('href')).toContain('from=&to=');
+});

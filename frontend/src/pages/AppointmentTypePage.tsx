@@ -108,18 +108,14 @@ export function AppointmentTypePage({ data }: { data: Record<string, unknown> })
     {policies.length > 0 ? <div className="t-sheet-compact t-appointment-matrix" role="region"
       aria-label="발령구분 항목 설정 표" tabIndex={0}>
       <span id={requiredDescription} className="t-sr-only">필수 항목입니다.</span>
-      <table aria-label="발령구분별 입력 항목" style={{ minWidth: 96 + catalog.length * 2 * 44 }}>
-        <colgroup><col className="t-appointment-matrix-type" /></colgroup>
-        {catalog.map(field => <colgroup key={field.key} span={2} />)}
-        <thead>
-          <tr>
-            <th rowSpan={2} scope="col" className="t-appointment-matrix-type">발령구분</th>
-            {catalog.map(field => <th key={field.key} scope="colgroup" colSpan={2} className="t-appointment-matrix-group">{field.label}</th>)}
-          </tr>
-          <tr>{catalog.map(field => <Fragment key={field.key}>
-            <th scope="col" className="t-appointment-matrix-group">사용</th><th scope="col" className="t-appointment-matrix-column">필수</th>
-          </Fragment>)}</tr>
-        </thead>
+      <table aria-label="발령구분별 입력 항목" style={{ minWidth: 116 + catalog.length * 2 * 102 }}>
+        <thead><tr>
+          <th scope="col" className="t-appointment-matrix-type">발령구분</th>
+          {catalog.map(field => <Fragment key={field.key}>
+            <th scope="col" className="t-appointment-matrix-group">{field.label} 사용</th>
+            <th scope="col" className="t-appointment-matrix-column">{field.label} 필수</th>
+          </Fragment>)}
+        </tr></thead>
         <tbody>{policies.map(type => <tr key={type.code}>
           <th scope="row" className="t-appointment-matrix-type">{type.label}</th>
           {catalog.map(field => {

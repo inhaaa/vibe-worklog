@@ -33,10 +33,12 @@ it('불가능한 근무일에 신청서를 닫고 서버 판정 사유를 표시
   expect(screen.getByText('회사 휴일에는 신청할 수 없습니다.')).toBeTruthy();
   expect(screen.queryByLabelText('신청 사유')).toBeNull();
 });
-it('담당자가 승인 상태와 실제 기록을 구분하고 필터를 페이지 링크에 유지한다',()=>{
+it('담당자가 승인 상태와 실제 기록을 구분하고 필터를 페이지 링크에 유지한다',async()=>{
   draw(true,{rows:[row],q:'김',status:'PENDING',hasNext:true});
   expect(screen.getByRole('heading',{name:'연장근무 신청현황'})).toBeTruthy();
-  expect(screen.getByRole('cell',{name:'결재처리중 · 2/2단계'})).toBeTruthy();expect(screen.getByText('20:00')).toBeTruthy();
+  const grid=within(await screen.findByRole('grid',{name:'연장근무 신청 목록'}));
+  for(const label of ['사번','이름','시작 시각','종료 시각','신청 시간','처리 상태','결재 단계','결재처리중','2/2단계','20:00'])
+    expect(grid.getByText(label)).toBeTruthy();
   expect(screen.getByRole('link',{name:'상세 보기'}).getAttribute('href')).toContain('/requests/a');
   const next=new URL(screen.getByRole('link',{name:'다음'}).getAttribute('href')!,location.origin);
   expect(next.searchParams.get('q')).toBe('김');expect(next.searchParams.get('status')).toBe('PENDING');expect(next.searchParams.get('page')).toBe('1');
@@ -59,21 +61,21 @@ it('날짜를 변경하면 이전 근무 기준으로 미리보거나 제출할 
   draw();fireEvent.change(screen.getByLabelText('신청 근무일'),{target:{value:'2026-12-03'}});
   expect(screen.queryByRole('button',{name:'결재선·신청 시간 확인'})).toBeNull();
 });
-it('담당자 결과표에 인정 시간을 보이고 결과가 없으면 계산 전으로 표시한다',()=>{
+it('담당자 결과표에 인정 시간을 보이고 결과가 없으면 계산 전으로 표시한다',async()=>{
   const ok={...row,status:'APPROVED',effectStatus:'EFFECTIVE'};
   draw(true,{rows:[{...ok,recognizedMillis:15_900_000},{...ok,id:'b',recognizedMillis:null},{...row,id:'c',recognizedMillis:null}]});
-  expect(screen.getByRole('columnheader',{name:'인정 시간(일 합계)'})).toBeTruthy();
+  expect(await screen.findByText('인정 시간(일 합계)')).toBeTruthy();
   expect(screen.getByText('4시간 25분')).toBeTruthy();expect(screen.getByText('계산 전')).toBeTruthy();expect(screen.getAllByText('—').length).toBeGreaterThan(0);
 });
-it('담당자 복수 기록과 미기록을 구분한다',()=>{
+it('담당자 복수 기록과 미기록을 구분한다',async()=>{
   draw(true,{rows:[{...row,actualIn:null,actualOut:null,multipleIn:true,multipleOut:false}]});
-  expect(screen.getByText('복수 기록 · 확인 필요')).toBeTruthy();expect(screen.getByText('미기록')).toBeTruthy();
+  expect(await screen.findByText('복수 기록 · 확인 필요')).toBeTruthy();expect(screen.getByText('미기록')).toBeTruthy();
 });
 
 it('기간 미지정 목록의 다음 페이지에서 null 검색어를 만들지 않고 역순 기간을 알려준다',()=>{
   draw(true,{rows:[row],from:null,to:null,hasNext:true});
   const next=new URL(screen.getByRole('link',{name:'다음'}).getAttribute('href')!,location.origin);
-  expect([...next.searchParams]).toEqual([['page','1']]);
+  expect([...next.searchParams]).toEqual([['page','1'],['from',''],['to','']]);
   fireEvent.change(screen.getByLabelText('시작일'),{target:{value:'2026-12-10'}});
   fireEvent.change(screen.getByLabelText('종료일'),{target:{value:'2026-12-01'}});
   expect(screen.getByRole('alert').textContent).toContain('종료일');

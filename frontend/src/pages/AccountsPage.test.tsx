@@ -22,7 +22,10 @@ describe('AccountsPage', () => {
     render(<AccountsPage model={model} csrf={csrf} reload={() => undefined} />);
     fireEvent.click(screen.getByLabelText('19001 가 선택'));
     expect((screen.getByRole('button', { name: '계정 생성' }) as HTMLButtonElement).disabled).toBe(true);
-    fireEvent.change(screen.getByLabelText('처리 사유'), { target: { value: '개통' } });
+    const reason = screen.getByRole('textbox', { name: '처리 사유' });
+    expect(reason.closest('.wl-input-sheet .wl-form-value')).toBeTruthy();
+    expect(reason).toMatchObject({ required: true, maxLength: 500 });
+    fireEvent.change(reason, { target: { value: '개통' } });
     expect((screen.getByRole('button', { name: '계정 생성' }) as HTMLButtonElement).disabled).toBe(false);
     expect((screen.getByRole('button', { name: '비밀번호 초기화' }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(screen.getByLabelText('19002 나 선택'));

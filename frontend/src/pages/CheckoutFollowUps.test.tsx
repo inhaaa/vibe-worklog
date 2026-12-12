@@ -91,14 +91,15 @@ it('상태가 바뀌면 최신 목록을 다시 확인하고, 기존 요청과 �
   expect(screen.queryByRole('button',{name:'보완 요청'})).toBeNull();
 });
 
-it('직원 목록에서 상태별로 해당 근무일과 원신청을 연결하고 열린 건을 페이지 단위로 조회한다', () => {
+it('직원 목록에서 상태별로 해당 근무일과 원신청을 연결하고 열린 건을 페이지 단위로 조회한다', async () => {
   const rows=[summary,
     {...summary,id:'task-2',workDate:'2026-11-05',status:'PENDING_APPROVAL', approvalRequestId:'pending-request'},
     {...summary,id:'task-3',workDate:'2026-11-04',status:'NEEDS_CONFIRMATION',approvalRequestId:'approved'},
     {...summary,id:'task-4',workDate:'2026-11-03',status:'AWAITING_CALCULATION',approvalRequestId:'approved-2'}];
   const view=render(owner(rows, 1, true));
   expect(screen.getByRole('heading',{level:1,name:'내 근태 보완 요청'})).toBeTruthy();
-  const items = screen.getAllByRole('listitem');
+  const sheet = await screen.findByRole('grid', {name:'근무일별 보완 요청'});
+  const items = Array.from(sheet.querySelectorAll<HTMLElement>('[row-id]'));
   expect(items).toHaveLength(4);
   expect(within(items[0]).getByText(summary.reason)).toBeTruthy();
   expect(within(items[0]).getByRole('link',{name:'정정 신청'}).getAttribute('href')).toBe('/me/requests/correction?date=2026-11-06');
@@ -119,19 +120,19 @@ it('직원 목록에서 상태별로 해당 근무일과 원신청을 연결하�
 it.each([
   { page: '홈', View: HomeCheckoutFollowUps },
   { page: '전체 목록', View: MyCheckoutFollowUps },
-])('$page에서 자동 확인을 기다리는 날은 근무 확인 버튼 없이 같은 날짜 정정 신청만 연결한다', ({ View }) => {
+])('$page에서 자동 확인을 기다리는 날은 근무 확인 버튼 없이 같은 날짜 정정 신청만 연결한다', async ({ View }) => {
   const task = { ...summary, status: 'NEEDS_CONFIRMATION' as const, workDate: '2026-11-04', approvalRequestId: 'approved' };
   render(<View model={{ rows: [task], page: 0, hasNext: false }} />);
-  const row = within(screen.getByRole('listitem'));
+  const row = within(View === HomeCheckoutFollowUps ? screen.getByRole('listitem') : await screen.findByRole('grid', {name:'근무일별 보완 요청'}));
   expect(row.getByText('자동 확인 대기(새벽 집계)')).toBeTruthy();
   expect(row.queryByRole('link', { name: '근무 확인' })).toBeNull();
   expect(row.getByRole('link', { name: '정정 신청' }).getAttribute('href')).toBe('/me/requests/correction?date=2026-11-04');
   expect(row.getByRole('link', { name: '정정 상세' }).getAttribute('href')).toBe('/requests/approved');
 });
 
-it('반려·철회 후 이전 정정 상세로 사유를 확인하고 같은 날짜 정정을 다시 신청할 수 있다', () => {
+it('반려·철회 후 이전 정정 상세로 사유를 확인하고 같은 날짜 정정을 다시 신청할 수 있다', async () => {
   render(owner([{...summary,approvalRequestId:'rejected-request'}]));
-  expect(screen.getByRole('link',{name:'이전 정정 상세'}).getAttribute('href')).toBe('/requests/rejected-request');
+  expect((await screen.findByRole('link',{name:'이전 정정 상세'})).getAttribute('href')).toBe('/requests/rejected-request');
   expect(screen.getByRole('link',{name:'정정 신청'}).getAttribute('href')).toBe('/me/requests/correction?date=2026-11-06');
 });
 

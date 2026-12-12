@@ -71,6 +71,12 @@ class ReactSecurityTest {
         when(orgCommands.today()).thenReturn(LocalDate.of(2026, 12, 3));
         var token = UsernamePasswordAuthenticationToken.authenticated(principal, null, List.of(
                 new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_ATTENDANCE_ADMIN")));
+        mvc.perform(get("/admin/attendance").with(authentication(token)).accept(ReactPageViewResolver.MEDIA_TYPE))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.monthlyAttendance.month").value("2026-11"))
+                .andExpect(jsonPath("$.data.monthlyAttendance.latestMonth").value("2026-12"));
+        mvc.perform(get("/admin/attendance").param("month", "2026-10")
+                        .with(authentication(token)).accept(ReactPageViewResolver.MEDIA_TYPE))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.monthlyAttendance.month").value("2026-10"));
         mvc.perform(get("/admin/attendance").param("month", "2026-11")
                         .with(authentication(token)).accept(ReactPageViewResolver.MEDIA_TYPE))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.page").value("worktime/monthly-aggregation"))

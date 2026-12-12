@@ -1,6 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import type { ColDef } from 'ag-grid-community';
+import { FormTable, FormRow } from '../ui';
 import { Modal } from '../components/Modal';
 import { sheetColumn, WorklogSheet } from '../components/WorklogSheet';
 import type { SheetFieldError, WorklogSheetHandle } from '../components/WorklogSheet';
@@ -267,9 +268,12 @@ function MembershipEditor({ model, csrf, reload, actorEmployeeId }: Props) {
         {selfChange && <p>내 권한이 바뀌면 저장 뒤 다시 로그인해야 합니다.</p>}
         {model.role === 'APPROVER' && grants < changes.length &&
           <p>권한을 해제하면 해당 사원이 결재를 처리할 수 없으므로 지정 승인자와 대기 신청을 확인해 주세요.</p>}
-        <label htmlFor={`${formId}-reason`}>변경 사유</label>
-        <textarea id={`${formId}-reason`} className="t-input" rows={4} maxLength={500} required value={reason}
-          disabled={busy || !!uncertain} onChange={event => setReason(event.target.value)} />
+        <FormTable>
+          <FormRow label="변경 사유" htmlFor={`${formId}-reason`} required>
+            <textarea id={`${formId}-reason`} className="t-input" rows={4} maxLength={500} required value={reason}
+              disabled={busy || !!uncertain} onChange={event => setReason(event.target.value)} />
+          </FormRow>
+        </FormTable>
         {problem && !uncertain && <p role="alert">{problem.message}</p>}
       </form>
     </Modal>}
@@ -343,13 +347,19 @@ function CandidatePicker({ path, blocked, onAdd, onClose, onExpired }: {
     {status === 'error' && <p role="alert">후보를 불러오지 못했습니다. 다시 조회해 주세요.</p>}
     {status === 'ready' && <>
       {result.rows.length ?
-      <ul className="wl-role-candidates">{result.rows.map(row => <li key={row.employeeId}>
-        <label><input type="checkbox" aria-label={`${row.employeeName} 후보 선택`} checked={selected.has(row.employeeId)}
-          disabled={blocked.has(row.employeeId) || !row.editable || !row.available || !selected.has(row.employeeId) && selected.size >= remaining}
-          onChange={() => toggle(row)} />
-          <span><strong>{row.employeeName}</strong> <span>{row.employeeNo} · {row.organizationName ?? '미배정'}</span>
-            {blocked.has(row.employeeId) && <span>변경 예정</span>}</span></label>
-      </li>)}</ul> : <p>부여 가능한 사원이 없습니다. <a href="/admin/employees">사원 관리에서 계정과 초대 확인</a></p>}
+      <div className="t-sheet-compact" role="region" aria-label="후보 사원 표" tabIndex={0}>
+        <table aria-label="후보 사원" className="wl-role-candidates">
+          <thead><tr><th scope="col">선택</th><th scope="col">사번</th><th scope="col">이름</th>
+            <th scope="col">현재 조직</th><th scope="col">상태</th></tr></thead>
+          <tbody>{result.rows.map(row => <tr key={row.employeeId}>
+            <td><label><input type="checkbox" aria-label={`${row.employeeName} 후보 선택`} checked={selected.has(row.employeeId)}
+              disabled={blocked.has(row.employeeId) || !row.editable || !row.available || !selected.has(row.employeeId) && selected.size >= remaining}
+              onChange={() => toggle(row)} /></label></td>
+            <td>{row.employeeNo}</td><td>{row.employeeName}</td><td>{row.organizationName ?? '미배정'}</td>
+            <td>{blocked.has(row.employeeId) ? '변경 예정' : row.restriction || (row.available && row.editable ? '추가 가능' : '사용 제한')}</td>
+          </tr>)}</tbody>
+        </table>
+      </div> : <p>부여 가능한 사원이 없습니다. <a href="/admin/employees">사원 관리에서 계정과 초대 확인</a></p>}
       {(result.page > 0 || result.hasNext) && <nav className="wl-role-candidate-pages" aria-label="후보 페이지">
         <button className="t-btn" type="button" disabled={result.page === 0}
           onClick={() => setCriteria({ ...criteria, page: result.page - 1 })}>이전</button>
