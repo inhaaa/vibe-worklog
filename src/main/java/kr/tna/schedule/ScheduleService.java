@@ -147,7 +147,7 @@ public final class ScheduleService {
         for(DayForm day:form.days()) {
             if(day==null||day.weekday()<1||day.weekday()>7||!weekdays.add(day.weekday()))throw OrgException.invalid("각 요일은 1~7 범위에서 한 번씩 입력해 주세요.");
             if(!day.workday()) {
-                if(!blank(day.startTime())||!blank(day.endTime())||!blank(day.breaks()))throw OrgException.invalid("비근로일에는 근무·휴게 시각을 입력할 수 없습니다.");
+                if(!blank(day.startTime())||!blank(day.endTime())||!blank(day.breaks()))throw OrgException.invalid("휴일에는 근무·휴게 시각을 입력할 수 없습니다.");
                 days.add(new Day(day.weekday(),false,null,null,List.of()));continue;
             }
             LocalTime start=time(day.startTime()),end=time(day.endTime());

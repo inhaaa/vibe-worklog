@@ -15,7 +15,7 @@ function weekDate(date: string, index: number) {
 }
 function shift(day?: Weekday) {
   if (!day) return '편성 없음';
-  if (!day.codeVersionId) return '비근로일';
+  if (!day.codeVersionId) return '휴일';
   const time = (v: string | null) => v?.slice(0, 5);
   const breaks = day.breaks.map(b => time(b.startTime) + '–' + time(b.endTime)).join(', ');
   if (day.workMode === 'SELECTIVE') return day.code + ' · ' + selectiveHours(day) + (breaks ? ' · 예정 휴게 ' + breaks : '');
@@ -71,7 +71,7 @@ export function GroupEditor({ date, today, csrf, group, onSaved, onBusy, onRefre
         const options = selected && !applicable.some(v => v.id === selected.id) ? [selected, ...applicable] : applicable;
         return <label key={l}><span>{l}요일 <small>{weekDate(date, i)}</small></span>
           <select aria-label={l + '요일 근무시간코드'} value={days[i]} onChange={e => { action.clear(); setDays(days.map((id, index) => index === i ? e.target.value : id)); }}>
-            <option value="">비근로일</option>{options.map(v => <option key={v.id} value={v.id} disabled={!v.latest || !v.enabled}>{v.code} · {v.name} ({v.revision}차{v.workMode === 'SELECTIVE' && ' · 선택근무'})</option>)}</select>
+            <option value="">휴일</option>{options.map(v => <option key={v.id} value={v.id} disabled={!v.latest || !v.enabled}>{v.code} · {v.name} ({v.revision}차{v.workMode === 'SELECTIVE' && ' · 선택근무'})</option>)}</select>
           {selected && <small>{selected.workMode === 'SELECTIVE' ? selectiveHours(selected)
             : selected.startTime?.slice(0, 5) + '–' + selected.endTime?.slice(0, 5) + ' · 소정 ' + hours(selected.scheduledMinutes)}</small>}
         </label>;

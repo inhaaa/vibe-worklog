@@ -43,7 +43,7 @@ it('입사 예정일을 바꾸면 선택한 조의 유효 개정과 요일별 �
   expect(select.value).toBe('v2');
   expect(view.getByText(/G01 운영조 · W02 · 선택 가능 07:00~22:00/)).toBeTruthy();
   fireEvent.change(view.getByLabelText('입사 예정일'),{target:{value:'2026-12-05'}});
-  expect(view.getByText(/G01 운영조 · 비근로일/)).toBeTruthy();
+  expect(view.getByText(/G01 운영조 · 휴일/)).toBeTruthy();
   expect(new FormData(select.form!).get('scheduleVersionId')).toBe('v2');
 });
 

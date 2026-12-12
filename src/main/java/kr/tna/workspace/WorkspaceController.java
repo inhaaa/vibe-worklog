@@ -38,10 +38,9 @@ public final class WorkspaceController {
                 .addObject("workspaceHome", home)
                 .addObject("checkoutFollowUps", followUps.mine(actor, 0, 3))
                 .addObject("homeAnniversaries", anniversaries.forHome(actor, today))
+                .addObject("homeTeamAttendance", teamAttendance.forHome(actor, today))
                 .addObject("homeWidgetScope", scope.toString())
                 .addObject("clockError", clockError);
-        var team = teamAttendance.forHome(actor, today);
-        if (team != null) page.addObject("homeTeamAttendance", team);
         if (home.today().inRecordedAt() == null) page.addObject("clockInCommand", UUID.randomUUID());
         if (home.today().outRecordedAt() == null) page.addObject("clockOutCommand", UUID.randomUUID());
         return page;

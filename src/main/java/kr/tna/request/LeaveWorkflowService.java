@@ -631,7 +631,7 @@ public final class LeaveWorkflowService {
             employmentDate(employee,date);var day=clocks.snapshot(tenant,employeeId,date);
             if(day.schedule()==null||day.scheduleVersionId()==null||day.calendarVersionId()==null||!Set.of("WORKDAY","NON_WORKDAY","HOLIDAY").contains(day.dayKind()))throw OrgException.invalid("선택 기간의 일정·휴일 확인이 필요합니다.");
             boolean workday=day.schedule().workday()&&day.dayKind().equals("WORKDAY");
-            if(!workday&&!"FULL".equals(part))throw OrgException.invalid("휴일·비근로일에는 반차를 신청할 수 없습니다.");
+            if(!workday&&!"FULL".equals(part))throw OrgException.invalid("휴일에는 반차를 신청할 수 없습니다.");
             double quantity=workday?("FULL".equals(part)?1:0.5):0;
             String zero=workday?null:day.dayKind().equals("HOLIDAY")?"CONFIRMED_HOLIDAY":"CONFIRMED_NON_WORKDAY";
             result.add(new RequestDay(date,quantity,day.scheduleVersionId(),day.calendarVersionId(),zero,part));

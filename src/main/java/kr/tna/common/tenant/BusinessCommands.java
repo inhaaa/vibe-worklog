@@ -40,6 +40,10 @@ public final class BusinessCommands {
         return read(actor, "EMPLOYEE", false, action);
     }
 
+    public <T> T readShared(TnaPrincipal actor, Supplier<T> action) {
+        return read(actor, "EMPLOYEE", true, action);
+    }
+
     public <T> T readShared(TnaPrincipal actor, String requiredRole, Supplier<T> action) {
         if (!Set.of("ATTENDANCE_ADMIN", "PAYROLL_REVIEWER").contains(requiredRole)) throw OrgException.forbidden();
         return read(actor, requiredRole, true, action);

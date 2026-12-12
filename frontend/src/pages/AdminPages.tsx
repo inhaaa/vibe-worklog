@@ -924,7 +924,7 @@ function ScheduleFields({
         </FormRow>
         <Reason id="schedule-reason" form={form} label="등록·변경 사유" />
         <p className="hint">
-          비근로일은 시각·휴게를 모두 비우세요. 법정 휴게·근로시간 적합성을 자동 보증하지 않습니다.
+          휴일에는 근무·휴게 시각을 모두 비우세요. 법정 휴게·근로시간 적합성을 자동 보증하지 않습니다.
         </p>
       </FormTable>
       <div className="wl-form-actions">
@@ -986,7 +986,7 @@ function ScheduleDetailPage({ model: m }: { model: ScheduleDetailModel }) {
               scope="all"
               columns={[
                 { colId: 'weekday', headerName: '요일', valueGetter: ({ data }) => data && weekdays[data.weekday - 1], minWidth: 100, pinned: 'left', comparator: (_a, _b, a, b) => (a.data?.weekday ?? 0) - (b.data?.weekday ?? 0) },
-                { colId: 'workday', headerName: '구분', valueGetter: ({ data }) => data?.workday ? '근로일' : '비근로일', minWidth: 130 },
+                { colId: 'workday', headerName: '구분', valueGetter: ({ data }) => data?.workday ? '근로일' : '휴일', minWidth: 130 },
                 { colId: 'startTime', headerName: '시작', valueGetter: ({ data }) => data?.workday ? fmtTime(data.startTime) : '해당 없음', minWidth: 130 },
                 { colId: 'endTime', headerName: '종료', valueGetter: ({ data }) => data?.workday ? fmtTime(data.endTime) : '해당 없음', minWidth: 130 },
                 { colId: 'breaks', headerName: '예정 휴게', valueGetter: ({ data }) => data?.breaks.map((pause) => `${fmtTime(pause.startTime)}–${fmtTime(pause.endTime)}`).join(' '), minWidth: 220 },

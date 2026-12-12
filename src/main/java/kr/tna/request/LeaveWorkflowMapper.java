@@ -160,7 +160,7 @@ public interface LeaveWorkflowMapper extends FormStepMapper, ClosedAttendanceMon
               AND d.schedule_version_id IS DISTINCT FROM a.schedule_version_id
         ), plans AS (
             SELECT c.leave_date,chosen.side,
-              CASE WHEN d.version_id IS NULL THEN '근무 미배정' WHEN NOT d.workday THEN '비근로일'
+              CASE WHEN d.version_id IS NULL THEN '근무 미배정' WHEN NOT d.workday THEN '휴일'
                    ELSE concat(CASE WHEN cv.work_mode='SELECTIVE' THEN '선택 가능 ' END,d.start_time,'~',d.end_time,
                          CASE WHEN b.times IS NOT NULL THEN ' · 예정 휴게 '||b.times END,
                          CASE WHEN cv.work_mode='SELECTIVE' THEN concat(' · 표준 ',cv.standard_minutes,'분',

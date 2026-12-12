@@ -18,7 +18,7 @@ interface Result { year: number; version: number; added: number; updated: number
 interface Preview { year: number; holidays: { date: string; name: string; basis: string }[]; notice: string }
 type Field = 'date' | 'name' | 'category' | 'basis';
 
-const CATEGORIES = [['PUBLIC', '공휴일'], ['COMPANY', '회사 휴일'], ['NON_WORKDAY', '비근로일']] as const;
+const CATEGORIES = [['PUBLIC', '공휴일'], ['COMPANY', '회사 휴일'], ['NON_WORKDAY', '휴일']] as const;
 const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
 const content = (row: Draft) => JSON.stringify([row.date, row.name, row.category, row.basis]);
 const snapshot = (rows: Draft[]) => JSON.stringify(rows.map(content).sort());
