@@ -1,5 +1,6 @@
 package kr.tna.common.web;
 
+import java.time.Clock;
 import java.util.Map;
 import kr.tna.common.auth.LocalDemoLogin;
 import kr.tna.common.auth.AuthStore;
@@ -15,10 +16,12 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 public final class DemoController {
     private final LocalDemoLogin localDemo;
     private final AuthStore authStore;
+    private final Clock clock;
 
-    public DemoController(LocalDemoLogin localDemo, AuthStore authStore) {
+    public DemoController(LocalDemoLogin localDemo, AuthStore authStore, Clock clock) {
         this.localDemo = localDemo;
         this.authStore = authStore;
+        this.clock = clock;
     }
 
     @GetMapping("/")
@@ -47,6 +50,7 @@ public final class DemoController {
         model.addAttribute("demoApproverPassword", LocalDemoLogin.APPROVER_PASSWORD);
         model.addAttribute("publicDemo", localDemo.publicDemo());
         model.addAttribute("demoAccounts", authStore.demoAccounts());
+        model.addAttribute("serverTime", clock.millis());
         return "demo";
     }
 }

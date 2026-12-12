@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import type { DemoAccount, PageProps } from '../types';
 import { Form, FormTable, Field, TextAreaField, ErrorNotice, fmtDateTime } from '../ui';
 import { WorklogSheet } from '../components/WorklogSheet';
@@ -23,6 +23,7 @@ interface AuthModel {
   employeeNo?: string;
   inviteByCompany?: boolean;
   demoAccounts?: DemoAccount[];
+  serverTime?: number;
 }
 interface Tenant {
   id: string;
@@ -58,7 +59,45 @@ const hidden = (name: string, value: string | number | boolean | undefined) => (
   <input type="hidden" name={name} value={value == null ? '' : String(value)} />
 );
 
+function useDemoClock(serverTime?: number) {
+  const [now, setNow] = useState(() => serverTime ?? Date.now());
+  useEffect(() => {
+    // 서버 시각에 경과 시간만 더한다. 서버 값이 없는 합성 화면은 기기 시각을 쓴다.
+    const started = performance.now();
+    let timer: number;
+    function refresh() {
+      window.clearTimeout(timer);
+      if (document.hidden) return;
+      const time = serverTime == null ? Date.now() : serverTime + Math.floor(performance.now() - started);
+      setNow(time);
+      timer = window.setTimeout(refresh, 60_000 - time % 60_000);
+    }
+    refresh();
+    document.addEventListener('visibilitychange', refresh);
+    window.addEventListener('pageshow', refresh);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener('visibilitychange', refresh);
+      window.removeEventListener('pageshow', refresh);
+    };
+  }, [serverTime]);
+
+  const [today, clock] = fmtDateTime(new Date(now).toISOString()).split(' ');
+  const [hour, minute] = clock.split(':').map(Number);
+  // 서울에서의 날짜를 먼저 확정한 뒤, 브라우저 시간대와 무관하게 월~금 날짜를 계산한다.
+  const date = new Date(today + 'T00:00:00Z');
+  const monday = date.getUTCDate() - (date.getUTCDay() + 6) % 7;
+  const days = ['월', '화', '수', '목', '금'].map((day, index) => {
+    const weekday = new Date(date);
+    weekday.setUTCDate(monday + index);
+    return { day, iso: weekday.toISOString().slice(0, 10) };
+  });
+  return { today, days, time: clock.slice(0, 5), hourAngle: hour % 12 * 30 + minute / 2, minuteAngle: minute * 6 };
+}
+
 function Demo({ model: m }: { model: AuthModel }) {
+  const { today, days, time, hourAngle, minuteAngle } = useDemoClock(m.serverTime);
+  const [replay, setReplay] = useState(0);
   const administrator = m.demoAccounts?.find(account =>
     ['20260004', '99999'].includes(account.employeeNo) && account.roles.includes('ATTENDANCE_ADMIN') && account.password,
   );
@@ -116,31 +155,47 @@ function Demo({ model: m }: { model: AuthModel }) {
             </p>
           )}
         </div>
-        <div className="t-workday-scene" aria-hidden="true">
+        <div className="t-workday-scene" role="group"
+          aria-label={`서울 시각 ${today} ${time}, 이번 주 평일 ${days[0].iso}부터 ${days[4].iso}까지`}>
           <div className="t-scene-orbit" />
           <div className="t-scene-floor" />
           <div className="t-calendar-object">
             <div className="t-calendar-sheet t-calendar-sheet-back" />
             <div className="t-calendar-sheet t-calendar-sheet-middle" />
-            <div className="t-calendar-face">
+            <div className="t-calendar-face" key={replay} data-replay={replay || undefined} aria-hidden="true">
               <div className="t-calendar-binding"><i /><i /></div>
               <div className="t-calendar-top"><span>WorkLog</span><span>나의 일주일</span></div>
               <div className="t-calendar-grid">
-                {['월', '화', '수', '목', '금'].map((day, index) => (
+                {days.map(({ day, iso }, index) => (
                   <div className={index === 2 ? 't-calendar-day is-leave' : 't-calendar-day'} key={day}>
-                    <span>{day}</span>
-                    <div className="t-calendar-mark">{index === 2 ? <svg viewBox="0 0 32 32"><path d="M7 25C9 12 15 7 26 6c0 12-5 20-14 18M9 24l11-11" /></svg> : <svg viewBox="0 0 32 32"><path d="m9 16 5 5 10-11" /></svg>}</div>
+                    <span>{day} <time dateTime={iso} aria-current={iso === today ? 'date' : undefined}>{iso.slice(5).replace('-', '.')}</time></span>
+                    <div className="t-calendar-mark">
+                      <svg viewBox="0 0 32 32">
+                        <path pathLength="1" d={index === 2 ? 'M7 25C9 12 15 7 26 6c0 12-5 20-14 18M9 24l11-11' : 'm9 16 5 5 10-11'} />
+                      </svg>
+                    </div>
                     <span>{index === 2 ? '휴가' : '근무'}</span>
                   </div>
                 ))}
               </div>
-              <div className="t-calendar-bottom"><span>일정과 기록을 한곳에</span><span>평일 일정</span></div>
+              <div className="t-calendar-bottom">
+                <span>일정과 기록을 한곳에</span>
+                <time dateTime={`${today}T${time}+09:00`}>{today.replaceAll('-', '.')} {time}</time>
+              </div>
             </div>
+            <button
+              type="button"
+              className="t-icon-button t-calendar-play"
+              aria-label="이번 주 달력 효과 재생"
+              onClick={() => setReplay(count => count + 1)}
+            />
           </div>
           <div className="t-clock-object">
             <div className="t-clock-dial">
               <i className="t-clock-tick tick-12" /><i className="t-clock-tick tick-3" /><i className="t-clock-tick tick-6" /><i className="t-clock-tick tick-9" />
-              <i className="t-clock-hand t-clock-hour" /><i className="t-clock-hand t-clock-minute" /><i className="t-clock-pin" />
+              <i className="t-clock-hand t-clock-hour" style={{ transform: `rotate(${hourAngle}deg)` }} />
+              <i className="t-clock-hand t-clock-minute" style={{ transform: `rotate(${minuteAngle}deg)` }} />
+              <i className="t-clock-pin" />
             </div>
           </div>
           <div className="t-record-object">
